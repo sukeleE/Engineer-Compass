@@ -101,7 +101,7 @@ const nextArticle = computed(() => (
 const relatedArticles = computed(() => (
   (activeArticle.value?.related || []).map((id) => articleMap.get(id)).filter(Boolean)
 ));
-const heroImage = computed(() => '/manual/app-home-desktop.png');
+const heroImage = computed(() => '/manual-assets/app-home-desktop.png');
 const activeCategoryTitle = computed(() => categoryMap.get(activeArticle.value?.category)?.title || '');
 const activeIsBookmarked = computed(() => !!activeArticle.value && bookmarks.value.includes(activeArticle.value.id));
 
