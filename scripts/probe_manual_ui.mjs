@@ -41,11 +41,11 @@ if (!(await page.locator('.hero-copy h1').count())) {
 }
 check('首页标题正确', (await page.locator('.hero-copy h1').innerText()).includes('工科竞赛导航'));
 check('说明书使用独立站点框架', await page.locator('.app-header').count() === 0);
-check('任务角色筛选可见', await page.getByRole('button', { name: '队长 / 组长' }).isVisible());
-check('分类卡完整', await page.locator('.category-card').count() === 8, `count=${await page.locator('.category-card').count()}`);
+check('任务角色筛选可见', await page.getByRole('button', { name: '负责人 / 组长' }).isVisible());
+check('分类卡完整', await page.locator('.category-card').count() === 9, `count=${await page.locator('.category-card').count()}`);
 check('真实界面截图已加载', await page.locator('.hero-visual img').evaluate((img) => img.complete && img.naturalWidth > 0));
 
-await page.locator('.hero-search input').fill('预约冲突');
+await page.locator('.hero-search input').fill('借用登记');
 await page.waitForTimeout(250);
 check('全文搜索有结果', await page.locator('.result-row').count() >= 1, `count=${await page.locator('.result-row').count()}`);
 await page.locator('.result-row').first().click();
@@ -71,8 +71,12 @@ check('阅读进度写入本地', Object.values(progressStored).some((row) => ro
 await page.screenshot({ path: `${outDir}/article-desktop.png`, fullPage: false });
 
 await page.goto(`${BASE}/manual`, { waitUntil: 'networkidle' });
-await page.getByRole('button', { name: '队长 / 组长' }).click();
-check('角色筛选有效', (await page.locator('.quick-path h2').innerText()).includes('带一个项目'));
+await page.getByRole('button', { name: '负责人 / 组长' }).click();
+check('角色筛选有效', (await page.locator('.quick-path h2').innerText()).includes('负责一个项目'));
+await page.getByRole('button', { name: '管理员', exact: true }).click();
+check('管理员筛选有专章', (await page.locator('.quick-path h2').innerText()).includes('后台管理'));
+check('负责人与管理分类可见', await page.locator('.category-card').filter({ hasText: '负责人与管理' }).count() === 1);
+await page.getByRole('button', { name: '全部角色', exact: true }).click();
 await page.getByRole('button', { name: '项目小组' }).first().click();
 check('分类页可打开', (await page.locator('.view-head h1').innerText()).includes('项目小组'));
 check('分类页文章可进入', await page.locator('.category-row').count() >= 3);
@@ -84,7 +88,7 @@ check('打印视图可访问', (await page.locator('.doc-cover h1').innerText())
 check('打印按钮存在', await page.getByRole('button', { name: /打印 \/ 保存 PDF/ }).isVisible());
 await page.screenshot({ path: `${outDir}/print-desktop.png`, fullPage: true });
 await page.goto(`${BASE}/manual-print`, { waitUntil: 'networkidle' });
-check('整本打印包含全部说明', await page.locator('.doc-article').count() === 25, `count=${await page.locator('.doc-article').count()}`);
+check('整本打印包含全部说明', await page.locator('.doc-article').count() === 30, `count=${await page.locator('.doc-article').count()}`);
 check('桌面端无页面脚本错误', desktopErrors.length === 0, desktopErrors.join(' | '));
 await desktop.close();
 

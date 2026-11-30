@@ -25,12 +25,19 @@ await page.screenshot({ path: `${outDir}/mini-me-quick-entry.png`, fullPage: tru
 await page.locator('.quick-entry-item').click();
 await page.waitForTimeout(500);
 check('小程序说明书首页可访问', (await page.locator('.hero-title').innerText()).includes('工科竞赛导航说明书'));
-check('分类卡完整', await page.locator('.category-card').count() === 8, `count=${await page.locator('.category-card').count()}`);
+check('分类卡完整', await page.locator('.category-card').count() === 9, `count=${await page.locator('.category-card').count()}`);
 check('真实移动端图片已加载', await page.locator('.hero-shot img').evaluate((img) => img.complete && img.naturalWidth > 0));
 check('首页无横向滚动', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), await page.evaluate(() => `${document.documentElement.scrollWidth}/${innerWidth}`));
 await page.screenshot({ path: `${outDir}/mini-home-h5.png`, fullPage: true });
 
-await page.locator('.hero-search input').fill('预约冲突');
+await page.locator('.chip').filter({ hasText: '负责人 / 组长' }).click();
+check('小程序负责人筛选有专章', (await page.locator('.qp-title').innerText()).includes('负责一个项目'));
+await page.locator('.chip').filter({ hasText: '管理员' }).click();
+check('小程序管理员筛选有专章', (await page.locator('.qp-title').innerText()).includes('后台管理'));
+check('小程序负责人与管理分类可见', await page.locator('.category-card').filter({ hasText: '负责人与管理' }).count() === 1);
+await page.locator('.chip').filter({ hasText: '全部角色' }).click();
+
+await page.locator('.hero-search input').fill('借用登记');
 await page.locator('.hero-search input').press('Enter');
 await page.waitForTimeout(300);
 check('小程序全文搜索有结果', await page.locator('.result-row').count() >= 1);
