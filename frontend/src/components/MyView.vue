@@ -470,6 +470,7 @@ onMounted(() => {
           <section class="me-block">
             <h3>⚡ 快捷入口</h3>
             <div class="quick-row">
+              <router-link to="/manual" class="quick-btn">📖 使用说明书</router-link>
               <router-link to="/schedule" class="quick-btn">📅 日程规划（竞赛 + 学习）</router-link>
               <router-link to="/team" class="quick-btn">🏗️ 项目小组</router-link>
               <router-link to="/" class="quick-btn">🗓️ 竞赛时间轴</router-link>

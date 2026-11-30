@@ -26,6 +26,7 @@ const moreLinks = computed(() => {
     { to: '/expense', ic: '🧾', txt: '报销整理' },
     { to: '/purchase', ic: '🛒', txt: '物料采购' },
     { to: '/honor', ic: '🏅', txt: '荣誉墙' },
+    { to: '/manual', ic: '📖', txt: '使用说明' },
     { to: '/me', ic: '👤', txt: '我的主页' },
   ];
   if (auth.user?.is_ghost) list.push({ to: '/ghost-share', ic: '👻', txt: '秘密分享' });
@@ -164,6 +165,8 @@ const themeDlg = ref(false);
         rel="noreferrer"
         target="_blank"
       ><img src="/beian-police.png" alt="" class="police-icon" />浙公网安备33041102000737号</a>
+      <span class="footer-sep">·</span>
+      <router-link to="/manual">使用说明书</router-link>
     </footer>
     <ThemeDialog v-model="themeDlg" />
     <!-- 移动端底部主导航（≤768px 显示；桌面端沿用顶部胶囊导航） -->

@@ -83,6 +83,13 @@
       ]
     },
     {
+      "root": "packageHelp",
+      "pages": [
+        { "path": "pages/home/main", "style": { "navigationBarTitleText": "使用说明书" } },
+        { "path": "pages/article/main", "style": { "navigationBarTitleText": "说明书详情" } }
+      ]
+    },
+    {
       "root": "packageAdmin",
       "pages": [
         { "path": "pages/review/main", "style": { "navigationBarTitleText": "轻量审核端" } }

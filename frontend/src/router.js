@@ -15,6 +15,8 @@ import ProjectView from './components/repo/ProjectView.vue';
 import ShareRedirectView from './components/repo/ShareRedirectView.vue';
 import ExpenseView from './components/ExpenseView.vue';
 import ExpenseGuide from './components/ExpenseGuide.vue';
+import ManualView from './components/manual/ManualView.vue';
+import ManualPrintView from './components/manual/ManualPrintView.vue';
 import PurchaseView from './components/purchase/PurchaseView.vue';
 import BookingView from './components/booking/BookingView.vue';
 import BookingProjectView from './components/booking/BookingProjectView.vue';
@@ -104,6 +106,10 @@ const router = createRouter({
     { path: '/expense', name: 'expense', component: ExpenseView },
     // 报销整理使用教程（静态文档页，任何人可看）
     { path: '/expense/guide', name: 'expense-guide', component: ExpenseGuide },
+    // 全量使用说明书：公开访问，支持整本打印与单篇深链
+    { path: '/manual', name: 'manual', component: ManualView, meta: { bare: true, skipRealNameGate: true } },
+    { path: '/manual/:articleId', name: 'manual-article', component: ManualView, meta: { bare: true, skipRealNameGate: true } },
+    { path: '/manual-print', name: 'manual-print', component: ManualPrintView, meta: { bare: true, skipRealNameGate: true } },
     // 物料采购：学生申请/负责人·老师按档案审批/发票上传（登录制；实名硬门禁）
     { path: '/purchase', name: 'purchase', component: PurchaseView, meta: { requiresRealName: true } },
     // 资源预约：大厅 + 项目页（周视图甘特/资源台账/固定组队/预约审批）；必须在 /:username 兜底之前；实名硬门禁
@@ -162,7 +168,7 @@ const router = createRouter({
 // 未登录可看的页面：登录页、公开项目/分享页（GitHub 风分享链接）、报销教程与邀请认领、
 // 荣誉墙。其余路由（含首页 / 与 /lab）一律先登录，不再出现「逛到一半被拦」。
 const PUBLIC_ROUTES = new Set([
-  'login', 'expense-guide', 'honor', 'share-post', 'share-html-frame',
+  'login', 'expense-guide', 'manual', 'manual-article', 'manual-print', 'honor', 'share-post', 'share-html-frame',
   'user-projects', 'project', 'project-tree', 'project-blob',
 ]);
 
@@ -182,7 +188,7 @@ router.beforeEach(async (to, from) => {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
 
-  if (auth.token && to.name !== 'login') {
+  if (auth.token && to.name !== 'login' && !to.meta.skipRealNameGate) {
     let user = auth.user;
     if (!user || !('real_name' in user)) {
       try {

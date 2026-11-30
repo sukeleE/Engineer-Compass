@@ -14,6 +14,8 @@
     "smoke:checkin": "node scripts/smoke_checkin.mjs",
     "probe:checkin-window": "node scripts/probe_checkin_window.mjs",
     "probe:notifications": "node scripts/probe_notifications_realtime.mjs",
+    "probe:manual-ui": "node scripts/probe_manual_ui.mjs",
+    "probe:manual-mini-h5": "node scripts/probe_manual_mini_h5.mjs",
     "probe:docx-preview": "node scripts/probe_docx_preview.mjs",
     "smoke:attendance": "node scripts/smoke_attendance.mjs",
     "smoke:github": "node scripts/smoke_github.mjs",

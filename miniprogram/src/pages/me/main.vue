@@ -28,6 +28,22 @@
       {{ logging ? '正在登录…' : '微信一键登录' }}
     </button>
 
+    <!-- 快捷入口（登录前也可使用） -->
+    <view class="card quick-entry-card">
+      <view class="quick-entry-head">
+        <text class="quick-entry-title">快捷入口</text>
+        <text class="quick-entry-kicker">常用功能</text>
+      </view>
+      <view class="quick-entry-item" @click="openManual">
+        <view class="quick-entry-icon">📖</view>
+        <view class="quick-entry-copy">
+          <text class="quick-entry-name">使用说明书</text>
+          <text class="quick-entry-desc">网页端与小程序全部功能操作指南</text>
+        </view>
+        <text class="quick-entry-arrow">›</text>
+      </view>
+    </view>
+
     <!-- 已登录菜单 -->
     <view v-if="loggedIn" class="card menu">
       <view class="menu-item" @click="openProfile">
@@ -306,6 +322,10 @@ function openLibrary() {
   uni.navigateTo({ url: '/packageShare/pages/library/main' });
 }
 
+function openManual() {
+  uni.navigateTo({ url: '/packageHelp/pages/home/main' });
+}
+
 function doLogout() {
   uni.showModal({
     title: '退出登录',
@@ -355,6 +375,36 @@ onShow(() => {
 .tag-amber { background: #fef3c7; color: #b45309; }
 
 .wechat-btn { margin-bottom: 20rpx; }
+.quick-entry-card { padding: 22rpx 24rpx; }
+.quick-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 16rpx; }
+.quick-entry-title { color: #1e293b; font-size: 28rpx; font-weight: 700; }
+.quick-entry-kicker { color: #94a3b8; font-size: 21rpx; }
+.quick-entry-item {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 20rpx;
+  border: 1rpx solid #cfe0ff;
+  border-radius: 16rpx;
+  background: linear-gradient(135deg, #eff6ff, #f8fbff);
+}
+.quick-entry-item:active { opacity: .86; }
+.quick-entry-icon {
+  width: 72rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  flex-shrink: 0;
+  border-radius: 16rpx;
+  background: #fff;
+  color: #2563eb;
+  font-size: 34rpx;
+  text-align: center;
+  box-shadow: 0 2rpx 8rpx rgba(37, 99, 235, .08);
+}
+.quick-entry-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5rpx; }
+.quick-entry-name { color: #1e3a8a; font-size: 27rpx; font-weight: 700; }
+.quick-entry-desc { color: #64748b; font-size: 21rpx; line-height: 1.45; }
+.quick-entry-arrow { flex: none; color: #2563eb; font-size: 42rpx; line-height: 1; }
 .menu { padding: 0 28rpx; }
 .menu-item {
   display: flex;
