@@ -46,6 +46,9 @@
                   {{ MODE_ZH[r.approve_mode] }}
                 </el-tag>
                 <el-tag v-if="r.status === 'archived'" size="small" type="info">已归档</el-tag>
+                <el-tag v-if="!r.is_space" size="small" :type="r.usage_kind === 'consumable' ? 'info' : 'success'" effect="plain">
+                  {{ r.usage_kind === 'consumable' ? '一次性耗材' : '工具' }}
+                </el-tag>
               </div>
               <div class="rs-meta">
                 <template v-if="r.is_space">
@@ -54,13 +57,23 @@
                   <span v-for="e in r.params?.equipment" :key="e" class="rs-tag">🛠 {{ e }}</span>
                 </template>
                 <template v-else>
-                  <span>📦 库存 {{ r.quantity }} {{ r.unit }}</span>
+                  <span>📦 总库存 {{ r.quantity }} {{ r.unit }}</span>
+                  <span v-if="r.consumed_qty">已使用 {{ r.consumed_qty }} {{ r.unit }}</span>
+                  <span>可用 {{ r.available_qty }} {{ r.unit }}</span>
                   <span v-if="r.spec">📐 {{ r.spec }}</span>
                   <span v-if="r.location">📍 {{ r.location }}</span>
                 </template>
               </div>
               <div v-if="r.status === 'active' && project.status === 'open'" class="rs-book-actions">
-                <el-button type="primary" size="small" @click="openTemporary(r)">临时借用</el-button>
+                <el-button v-if="!r.is_space && r.usage_kind === 'consumable'" type="primary" size="small"
+                  :disabled="!r.available_qty" @click="openConsume(r)">
+                  {{ r.available_qty ? '直接使用' : '已用完' }}
+                </el-button>
+                <template v-else>
+                  <el-button v-if="r.allow_temporary" type="warning" plain size="small"
+                    :disabled="!r.available_qty" @click="openTemporary(r)">临时借用</el-button>
+                  <el-button type="primary" size="small" @click="emit('book', r)">预约此资源</el-button>
+                </template>
               </div>
               <div v-if="project.canManage" class="rs-actions">
                 <el-button link type="primary" size="small" @click="openDetail(r)">详情</el-button>
@@ -82,11 +95,24 @@
       :existing-names="resources.map((r) => r.name)" :location-options="locationOptions"
       @close="importOpen = false" @saved="onSaved" />
     <ResourceDetailDialog v-if="detailRes" :resource="detailRes" @close="detailRes = null" />
+    <el-dialog v-model="consumeOpen" :title="`直接使用「${consumeRes?.name || ''}」`" width="420px" append-to-body>
+      <p class="consume-tip">一次性耗材无需预约和归还，登记后将从可用库存中扣减。</p>
+      <el-form v-if="consumeRes" label-position="top">
+        <el-form-item :label="`使用数量（可用 ${consumeRes.available_qty} ${consumeRes.unit || '件'}）`" required>
+          <el-input-number v-model="consumeQty" :min="1" :max="consumeRes.available_qty" :precision="0" style="width: 100%" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="consumeOpen = false">取消</el-button>
+        <el-button type="primary" :loading="consumeSubmitting" @click="submitConsume">确认使用</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="tempOpen" :title="`临时借用「${tempRes?.name || ''}」`" width="420px" append-to-body>
       <p class="temp-tip">立即开始使用，无需选择预约时间；使用结束后在预约记录中点击「使用完成」并拍照归还。</p>
       <el-form v-if="tempRes && !tempRes.is_space" label-position="top">
-        <el-form-item :label="`借用数量（库存 ${tempRes.quantity} ${tempRes.unit || '件'}）`" required>
-          <el-input-number v-model="tempQty" :min="1" :max="tempRes.quantity" :precision="0" style="width: 100%" />
+        <el-form-item :label="`借用数量（可用 ${tempRes.available_qty} ${tempRes.unit || '件'}）`" required>
+          <el-input-number v-model="tempQty" :min="1" :max="tempRes.available_qty" :precision="0" style="width: 100%" />
         </el-form-item>
       </el-form>
       <el-form label-position="top">
@@ -112,7 +138,7 @@ import ResourceImportDialog from './ResourceImportDialog.vue';
 import ResourceDetailDialog from './ResourceDetailDialog.vue';
 
 const props = defineProps({ project: { type: Object, required: true } });
-const emit = defineEmits(['changed']);
+const emit = defineEmits(['changed', 'book']);
 
 const resources = ref([]);
 const loading = ref(false);
@@ -131,12 +157,37 @@ const formOpen = ref(false);
 const importOpen = ref(false);
 const editing = ref(null);
 const detailRes = ref(null);
+const consumeOpen = ref(false);
+const consumeRes = ref(null);
+const consumeQty = ref(1);
+const consumeSubmitting = ref(false);
 const tempOpen = ref(false);
 const tempRes = ref(null);
 const tempQty = ref(1);
 const tempPurpose = ref('');
 const tempSubmitting = ref(false);
 function openDetail(r) { detailRes.value = r; }
+function openConsume(r) {
+  consumeRes.value = r;
+  consumeQty.value = Math.min(1, r.available_qty);
+  consumeOpen.value = true;
+}
+async function submitConsume() {
+  if (!consumeRes.value || consumeSubmitting.value) return;
+  consumeSubmitting.value = true;
+  try {
+    const d = await api.bookingResourceConsume(consumeRes.value.id, Number(consumeQty.value));
+    consumeRes.value = d.resource;
+    consumeOpen.value = false;
+    ElMessage.success(d.message || '耗材使用已登记');
+    load();
+    emit('changed');
+  } catch (e) {
+    ElMessage.error(e.message);
+  } finally {
+    consumeSubmitting.value = false;
+  }
+}
 function openTemporary(r) {
   tempRes.value = r;
   tempQty.value = 1;
@@ -288,6 +339,7 @@ defineExpose({ reload: load });
 }
 .rs-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-2); }
 .rs-book-actions { display: flex; gap: 8px; }
+.consume-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 13px; line-height: 1.6; }
 .temp-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--primary-tint); color: var(--primary-dark); font-size: 13px; line-height: 1.6; }
 .rs-tag { color: var(--text-3); }
 .rs-actions { margin-top: auto; padding-top: 4px; border-top: 1px dashed var(--border-2); }

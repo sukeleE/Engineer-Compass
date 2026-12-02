@@ -11,6 +11,9 @@
         <el-tag size="small" :type="resource.approve_mode === 'first_come' ? 'success' : 'warning'" effect="plain">
           {{ MODE_ZH[resource.approve_mode] }}
         </el-tag>
+        <el-tag v-if="!resource.is_space" size="small" :type="resource.usage_kind === 'consumable' ? 'info' : 'success'" effect="plain">
+          {{ resource.usage_kind === 'consumable' ? '一次性耗材' : '工具' }}
+        </el-tag>
         <el-tag v-if="resource.status === 'archived'" size="small" type="info">已归档</el-tag>
       </div>
 
@@ -19,7 +22,12 @@
         <div v-if="resource.group_name"><dt>分组</dt><dd>🗂️ {{ resource.group_name }}</dd></div>
         <div v-if="resource.is_space"><dt>容量</dt><dd>👥 {{ resource.capacity }} 人</dd></div>
         <template v-else>
-          <div><dt>库存</dt><dd>×{{ resource.quantity }} {{ resource.unit || '件' }}</dd></div>
+          <div><dt>总库存</dt><dd>×{{ resource.quantity }} {{ resource.unit || '件' }}</dd></div>
+          <div v-if="resource.consumed_qty"><dt>已使用</dt><dd>{{ resource.consumed_qty }} {{ resource.unit || '件' }}</dd></div>
+          <div><dt>可用库存</dt><dd>{{ resource.available_qty }} {{ resource.unit || '件' }}</dd></div>
+          <div v-if="resource.usage_kind !== 'consumable'">
+            <dt>临时借用</dt><dd>{{ resource.allow_temporary ? '允许' : '不允许' }}</dd>
+          </div>
           <div v-if="resource.spec"><dt>规格型号</dt><dd>{{ resource.spec }}</dd></div>
         </template>
         <div v-if="resource.location"><dt>位置</dt><dd>📍 {{ resource.location }}</dd></div>

@@ -323,6 +323,7 @@ export const api = {
   bookingResources: (pid) => request('/booking/projects/' + pid + '/resources'),
   bookingResourceCreate: (pid, card) => request('/booking/projects/' + pid + '/resources', { method: 'POST', data: card }),
   bookingResourceUpdate: (rid, card) => request('/booking/resources/' + rid, { method: 'PUT', data: card }),
+  bookingResourceConsume: (rid, qty) => request('/booking/resources/' + rid + '/consume', { method: 'POST', data: { qty } }),
   bookingResourceDelete: (rid) => request('/booking/resources/' + rid, { method: 'DELETE' }),
   bookingResourceArchive: (rid) => request('/booking/resources/' + rid + '/archive', { method: 'POST' }),
   bookingResourceRestore: (rid) => request('/booking/resources/' + rid + '/restore', { method: 'POST' }),

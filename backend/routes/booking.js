@@ -163,15 +163,22 @@ function requireViewProject(req, p) {
   if (!canViewProject(req, p)) throw new HttpError(404, '项目不存在');
 }
 
+const resourceStock = (rs) => Math.max(0, Number(rs.quantity || 0) - Number(rs.consumed_qty || 0));
+
 const resourceOut = (rs) => {
   let params = {};
   try { params = JSON.parse(rs.params || '{}'); } catch { params = {}; }
+  const usageKind = rs.is_space ? 'space' : (rs.usage_kind || 'tool');
   return {
     id: rs.id, project_id: rs.project_id, kind: rs.kind, is_space: !!rs.is_space,
     kind_label: KIND_META[rs.kind]?.label || rs.kind, icon: KIND_META[rs.kind]?.icon || '📦',
     name: rs.name, spec: rs.spec || '', location: rs.location || '', group_name: rs.group_name || '',
     capacity: rs.capacity, quantity: rs.quantity, unit: rs.unit || '',
     image: rs.image || '', damaged_qty: rs.damaged_qty || 0,
+    usage_kind: usageKind,
+    allow_temporary: rs.is_space || usageKind !== 'consumable' ? !!rs.allow_temporary : false,
+    consumed_qty: rs.consumed_qty || 0,
+    available_qty: resourceStock(rs),
     params, approve_mode: rs.approve_mode, status: rs.status,
     is_carrier: !!rs.is_carrier,
     created_by: rs.created_by, create_time: rs.create_time, update_time: rs.update_time,
@@ -236,7 +243,8 @@ function normResourceBody(kind, body, fallbackMode) {
   const group_name = trim(body.group_name).slice(0, 30);
   const approve_mode = normMode(body.approve_mode, fallbackMode);
 
-  let capacity = null, quantity = 1, unit = '';
+  let capacity = null, quantity = 1, unit = '', usage_kind = isSpace ? 'space' : 'tool';
+  let allow_temporary = 1;
   let damaged_qty = 0;
   const params = {};
   // 物品/空间都可拍一张实物/现场照（可选）；损坏数量仍是物品专属
@@ -259,8 +267,14 @@ function normResourceBody(kind, body, fallbackMode) {
     damaged_qty = body.damaged_qty === undefined || body.damaged_qty === '' ? 0 : Number(body.damaged_qty);
     if (!Number.isInteger(damaged_qty) || damaged_qty < 0 || damaged_qty > quantity)
       throw new HttpError(400, `损坏数量须为 0–${quantity} 的整数`);
+    usage_kind = String(body.usage_kind || 'tool');
+    if (!['tool', 'consumable'].includes(usage_kind)) throw new HttpError(400, '物品用途类型不合法');
+    allow_temporary = usage_kind === 'consumable' ? 0 : (body.allow_temporary === false || Number(body.allow_temporary) === 0 ? 0 : 1);
   }
-  return { kind, isSpace: isSpace ? 1 : 0, name, spec, location, group_name, capacity, quantity, unit, image, damaged_qty, params: JSON.stringify(params), approve_mode };
+  return {
+    kind, isSpace: isSpace ? 1 : 0, name, spec, location, group_name, capacity, quantity, unit, image,
+    damaged_qty, usage_kind, allow_temporary, params: JSON.stringify(params), approve_mode,
+  };
 }
 
 // 取参与人：solo=仅本人；team=本人为队长的组队当前成员展开；custom=临时 id 列表（本人强制并入）
@@ -316,6 +330,7 @@ function findConflicts(resource, startStr, endStr, needQty, excludeId = 0) {
         booker_name: row.booker_name, used: 1, capacity: 1, headcount: row.headcount });
     }
   } else {
+    const stock = resourceStock(resource);
     const q = db.prepare(
       `SELECT COALESCE(SUM(qty), 0) AS used FROM booking
         WHERE resource_id = ? AND status IN ('pending','confirmed') AND id IS NOT ?
@@ -329,8 +344,8 @@ function findConflicts(resource, startStr, endStr, needQty, excludeId = 0) {
       const ts = fmtSlot(t);
       const te = fmtSlot(new Date(t.getTime() + SLOT_MS));
       const used = q.get(resource.id, excludeId, te, te, ts).used;
-      if (used + needQty > resource.quantity) {
-        conflicts.push({ start_time: ts, end_time: te, used, capacity: resource.quantity });
+      if (used + needQty > stock) {
+        conflicts.push({ start_time: ts, end_time: te, used, capacity: stock });
         break;
       }
     }
@@ -360,8 +375,9 @@ function findCurrentConflicts(resource, needQty = 1) {
           OR (COALESCE(use_mode, 'scheduled') = 'scheduled' AND start_time <= ? AND end_time > ?)
         )`
   ).get(resource.id, now, now, now).n;
-  return used + needQty > resource.quantity
-    ? [{ used, capacity: resource.quantity, start_time: now, end_time: now }]
+  const stock = resourceStock(resource);
+  return used + needQty > stock
+    ? [{ used, capacity: stock, start_time: now, end_time: now }]
     : [];
 }
 
@@ -377,8 +393,12 @@ function shrinkCheck(resource, newCap, newQty) {
     const maxHead = rows.reduce((m, x) => Math.max(m, x.headcount), 0);
     if (newCap < maxHead) throw new HttpError(409, `容量不能低于现存预约的最大人数（${maxHead} 人），请先处理相关预约`);
   } else {
+    const consumed = Number(resource.consumed_qty || 0);
     const tempUsed = rows.filter((x) => x.use_mode === 'temporary').reduce((n, x) => n + Number(x.qty || 0), 0);
-    if (newQty < tempUsed) throw new HttpError(409, `库存不能低于正在临时借用的数量（${tempUsed} ${resource.unit || '件'}），请先登记归还`);
+    if (newQty < consumed + tempUsed) {
+      throw new HttpError(409,
+        `库存不能低于已使用 ${consumed} + 正在临时借用 ${tempUsed}（共 ${consumed + tempUsed} ${resource.unit || '件'}），请先处理`);
+    }
     for (const row of rows) {
       if (row.use_mode === 'temporary') continue;
       const start = parseSlot(row.start_time);
@@ -390,7 +410,10 @@ function shrinkCheck(resource, newCap, newQty) {
             WHERE resource_id = ? AND status IN ('pending','confirmed')
               AND start_time < ? AND end_time > ?`
         ).get(resource.id, te, ts).u;
-        if (used > newQty) throw new HttpError(409, `库存不能低于现存预约的峰值占用（${used} ${resource.unit || '件'}），请先处理相关预约`);
+        if (used + consumed > newQty) {
+          throw new HttpError(409,
+            `库存不能低于已使用 ${consumed} + 现存预约峰值 ${used}（共 ${used + consumed} ${resource.unit || '件'}），请先处理相关预约`);
+        }
       }
     }
   }
@@ -748,9 +771,9 @@ r.post('/projects/:id/resources', ah((req, res) => {
     throw new HttpError(409, norm.group_name ? `分组「${norm.group_name}」内已存在同名资源` : '同项目内已存在同名资源');
 
   const info = tx(() => db.prepare(
-    `INSERT INTO booking_resource (project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, image, damaged_qty, params, approve_mode, created_by)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).run(p.id, norm.kind, norm.isSpace, norm.name, norm.spec, norm.location, norm.group_name, norm.capacity, norm.quantity, norm.unit, norm.image, norm.damaged_qty, norm.params, norm.approve_mode, req.user.id));
+    `INSERT INTO booking_resource (project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, image, damaged_qty, usage_kind, allow_temporary, params, approve_mode, created_by)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).run(p.id, norm.kind, norm.isSpace, norm.name, norm.spec, norm.location, norm.group_name, norm.capacity, norm.quantity, norm.unit, norm.image, norm.damaged_qty, norm.usage_kind, norm.allow_temporary, norm.params, norm.approve_mode, req.user.id));
   res.status(201).json({ resource: resourceOut(getResource(info.lastInsertRowid)), message: '资源已添加' });
 }));
 
@@ -866,14 +889,14 @@ r.post('/projects/:id/resources/bulk', ah((req, res) => {
   });
   const created = tx(() => {
     const ins = db.prepare(
-      `INSERT INTO booking_resource (project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, image, damaged_qty, params, approve_mode, created_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      `INSERT INTO booking_resource (project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, image, damaged_qty, usage_kind, allow_temporary, params, approve_mode, created_by)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     );
     const ids = [];
     for (const n of norms) {
       if (db.prepare('SELECT 1 FROM booking_resource WHERE project_id = ? AND group_name = ? AND name = ?').get(p.id, n.group_name, n.name))
         throw new HttpError(409, `第 ${n._row} 行：${n.group_name ? `分组「${n.group_name}」内` : '项目内'}已存在同名资源「${n.name}」`);
-      const info = ins.run(p.id, n.kind, n.isSpace, n.name, n.spec, n.location, n.group_name, n.capacity, n.quantity, n.unit, n.image, n.damaged_qty, n.params, n.approve_mode, req.user.id);
+      const info = ins.run(p.id, n.kind, n.isSpace, n.name, n.spec, n.location, n.group_name, n.capacity, n.quantity, n.unit, n.image, n.damaged_qty, n.usage_kind, n.allow_temporary, n.params, n.approve_mode, req.user.id);
       ids.push(info.lastInsertRowid);
     }
     return ids;
@@ -1046,11 +1069,59 @@ r.put('/resources/:rid', ah((req, res) => {
       if (!Number.isInteger(damaged) || damaged < 0 || damaged > 9999) throw new HttpError(400, '损坏数量须为 0–9999 的整数');
       fields.push('damaged_qty = ?'); vals.push(damaged);
     }
+    const currentUsage = rs.usage_kind || 'tool';
+    const nextUsage = b.usage_kind === undefined ? currentUsage : String(b.usage_kind);
+    if (!['tool', 'consumable'].includes(nextUsage)) throw new HttpError(400, '物品用途类型不合法');
+    if (b.usage_kind !== undefined) {
+      if (nextUsage !== currentUsage && nextUsage === 'consumable'
+        && db.prepare("SELECT 1 FROM booking WHERE resource_id = ? AND status IN ('pending','confirmed') LIMIT 1").get(rs.id)) {
+        throw new HttpError(409, '该资源仍有待审批或使用中的预约，不能改为一次性耗材');
+      }
+      fields.push('usage_kind = ?'); vals.push(nextUsage);
+    }
+    if (nextUsage === 'consumable') {
+      fields.push('allow_temporary = 0');
+    } else if (b.allow_temporary !== undefined) {
+      const allowed = !(b.allow_temporary === false || Number(b.allow_temporary) === 0);
+      fields.push('allow_temporary = ?'); vals.push(allowed ? 1 : 0);
+    }
   }
   if (!fields.length) return res.json({ resource: resourceOut(rs) });
   fields.push('update_time = datetime(\'now\',\'localtime\')');
   tx(() => db.prepare(`UPDATE booking_resource SET ${fields.join(', ')} WHERE id = ?`).run(...vals, rs.id));
   res.json({ resource: resourceOut(getResource(rs.id)), message: '已保存' });
+}));
+
+// 一次性耗材直接使用：不建预约、不占时段、不需要归还，仅扣减累计消耗并留流水。
+r.post('/resources/:rid/consume', ah((req, res) => {
+  const rs = getResource(req.params.rid);
+  if (!rs) throw new HttpError(404, '资源不存在');
+  assertNotCarrier(rs);
+  const p = getProject(rs.project_id);
+  requireViewProject(req, p);
+  if (p.status === 'closed') throw new HttpError(403, '项目已关闭，暂时不能使用耗材');
+  if (rs.status !== 'active') throw new HttpError(400, '资源已归档，不能使用');
+  if (rs.is_space || (rs.usage_kind || 'tool') !== 'consumable') {
+    throw new HttpError(400, '只有一次性耗材可以直接使用');
+  }
+  const qty = Number(req.body?.qty);
+  const stock = resourceStock(rs);
+  if (!Number.isInteger(qty) || qty < 1 || qty > stock) {
+    throw new HttpError(400, stock ? `使用数量须为 1–${stock} 的整数` : '耗材库存已用完');
+  }
+  const actorName = displayNameOf(req.user);
+  tx(() => {
+    const upd = db.prepare(
+      `UPDATE booking_resource SET consumed_qty = consumed_qty + ?, update_time = datetime('now','localtime')
+       WHERE id = ? AND consumed_qty + ? <= quantity`
+    ).run(qty, rs.id, qty);
+    if (!upd.changes) throw new HttpError(409, '耗材库存已变化，请刷新后重试');
+    db.prepare(
+      'INSERT INTO booking_consumable_use (project_id, resource_id, user_id, user_name, qty) VALUES (?,?,?,?,?)'
+    ).run(p.id, rs.id, req.user.id, actorName, qty);
+  });
+  logAudit(req, 'booking-consumable-use', `${p.name}/${rs.name}`, { resource_id: rs.id, qty });
+  res.status(201).json({ resource: resourceOut(getResource(rs.id)), message: `已登记使用 ${qty} ${rs.unit || '件'}` });
 }));
 
 r.delete('/resources/:rid', ah((req, res) => {
@@ -1060,7 +1131,8 @@ r.delete('/resources/:rid', ah((req, res) => {
   const p = getProject(rs.project_id);
   if (!canManageProject(req, p)) throw new HttpError(403, '只有项目负责人可以删除资源');
   const used = db.prepare('SELECT COUNT(*) AS n FROM booking WHERE resource_id = ?').get(rs.id).n;
-  if (used) throw new HttpError(409, '该资源已有预约记录，不能删除，请改用归档');
+  const consumed = db.prepare('SELECT COUNT(*) AS n FROM booking_consumable_use WHERE resource_id = ?').get(rs.id).n;
+  if (used || consumed) throw new HttpError(409, '该资源已有预约或使用记录，不能删除，请改用归档');
   tx(() => db.prepare('DELETE FROM booking_resource WHERE id = ?').run(rs.id));
   res.json({ message: '资源已删除' });
 }));
@@ -1237,13 +1309,17 @@ function createBooking(req, p, body, { conflictsOnly = false, excludeId = 0 } = 
   if (!rs || rs.project_id !== p.id) throw new HttpError(400, '资源不存在或不属于本项目');
   if (rs.status !== 'active' && !conflictsOnly) throw new HttpError(400, '资源已归档，不能预约');
   if (rs.is_carrier) throw new HttpError(400, '不能直接预约借用登记占位资源');
+  if (!rs.is_space && (rs.usage_kind || 'tool') === 'consumable') {
+    throw new HttpError(400, '一次性耗材无需预约，请直接使用');
+  }
 
   const { start, end } = validateSlotWindow(body.start_time, body.end_time);
   const startStr = fmtSlot(start), endStr = fmtSlot(end);
   const part = normParticipants(p.id, body, req.user);
   const qty = rs.is_space ? 1 : Number(body.qty);
-  if (!rs.is_space && (!Number.isInteger(qty) || qty < 1 || qty > rs.quantity))
-    throw new HttpError(400, `借用数量须为 1–${rs.quantity} 的整数`);
+  const stock = resourceStock(rs);
+  if (!rs.is_space && (!Number.isInteger(qty) || qty < 1 || qty > stock))
+    throw new HttpError(400, stock ? `借用数量须为 1–${stock} 的整数` : '该资源库存已用完');
   if (rs.is_space && part.headcount > rs.capacity)
     throw new HttpError(400, `人数 ${part.headcount} 超过该空间容量 ${rs.capacity} 人`);
   const purpose = trim(body.purpose).slice(0, 200);
@@ -1316,9 +1392,14 @@ r.post('/projects/:id/temporary-borrow', ah((req, res) => {
   if (!rs || rs.project_id !== p.id) throw new HttpError(400, '资源不存在或不属于本项目');
   if (rs.status !== 'active') throw new HttpError(400, '资源已归档，不能借用');
   if (rs.is_carrier) throw new HttpError(400, '请从资源列表选择具体资源');
+  if (!rs.is_space && (rs.usage_kind || 'tool') === 'consumable') {
+    throw new HttpError(400, '一次性耗材无需借用，请直接使用');
+  }
+  if (!rs.is_space && !rs.allow_temporary) throw new HttpError(400, '该资源不允许临时借用');
   const qty = rs.is_space ? 1 : Number(req.body?.qty);
-  if (!rs.is_space && (!Number.isInteger(qty) || qty < 1 || qty > rs.quantity)) {
-    throw new HttpError(400, `借用数量须为 1–${rs.quantity} 的整数`);
+  const stock = resourceStock(rs);
+  if (!rs.is_space && (!Number.isInteger(qty) || qty < 1 || qty > stock)) {
+    throw new HttpError(400, stock ? `借用数量须为 1–${stock} 的整数` : '该资源库存已用完');
   }
   const conflicts = findCurrentConflicts(rs, qty);
   if (conflicts.length) {
@@ -1390,6 +1471,7 @@ r.get('/projects/:id/timeline', ah((req, res) => {
   const includeAll = String(req.query.all) === '1';
   let resources = db.prepare('SELECT * FROM booking_resource WHERE project_id = ? ORDER BY is_space DESC, kind, id').all(p.id);
   resources = resources.filter((x) => !x.is_carrier); // 借用登记占位资源不画进甘特
+  resources = resources.filter((x) => x.is_space || (x.usage_kind || 'tool') !== 'consumable'); // 耗材不进入预约甘特
   if (!includeAll) resources = resources.filter((x) => x.status === 'active');
 
   const statusCond = includeAll ? '' : "AND b.status IN ('pending','confirmed')";

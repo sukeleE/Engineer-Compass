@@ -46,12 +46,25 @@
           </view>
           <view class="r-meta">
             <text v-if="r.is_space">容纳 {{ r.capacity }} 人</text>
-            <text v-else>库存 {{ r.quantity }}{{ r.unit ? ' ' + r.unit : '' }}（损坏 {{ r.damaged_qty }}）</text>
+            <template v-else>
+              <text>总库存 {{ r.quantity }}{{ r.unit ? ' ' + r.unit : '' }}</text>
+              <text v-if="r.consumed_qty">已使用 {{ r.consumed_qty }}</text>
+              <text>可用 {{ r.available_qty }}</text>
+              <text v-if="r.usage_kind === 'consumable'" class="usage-tag consumable">一次性耗材</text>
+              <text v-else class="usage-tag tool">工具{{ r.allow_temporary ? ' · 可临时借用' : '' }}</text>
+            </template>
             <text class="mode">{{ r.approve_mode === 'first_come' ? '先到先得' : '需审批' }}</text>
           </view>
           <view v-if="r.status === 'active' && project.status === 'open'" class="borrow-actions">
-            <button class="btn btn-outline btn-sm" @click.stop="openTempBorrow(r)">临时借用</button>
-            <button class="btn btn-primary btn-sm" @click.stop="openBook(r)">预约此资源</button>
+            <button v-if="!r.is_space && r.usage_kind === 'consumable'" class="btn btn-primary btn-sm"
+              :disabled="!r.available_qty" @click.stop="openConsume(r)">
+              {{ r.available_qty ? '直接使用' : '已用完' }}
+            </button>
+            <template v-else>
+              <button v-if="r.allow_temporary" class="btn btn-outline btn-sm" :disabled="!r.available_qty"
+                @click.stop="openTempBorrow(r)">临时借用</button>
+              <button class="btn btn-primary btn-sm" @click.stop="openBook(r)">预约此资源</button>
+            </template>
           </view>
           <view v-if="canManage" class="r-ops">
             <text class="mini-btn" @click="openResForm(r)">编辑</text>
@@ -164,7 +177,7 @@
               </picker>
             </view>
           </view>
-          <view v-if="bookRes && !bookRes.is_space" class="f-label">借用数量（库存 {{ bookRes.quantity }}）</view>
+          <view v-if="bookRes && !bookRes.is_space" class="f-label">借用数量（可用 {{ bookRes.available_qty }}）</view>
           <input v-if="bookRes && !bookRes.is_space" v-model.number="form.qty" class="modal-input" type="number" placeholder="数量" @input="scheduleCheck" />
           <template v-if="bookRes && bookRes.is_space">
             <view class="f-label">参与方式（本人默认计入，最多 100 人）</view>
@@ -215,13 +228,31 @@
       </view>
     </view>
 
+    <!-- 一次性耗材直接使用 -->
+    <view v-if="consumeOpen" class="modal-mask" @click="consumeOpen = false">
+      <view class="modal" @click.stop>
+        <view class="modal-title">直接使用「{{ consumeRes ? consumeRes.name : '' }}」</view>
+        <view class="consume-tip">一次性耗材无需预约和归还，登记后将从可用库存中扣减。</view>
+        <template v-if="consumeRes">
+          <view class="f-label">使用数量（可用 {{ consumeRes.available_qty }} {{ consumeRes.unit || '件' }}）</view>
+          <input v-model.number="consumeQty" class="modal-input" type="number" placeholder="使用数量" />
+        </template>
+        <view class="modal-actions">
+          <button class="btn btn-ghost modal-btn" @click="consumeOpen = false">取消</button>
+          <button class="btn btn-primary modal-btn" :disabled="consumeBusy" @click="submitConsume">
+            {{ consumeBusy ? '登记中…' : '确认使用' }}
+          </button>
+        </view>
+      </view>
+    </view>
+
     <!-- 已登记资源即时借用 -->
     <view v-if="tempOpen" class="modal-mask" @click="tempOpen = false">
       <view class="modal" @click.stop>
         <view class="modal-title">临时借用「{{ tempRes ? tempRes.name : '' }}」</view>
         <view class="temporary-tip">立即开始使用，无需选择预约时间。使用结束后请在预约记录中点击「使用完成」并拍照归还。</view>
         <template v-if="tempRes && !tempRes.is_space">
-          <view class="f-label">借用数量（库存 {{ tempRes.quantity }} {{ tempRes.unit || '件' }}）</view>
+          <view class="f-label">借用数量（可用 {{ tempRes.available_qty }} {{ tempRes.unit || '件' }}）</view>
           <input v-model.number="tempQty" class="modal-input" type="number" placeholder="数量" />
         </template>
         <view class="f-label">用途（选填）</view>
@@ -267,6 +298,18 @@
             </view>
             <view v-if="editingRes" class="f-label">损坏数量</view>
             <input v-if="editingRes" v-model.number="resForm.damaged_qty" class="modal-input" type="number" placeholder="损坏数（0-9999）" />
+            <view class="f-label">物品用途</view>
+            <view class="seg usage-seg">
+              <view class="seg-item" :class="{ on: resForm.usage_kind === 'tool' }" @click="resForm.usage_kind = 'tool'">工具</view>
+              <view class="seg-item" :class="{ on: resForm.usage_kind === 'consumable' }" @click="resForm.usage_kind = 'consumable'">一次性耗材</view>
+            </view>
+            <view v-if="resForm.usage_kind === 'tool'" class="switch-row">
+              <text>允许临时借用</text>
+              <switch :checked="resForm.allow_temporary" color="#2563eb" @change="onAllowTemporary" />
+            </view>
+            <view class="f-hint">{{ resForm.usage_kind === 'consumable'
+              ? '只允许直接使用并扣减库存，无需预约和归还'
+              : '工具需要预约，使用完成后须拍照登记归还' }}</view>
           </template>
           <view class="f-label">审批模式</view>
           <picker :range="modeLabels" :value="resForm.modeIndex" @change="onResMode">
@@ -484,6 +527,10 @@ const conflictInfo = ref(null);
 let conflictTimer = null;
 const partKeyword = ref('');
 const partResults = ref([]);
+const consumeOpen = ref(false);
+const consumeRes = ref(null);
+const consumeQty = ref(1);
+const consumeBusy = ref(false);
 const tempOpen = ref(false);
 const tempRes = ref(null);
 const tempQty = ref(1);
@@ -491,6 +538,7 @@ const tempPurpose = ref('');
 const tempBusy = ref(false);
 
 function openBook(r) {
+  if (!r.is_space && r.usage_kind === 'consumable') return toast('一次性耗材请直接使用');
   bookRes.value = r;
   form.date1 = today; form.date2 = today; form.start = '09:00'; form.end = '10:00';
   form.qty = 1; form.purpose = ''; form.participantIds = []; form.participantChips = [];
@@ -500,7 +548,32 @@ function openBook(r) {
   bookOpen.value = true;
   checkConflict();
 }
+function openConsume(r) {
+  if (!r.available_qty) return toast('该耗材已用完');
+  consumeRes.value = r;
+  consumeQty.value = 1;
+  consumeOpen.value = true;
+}
+async function submitConsume() {
+  if (!consumeRes.value || consumeBusy.value) return;
+  const qty = Number(consumeQty.value);
+  if (!Number.isInteger(qty) || qty < 1 || qty > consumeRes.value.available_qty) {
+    return toast('使用数量须为 1–' + consumeRes.value.available_qty + ' 的整数');
+  }
+  consumeBusy.value = true;
+  try {
+    const d = await api.bookingResourceConsume(consumeRes.value.id, qty);
+    consumeOpen.value = false;
+    toast((d && d.message) || '耗材使用已登记', 'success');
+    load();
+  } catch (e) {
+    if (e.status === 409) load();
+  } finally {
+    consumeBusy.value = false;
+  }
+}
 function openTempBorrow(r) {
+  if (!r.is_space && !r.allow_temporary) return toast('该资源不允许临时借用');
   tempRes.value = r;
   tempQty.value = 1;
   tempPurpose.value = '';
@@ -509,8 +582,8 @@ function openTempBorrow(r) {
 async function submitTempBorrow() {
   if (!tempRes.value || tempBusy.value) return;
   const qty = tempRes.value.is_space ? 1 : Number(tempQty.value);
-  if (!tempRes.value.is_space && (!Number.isInteger(qty) || qty < 1 || qty > tempRes.value.quantity)) {
-    return toast('借用数量须为 1–' + tempRes.value.quantity + ' 的整数');
+  if (!tempRes.value.is_space && (!Number.isInteger(qty) || qty < 1 || qty > tempRes.value.available_qty)) {
+    return toast('借用数量须为 1–' + tempRes.value.available_qty + ' 的整数');
   }
   tempBusy.value = true;
   try {
@@ -627,6 +700,12 @@ async function submitBook() {
   const win = bookingWindow();
   if (!win) return toast('结束时间需晚于开始时间');
   if (win.start_time < nowSlotText()) return toast('开始时间不能早于当前时间');
+  if (bookRes.value && !bookRes.value.is_space) {
+    const qty = Number(form.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > bookRes.value.available_qty) {
+      return toast('借用数量须为 1–' + bookRes.value.available_qty + ' 的整数');
+    }
+  }
   const card = buildBookingCard(win);
   card.purpose = form.purpose.trim();
   requestSubscribe(['booking']); // 点击手势内同步触发订阅授权（已配置模板才弹），不阻塞提交
@@ -649,7 +728,10 @@ const editingRes = ref(null);
 const kindLabels = ['物品资源', '空间资源'];
 const modeLabels = ['审批制', '先到先得'];
 const kindIndex = ref(0);
-const resForm = reactive({ name: '', group_name: '', spec: '', location: '', capacity: '', quantity: 1, unit: '', damaged_qty: 0, modeIndex: 0 });
+const resForm = reactive({
+  name: '', group_name: '', spec: '', location: '', capacity: '', quantity: 1, unit: '',
+  damaged_qty: 0, usage_kind: 'tool', allow_temporary: true, modeIndex: 0,
+});
 function openResForm(r) {
   editingRes.value = r || null;
   if (r) {
@@ -662,15 +744,21 @@ function openResForm(r) {
     resForm.quantity = r.quantity || 1;
     resForm.unit = r.unit || '';
     resForm.damaged_qty = r.damaged_qty || 0;
+    resForm.usage_kind = r.usage_kind === 'consumable' ? 'consumable' : 'tool';
+    resForm.allow_temporary = resForm.usage_kind === 'tool' && !!r.allow_temporary;
     resForm.modeIndex = r.approve_mode === 'first_come' ? 1 : 0;
   } else {
     kindIndex.value = 0;
-    Object.assign(resForm, { name: '', group_name: '', spec: '', location: '', capacity: '', quantity: 1, unit: '', damaged_qty: 0, modeIndex: 0 });
+    Object.assign(resForm, {
+      name: '', group_name: '', spec: '', location: '', capacity: '', quantity: 1, unit: '',
+      damaged_qty: 0, usage_kind: 'tool', allow_temporary: true, modeIndex: 0,
+    });
   }
   resOpen.value = true;
 }
 function onKind(e) { kindIndex.value = Number(e.detail.value); }
 function onResMode(e) { resForm.modeIndex = Number(e.detail.value); }
+function onAllowTemporary(e) { resForm.allow_temporary = !!e.detail.value; }
 async function submitRes() {
   if (!resForm.name.trim()) return toast('请填写资源名称');
   const isSpace = kindIndex.value === 1;
@@ -685,6 +773,8 @@ async function submitRes() {
   else {
     card.quantity = Number(resForm.quantity);
     card.unit = resForm.unit.trim();
+    card.usage_kind = resForm.usage_kind;
+    card.allow_temporary = resForm.usage_kind === 'tool' && resForm.allow_temporary;
     if (editingRes.value) card.damaged_qty = Number(resForm.damaged_qty) || 0;
   }
   if (editingRes.value) await api.bookingResourceUpdate(editingRes.value.id, card);
@@ -883,10 +973,14 @@ onShow(() => {
 .r-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .r-name { font-size: 29rpx; font-weight: 700; color: #1e293b; }
 .r-sub { font-size: 23rpx; color: #94a3b8; margin-top: 4rpx; }
-.r-meta { display: flex; justify-content: space-between; font-size: 24rpx; color: #475569; margin: 14rpx 0; }
+.r-meta { display: flex; flex-wrap: wrap; gap: 8rpx 16rpx; font-size: 24rpx; color: #475569; margin: 14rpx 0; }
 .r-meta .mode { color: #2563eb; }
+.usage-tag { border-radius: 999rpx; padding: 2rpx 10rpx; font-size: 21rpx; }
+.usage-tag.consumable { color: #92400e; background: #fef3c7; }
+.usage-tag.tool { color: #166534; background: #dcfce7; }
 .borrow-actions { display: flex; gap: 12rpx; margin-top: 14rpx; }
 .borrow-actions .btn { flex: 1; min-width: 0; }
+.consume-tip { margin: 16rpx 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #f8fafc; color: #475569; font-size: 25rpx; line-height: 1.6; }
 .r-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 12rpx; }
 .res-group { margin-bottom: 18rpx; }
 .res-filter { margin-bottom: 16rpx; }
@@ -948,6 +1042,7 @@ onShow(() => {
 .time-row { display: flex; gap: 14rpx; }
 .half { flex: 1; }
 .switch-row { display: flex; justify-content: space-between; align-items: center; margin: 14rpx 0; font-size: 27rpx; color: #334155; }
+.usage-seg { margin-bottom: 18rpx; }
 .modal-actions { display: flex; gap: 18rpx; margin-top: 18rpx; }
 .modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
 .modal-complete { margin-top: 16rpx; }

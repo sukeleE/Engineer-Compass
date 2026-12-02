@@ -644,6 +644,7 @@ bookingManagerRemove: (id, userId) => req(`/booking/projects/${id}/managers/${us
     return { blob: await res.blob(), name };
   },
   bookingResourceUpdate: (rid, b) => req(`/booking/resources/${rid}`, { method: 'PUT', body: JSON.stringify(b) }),
+  bookingResourceConsume: (rid, qty) => req(`/booking/resources/${rid}/consume`, { method: 'POST', body: JSON.stringify({ qty }) }),
   bookingResourceDelete: (rid) => req(`/booking/resources/${rid}`, { method: 'DELETE' }),
   bookingResourceArchive: (rid) => req(`/booking/resources/${rid}/archive`, { method: 'POST' }),
   bookingResourceRestore: (rid) => req(`/booking/resources/${rid}/restore`, { method: 'POST' }),

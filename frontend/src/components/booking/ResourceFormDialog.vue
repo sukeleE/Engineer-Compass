@@ -60,6 +60,20 @@
         <el-form-item label="规格型号（可选）">
           <el-input v-model="f.spec" maxlength="40" placeholder="如：STM32F407 开发板" />
         </el-form-item>
+        <el-form-item label="物品用途" required>
+          <el-radio-group v-model="f.usage_kind">
+            <el-radio-button value="tool">工具</el-radio-button>
+            <el-radio-button value="consumable">一次性耗材</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="f.usage_kind === 'tool'" label="允许临时借用">
+          <el-switch v-model="f.allow_temporary" active-text="允许" inactive-text="不允许" />
+        </el-form-item>
+        <p class="rf-rule">
+          {{ f.usage_kind === 'consumable'
+            ? '一次性耗材只能直接使用并扣减库存，无需预约和归还。'
+            : '工具需要预约，可按需允许临时借用；使用完成后须拍照登记归还。' }}
+        </p>
       </template>
 
       <el-form-item label="审批方式（该资源独立生效）">
@@ -96,7 +110,8 @@ const emit = defineEmits(['close', 'saved']);
 
 const empty = () => ({
   kind: 'space', name: '', location: '', group_name: '', capacity: 30, quantity: 1,
-  unit: '', spec: '', equipment: [], image: '', approve_mode: props.project.default_approve_mode || 'approval',
+  unit: '', spec: '', usage_kind: 'tool', allow_temporary: true, equipment: [], image: '',
+  approve_mode: props.project.default_approve_mode || 'approval',
 });
 const f = ref(empty());
 const saving = ref(false);
@@ -112,6 +127,8 @@ watch(() => props.modelValue, (v) => {
       kind: props.resource.kind, name: props.resource.name, location: props.resource.location,
       capacity: props.resource.capacity ?? 30, quantity: props.resource.quantity ?? 1,
       unit: props.resource.unit || '', spec: props.resource.spec || '',
+      usage_kind: props.resource.usage_kind === 'consumable' ? 'consumable' : 'tool',
+      allow_temporary: props.resource.usage_kind === 'consumable' ? false : !!props.resource.allow_temporary,
       group_name: props.resource.group_name || '',
       equipment: props.resource.params?.equipment || [],
       image: props.resource.image || '',
@@ -161,7 +178,11 @@ async function submit() {
     image: f.value.image || '', approve_mode: f.value.approve_mode,
     ...(isSpace
       ? { capacity: f.value.capacity, equipment: f.value.equipment }
-      : { quantity: f.value.quantity, unit: f.value.unit, spec: f.value.spec }),
+      : {
+          quantity: f.value.quantity, unit: f.value.unit, spec: f.value.spec,
+          usage_kind: f.value.usage_kind,
+          allow_temporary: f.value.usage_kind === 'tool' && f.value.allow_temporary,
+        }),
   };
   saving.value = true;
   try {
@@ -169,7 +190,13 @@ async function submit() {
       // 编辑时 kind/容量库存之外字段按类型提交；容量库存变更后端有占用复检
       const editBody = { name: body.name, location: body.location, group_name: body.group_name, image: body.image, approve_mode: body.approve_mode };
       if (isSpace) editBody.capacity = body.capacity, editBody.equipment = body.equipment;
-      else editBody.quantity = body.quantity, editBody.unit = body.unit, editBody.spec = body.spec;
+      else {
+        editBody.quantity = body.quantity;
+        editBody.unit = body.unit;
+        editBody.spec = body.spec;
+        editBody.usage_kind = body.usage_kind;
+        editBody.allow_temporary = body.allow_temporary;
+      }
       await api.bookingResourceUpdate(props.resource.id, editBody);
       ElMessage.success('已保存');
     } else {
@@ -187,6 +214,7 @@ async function submit() {
 
 <style lang="scss" scoped>
 .rf-hint { margin-left: 12px; font-size: 12px; color: var(--text-3); }
+.rf-rule { margin: -4px 0 14px; font-size: 12px; line-height: 1.6; color: var(--text-3); }
 .rf-shot {
   position: relative;
   width: 220px;

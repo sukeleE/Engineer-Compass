@@ -202,6 +202,11 @@ try {
   ok('建项后跳转项目页', Number.isInteger(pid) && pid > 0, pageA.url());
   // 周日跑测时明天在下一自然周：直接 ?date= 定位到明天所在周，后续拖选坐标才落在未来日列
   await pageA.goto(`${WEB}/booking/${pid}?date=${D}`);
+  await pageA.locator('.tabchip.on', { hasText: '可用资源' }).waitFor({ timeout: 5000 });
+  ok('项目页默认打开可用资源，且位于周视图之前',
+    await pageA.locator('.tabchip').nth(0).innerText().then((t) => t.includes('可用资源')) &&
+    await pageA.locator('.tabchip').nth(1).innerText().then((t) => t.includes('周视图')));
+  await pageA.locator('.tabchip', { hasText: '周视图' }).click();
   await pageA.locator('.wg-scroll .el-empty').waitFor({ timeout: 5000 });
   ok('空项目甘特显示空态', (await pageA.locator('.wg-scroll').innerText()).includes('还没有可用资源'));
 
@@ -244,7 +249,7 @@ try {
   await pageA.getByText('资源已添加').waitFor({ timeout: 5000 });
   const itemCard = pageA.locator('.rs-card', { hasText: '工具箱' });
   const itemCardText = await itemCard.innerText();
-  ok('物品卡：库存3 + 先到先得', itemCardText.includes('库存 3') && itemCardText.includes('先到先得'),
+  ok('物品卡：总库存3 + 先到先得', itemCardText.includes('总库存 3') && itemCardText.includes('先到先得'),
     itemCardText.replace(/\n/g, ' '));
   ok('物品卡回显所选记忆位置', itemCardText.includes('工程楼401'), itemCardText.replace(/\n/g, ' '));
 
@@ -278,6 +283,7 @@ try {
 
   // ===== 4. B：重叠圈选被实时拦截 → 临时多人单 =====
   await login(pageB, B, `${WEB}/booking/${pid}?date=${D}`);
+  await pageB.locator('.tabchip', { hasText: '周视图' }).click();
   await pageB.locator('.wg-track').nth(0).waitFor();
   // 从 08:00 空格正向拖到 12:00 空格（两端都不能落在 A 的块上；路径穿过块即产生重叠）
   await dragOn(pageB, 0, 2, 10);
@@ -353,6 +359,7 @@ try {
 
   // ===== 6. A 审批 B 的 13:00 临时单 → 变蓝；C 收通知跳详情 =====
   await pageA.reload(); // 刷新项目 pending_count 角标
+  await pageA.locator('.tabchip', { hasText: '周视图' }).click();
   await pageA.locator('.wg-track').first().waitFor();
   await pageA.locator('.tabchip', { hasText: '预约与审批' }).click();
   await sleep(400);
@@ -375,9 +382,9 @@ try {
   await login(pageC, C, `${WEB}${n.link}&date=${D}`);
   const cDialog = pageC.locator('.el-dialog:visible');
   await cDialog.waitFor({ timeout: 8000 });
-  await cDialog.getByText('已确认').first().waitFor({ timeout: 8000 });
+  await cDialog.getByText('使用中').first().waitFor({ timeout: 8000 });
   const cdText = await cDialog.innerText();
-  ok('通知 link 打开即弹详情且态为已确认', cdText.includes('已确认') && cdText.includes('机房401'));
+  ok('通知 link 打开即弹详情且态为使用中', cdText.includes('使用中') && cdText.includes('机房401'));
   const bid13 = Number(n.link.match(/bid=(\d+)/)[1]);
   ok('详情参与人含 C', cdText.includes(cNick));
 
@@ -385,6 +392,7 @@ try {
   await pageA.setViewportSize({ width: 390, height: 844 });
   // ?date= 定位到明天所在周（周日跑测时明天在下一自然周，手风琴日期下拉只列当前周）
   await pageA.goto(`${WEB}/booking/${pid}?date=${D}`);
+  await pageA.locator('.tabchip', { hasText: '周视图' }).click();
   await pageA.locator('.wg-m').waitFor({ timeout: 8000 });
   ok('窄屏渲染手风琴、不渲染大网格', await pageA.locator('.wg-m').isVisible()
     && !(await pageA.locator('.wg-grid').isVisible()));

@@ -24,8 +24,8 @@
 
     <!-- tab -->
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: tab === 'week' }" @click="switchTab('week')">🗓 周视图</button>
       <button class="tabchip" :class="{ on: tab === 'resources' }" @click="switchTab('resources')">📦 可用资源</button>
+      <button class="tabchip" :class="{ on: tab === 'week' }" @click="switchTab('week')">🗓 周视图</button>
       <button class="tabchip" :class="{ on: tab === 'teams' }" @click="switchTab('teams')">👥 固定组队</button>
       <button class="tabchip" :class="{ on: tab === 'approvals' }" @click="switchTab('approvals')">
         📑 预约与审批<i v-if="project.pending_count" class="tab-badge">{{ project.pending_count }}</i>
@@ -42,7 +42,8 @@
 
     <!-- 资源 -->
     <div v-show="tab === 'resources'" class="card">
-      <ResourcePanel v-if="tabLoaded.resources" ref="resourcePanelRef" :project="project" @changed="onDataChanged" />
+      <ResourcePanel v-if="project.id && tabLoaded.resources" ref="resourcePanelRef" :project="project"
+        @changed="onDataChanged" @book="openBooking({ resource_id: $event.id, manual: true })" />
     </div>
 
     <!-- 组队 -->
@@ -193,8 +194,8 @@ const notFound = ref(false);
 const project = ref({});
 const timeline = ref(null);
 const tlLoading = ref(false);
-const tab = ref('week');
-const tabLoaded = ref({ resources: false, teams: false, approvals: false });
+const tab = ref('resources');
+const tabLoaded = ref({ resources: true, teams: false, approvals: false });
 const weekFrom = ref(mondayOf(new Date()));
 const allHistory = ref(false);
 
@@ -218,7 +219,8 @@ const detailResource = ref(null);
 const resourcePanelRef = ref(null);
 const teamPanelRef = ref(null);
 
-const bookableResources = computed(() => (timeline.value?.resources || []).filter((r) => r.status === 'active'));
+const bookableResources = computed(() => (timeline.value?.resources || [])
+  .filter((r) => r.status === 'active' && (r.is_space || r.usage_kind !== 'consumable')));
 
 async function loadProject() {
   const d = await api.bookingProject(route.params.id);

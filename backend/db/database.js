@@ -95,6 +95,9 @@ migCol('booking', 'return_by_id', 'ALTER TABLE booking ADD COLUMN return_by_id I
 migCol('booking', 'return_by_name', "ALTER TABLE booking ADD COLUMN return_by_name TEXT DEFAULT ''");
 migCol('booking', 'use_mode', "ALTER TABLE booking ADD COLUMN use_mode TEXT NOT NULL DEFAULT 'scheduled'");
 migCol('booking_resource', 'is_carrier', "ALTER TABLE booking_resource ADD COLUMN is_carrier INTEGER NOT NULL DEFAULT 0"); // 借用登记占位资源
+migCol('booking_resource', 'usage_kind', "ALTER TABLE booking_resource ADD COLUMN usage_kind TEXT NOT NULL DEFAULT 'tool'");
+migCol('booking_resource', 'allow_temporary', 'ALTER TABLE booking_resource ADD COLUMN allow_temporary INTEGER NOT NULL DEFAULT 1');
+migCol('booking_resource', 'consumed_qty', 'ALTER TABLE booking_resource ADD COLUMN consumed_qty INTEGER NOT NULL DEFAULT 0');
 db.exec("UPDATE booking_resource SET is_carrier = 1 WHERE name = '借用登记' AND is_carrier = 0"); // 老库按名占位资源一次性回填
 migCol('booking_resource', 'group_name', "ALTER TABLE booking_resource ADD COLUMN group_name TEXT NOT NULL DEFAULT ''"); // 表格导入分组（工作表名），空=未分组
 // 项目协同负责人关联表（新库 schema.sql 已含，老库此处补建；IF NOT EXISTS 幂等）
@@ -130,6 +133,9 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_bk_pm_user ON booking_project_manager(us
         params       TEXT NOT NULL DEFAULT '{}',
         image        TEXT DEFAULT '',
         damaged_qty  INTEGER NOT NULL DEFAULT 0,
+        usage_kind   TEXT NOT NULL DEFAULT 'tool',
+        allow_temporary INTEGER NOT NULL DEFAULT 1,
+        consumed_qty INTEGER NOT NULL DEFAULT 0,
         approve_mode TEXT NOT NULL DEFAULT 'approval',
         status       TEXT NOT NULL DEFAULT 'active',
         is_carrier   INTEGER NOT NULL DEFAULT 0,
@@ -139,8 +145,8 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_bk_pm_user ON booking_project_manager(us
         UNIQUE (project_id, group_name, name)
       );`);
       db.exec(`INSERT INTO booking_resource_new
-        (id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, approve_mode, status, is_carrier, created_by, create_time, update_time)
-        SELECT id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, approve_mode, status, is_carrier, created_by, create_time, update_time
+        (id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, usage_kind, allow_temporary, consumed_qty, approve_mode, status, is_carrier, created_by, create_time, update_time)
+        SELECT id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, usage_kind, allow_temporary, consumed_qty, approve_mode, status, is_carrier, created_by, create_time, update_time
         FROM booking_resource;`);
       db.exec('DROP TABLE booking_resource;');
       db.exec('ALTER TABLE booking_resource_new RENAME TO booking_resource;');

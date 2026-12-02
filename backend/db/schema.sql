@@ -835,6 +835,9 @@ CREATE TABLE IF NOT EXISTS booking_resource (
   params       TEXT NOT NULL DEFAULT '{}',     -- JSON：空间 {"equipment":["投影仪",…]}，物品自由扩展
   image        TEXT DEFAULT '',                -- 物品图片（压缩 dataURL）；空间留空
   damaged_qty  INTEGER NOT NULL DEFAULT 0,     -- 物品损坏数量（不计入可借库存）
+  usage_kind   TEXT NOT NULL DEFAULT 'tool',   -- 物品：tool 工具 / consumable 一次性耗材；空间恒 space
+  allow_temporary INTEGER NOT NULL DEFAULT 1,  -- 是否允许临时借用（耗材恒 0）
+  consumed_qty INTEGER NOT NULL DEFAULT 0,     -- 耗材累计已使用数量
   approve_mode TEXT NOT NULL DEFAULT 'approval', -- 资源级审批开关：approval / first_come
   status       TEXT NOT NULL DEFAULT 'active', -- active / archived（被预约引用后只能归档）
   is_carrier   INTEGER NOT NULL DEFAULT 0,     -- 1=借用登记占位资源（每项目至多一个，不进列表/甘特/库存）
@@ -845,6 +848,19 @@ CREATE TABLE IF NOT EXISTS booking_resource (
 );
 CREATE INDEX IF NOT EXISTS idx_bk_resource_pstatus ON booking_resource(project_id, status);
 CREATE INDEX IF NOT EXISTS idx_bk_resource_pkind ON booking_resource(project_id, kind);
+
+-- 表54.1 一次性耗材使用流水（直接使用，不建预约、不归还）
+CREATE TABLE IF NOT EXISTS booking_consumable_use (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL REFERENCES booking_project(id) ON DELETE CASCADE,
+  resource_id INTEGER NOT NULL REFERENCES booking_resource(id) ON DELETE CASCADE,
+  user_id     INTEGER REFERENCES user(id) ON DELETE SET NULL,
+  user_name   TEXT NOT NULL DEFAULT '',
+  qty         INTEGER NOT NULL,
+  create_time TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_bk_consumable_project ON booking_consumable_use(project_id, create_time);
+CREATE INDEX IF NOT EXISTS idx_bk_consumable_resource ON booking_consumable_use(resource_id, create_time);
 
 -- 表55 固定组队（预约模块内自建，独立于项目小组）
 CREATE TABLE IF NOT EXISTS booking_team (

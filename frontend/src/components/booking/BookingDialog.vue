@@ -35,7 +35,7 @@
           </el-option-group>
           <el-option-group label="📦 物品资源（按库存共享）">
             <el-option v-for="r in itemResources" :key="r.id" :value="r.id"
-              :label="`${r.name}（库存 ${r.quantity} ${r.unit || '件'} · ${MODE_ZH[r.approve_mode]}）`" />
+              :label="`${r.name}（可用 ${r.available_qty} ${r.unit || '件'} · ${MODE_ZH[r.approve_mode]}）`" />
           </el-option-group>
         </el-select>
       </el-form-item>
@@ -47,8 +47,8 @@
         <span v-if="headcount > resource.capacity" class="bd-err">超过容量，请减少参与人</span>
       </el-form-item>
       <el-form-item v-else-if="resource" label="借用数量">
-        <el-input-number v-model="f.qty" :min="1" :max="resource.quantity" />
-        <span class="dim">库存 {{ resource.quantity }} {{ resource.unit || '件' }}</span>
+        <el-input-number v-model="f.qty" :min="1" :max="resource.available_qty" />
+        <span class="dim">可用库存 {{ resource.available_qty }} {{ resource.unit || '件' }}</span>
       </el-form-item>
 
       <!-- 人员 -->
@@ -143,7 +143,7 @@ const f = ref({
 const startOpts = timeOptions('start');
 const endOpts = timeOptions('end');
 const spaceResources = computed(() => props.resources.filter((r) => r.is_space));
-const itemResources = computed(() => props.resources.filter((r) => !r.is_space));
+const itemResources = computed(() => props.resources.filter((r) => !r.is_space && r.usage_kind !== 'consumable'));
 const resource = computed(() => props.resources.find((r) => r.id === f.value.resource_id) || null);
 const selectedTeam = computed(() => myTeams.value.find((t) => t.id === f.value.team_id) || null);
 const headcount = computed(() => {

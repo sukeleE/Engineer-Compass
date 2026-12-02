@@ -211,6 +211,14 @@ try {
   const itemA = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
     body: { kind: 'item', name: '库存道具甲', quantity: 3, unit: '件', approve_mode: 'first_come' } })).resource;
   ok('道具建成：库存池/先到先得', itemA.quantity === 3 && itemA.is_space === false && itemA.approve_mode === 'first_come');
+  const consumableA = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
+    body: { kind: 'item', name: '一次性耗材丙', quantity: 5, unit: '包', usage_kind: 'consumable', allow_temporary: true } })).resource;
+  ok('一次性耗材建成：忽略临时借用并返回可用库存',
+    consumableA.usage_kind === 'consumable' && consumableA.allow_temporary === false &&
+    consumableA.available_qty === 5 && consumableA.consumed_qty === 0, consumableA);
+  const itemNoTemp = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
+    body: { kind: 'item', name: '不可临时借用工具', quantity: 2, unit: '件', usage_kind: 'tool', allow_temporary: false } })).resource;
+  ok('工具可关闭临时借用', itemNoTemp.usage_kind === 'tool' && itemNoTemp.allow_temporary === false, itemNoTemp);
   const roomT = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
     body: { kind: 'space', name: '时间窗教室', capacity: 10, approve_mode: 'approval' } })).resource;
   const roomS = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
@@ -618,7 +626,8 @@ try {
   } })).booking;
   ok('从已登记资源直接临时借用成功',
     listedTemp.resource_id === itemA.id && listedTemp.status === 'confirmed' &&
-    listedTemp.use_mode === 'temporary' && listedTemp.resource_name === itemA.name, listedTemp);
+    listedTemp.use_mode === 'temporary' && listedTemp.perm.canComplete === true &&
+    listedTemp.resource_name === itemA.name, listedTemp);
   g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 409, { method: 'POST', token: tC, body: {
     resource_id: itemA.id, qty: itemA.quantity,
   } });
@@ -635,6 +644,49 @@ try {
       return_image: IMG, return_thumb: IMG,
     } });
   }
+
+  // ---------- 8.2 耗材直接使用 / 临时借用分类约束 ----------
+  g = await expect(`/booking/resources/${consumableA.id}/consume`, 201, {
+    method: 'POST', token: tB, body: { qty: 2 },
+  });
+  ok('一次性耗材直接使用扣减库存', g.ok && g.data.resource.consumed_qty === 2 &&
+    g.data.resource.available_qty === 3, g.data);
+  const useLog = db.prepare('SELECT * FROM booking_consumable_use WHERE resource_id = ?').all(consumableA.id);
+  ok('耗材使用写入流水与使用人', useLog.length === 1 && useLog[0].qty === 2 && useLog[0].user_id === B.id, useLog);
+  g = await expect(`/booking/resources/${consumableA.id}/consume`, 400, {
+    method: 'POST', token: tB, body: { qty: 4 },
+  });
+  ok('耗材不能超可用库存使用 400', g.ok, g.data);
+  g = await expect(`/booking/resources/${itemA.id}/consume`, 400, {
+    method: 'POST', token: tB, body: { qty: 1 },
+  });
+  ok('工具不能走耗材直接使用 400', g.ok, g.data);
+  g = await expect(`/booking/projects/${P.id}/bookings`, 400, {
+    method: 'POST', token: tB,
+    body: { resource_id: consumableA.id, start_time: slot(10, 9), end_time: slot(10, 10), qty: 1, source: 'solo' },
+  });
+  ok('一次性耗材不能预约 400', g.ok && /直接使用/.test(g.data.error), g.data);
+  g = await expect(`/booking/projects/${P.id}/conflicts`, 400, {
+    method: 'POST', token: tB,
+    body: { resource_id: consumableA.id, start_time: slot(10, 9), end_time: slot(10, 10), qty: 1, source: 'solo' },
+  });
+  ok('一次性耗材不能做预约冲突预检 400', g.ok, g.data);
+  g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 400, {
+    method: 'POST', token: tB, body: { resource_id: consumableA.id, qty: 1 },
+  });
+  ok('一次性耗材不能临时借用 400', g.ok && /直接使用/.test(g.data.error), g.data);
+  g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 400, {
+    method: 'POST', token: tB, body: { resource_id: itemNoTemp.id, qty: 1 },
+  });
+  ok('不允许临时借用的工具拒绝即时借用 400', g.ok && /不允许临时借用/.test(g.data.error), g.data);
+  g = await expect(`/booking/resources/${consumableA.id}/consume`, 201, {
+    method: 'POST', token: tC, body: { qty: 3 },
+  });
+  ok('耗材可用库存可全部直接使用', g.ok && g.data.resource.available_qty === 0, g.data);
+  g = await expect(`/booking/resources/${consumableA.id}/consume`, 400, {
+    method: 'POST', token: tC, body: { qty: 1 },
+  });
+  ok('耗材用完后继续使用 400', g.ok, g.data);
 
   const longB = (await api(`/booking/projects/${P.id}/bookings`, { method: 'POST', token: tB,
     body: { resource_id: itemA.id, start_time: slot(9, 9), end_time: slot(9, 10), qty: 1, source: 'solo' } })).booking;
