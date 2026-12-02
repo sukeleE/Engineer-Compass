@@ -27,7 +27,6 @@
       <button class="tabchip" :class="{ on: tab === 'week' }" @click="switchTab('week')">🗓 周视图</button>
       <button class="tabchip" :class="{ on: tab === 'resources' }" @click="switchTab('resources')">📦 可用资源</button>
       <button class="tabchip" :class="{ on: tab === 'teams' }" @click="switchTab('teams')">👥 固定组队</button>
-      <button class="tabchip" :class="{ on: tab === 'register' }" @click="switchTab('register')">📸 临时借用</button>
       <button class="tabchip" :class="{ on: tab === 'approvals' }" @click="switchTab('approvals')">
         📑 预约与审批<i v-if="project.pending_count" class="tab-badge">{{ project.pending_count }}</i>
       </button>
@@ -49,11 +48,6 @@
     <!-- 组队 -->
     <div v-show="tab === 'teams'" class="card">
       <TeamPanel v-if="tabLoaded.teams" ref="teamPanelRef" :project="project" />
-    </div>
-
-    <!-- 临时借用（即时使用，不预定时间段） -->
-    <div v-show="tab === 'register'" class="card">
-      <BorrowRegisterPanel v-if="tabLoaded.register" :project="project" @registered="onRegistered" />
     </div>
 
     <!-- 预约与审批 -->
@@ -82,6 +76,7 @@
                 <el-tag v-if="isRegBooking(b)" size="small" :type="b.item_kind === 'room' ? 'warning' : 'success'" effect="plain">
                   {{ REG_KIND_META[b.item_kind]?.icon }} {{ REG_KIND_META[b.item_kind]?.label }}
                 </el-tag>
+                <el-tag v-else-if="b.use_mode === 'temporary'" size="small" type="warning" effect="plain">⚡ 临时借用</el-tag>
                 <el-tag v-else size="small" type="info" effect="plain">{{ KIND_MAP[b.kind]?.icon }} 预约</el-tag>
               </td>
               <td>
@@ -90,7 +85,7 @@
                 <template v-else>{{ KIND_MAP[b.kind]?.icon }} {{ b.resource_name }}</template>
               </td>
               <td class="dim">
-                <template v-if="isRegBooking(b)">登记于 {{ b.start_time }}</template>
+                <template v-if="isRegBooking(b) || b.use_mode === 'temporary'">借用于 {{ b.start_time }}</template>
                 <template v-else>{{ b.start_time }}<br />～ {{ b.end_time }}</template>
               </td>
               <td>{{ isRegBooking(b) ? '—' : (b.is_space ? `👥 ${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}`) }}</td>
@@ -186,7 +181,6 @@ import TeamPanel from './TeamPanel.vue';
 import BookingDialog from './BookingDialog.vue';
 import BookingDetailDialog from './BookingDetailDialog.vue';
 import ResourceDetailDialog from './ResourceDetailDialog.vue';
-import BorrowRegisterPanel from './BorrowRegisterPanel.vue';
 import { MODE_ZH, STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, fmtDate, mondayOf, parseLocal } from '../../utils/booking.js';
 
 const route = useRoute();
@@ -200,7 +194,7 @@ const project = ref({});
 const timeline = ref(null);
 const tlLoading = ref(false);
 const tab = ref('week');
-const tabLoaded = ref({ resources: false, teams: false, approvals: false, register: false });
+const tabLoaded = ref({ resources: false, teams: false, approvals: false });
 const weekFrom = ref(mondayOf(new Date()));
 const allHistory = ref(false);
 
@@ -265,7 +259,6 @@ function switchTab(t) {
   }
   if (t === 'resources' && !tabLoaded.value.resources) tabLoaded.value.resources = true;
   if (t === 'teams' && !tabLoaded.value.teams) tabLoaded.value.teams = true;
-  if (t === 'register' && !tabLoaded.value.register) tabLoaded.value.register = true;
 }
 
 // 临时借用完成：刷新项目计数 / 甘特 / 审批表（借用行不进甘特，但计数与列表要更新）

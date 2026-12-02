@@ -305,8 +305,12 @@ function findConflicts(resource, startStr, endStr, needQty, excludeId = 0) {
     const rows = db.prepare(
       `SELECT id, start_time, end_time, booker_name, headcount FROM booking
         WHERE resource_id = ? AND status IN ('pending','confirmed') AND id IS NOT ?
-          AND start_time < ? AND end_time > ? ORDER BY start_time LIMIT 5`
-    ).all(resource.id, excludeId, endStr, startStr);
+          AND (
+            (use_mode = 'temporary' AND start_time < ?)
+            OR (COALESCE(use_mode, 'scheduled') = 'scheduled' AND start_time < ? AND end_time > ?)
+          )
+        ORDER BY start_time LIMIT 5`
+    ).all(resource.id, excludeId, endStr, endStr, startStr);
     for (const row of rows) {
       conflicts.push({ booking_id: row.id, start_time: row.start_time, end_time: row.end_time,
         booker_name: row.booker_name, used: 1, capacity: 1, headcount: row.headcount });
@@ -315,13 +319,16 @@ function findConflicts(resource, startStr, endStr, needQty, excludeId = 0) {
     const q = db.prepare(
       `SELECT COALESCE(SUM(qty), 0) AS used FROM booking
         WHERE resource_id = ? AND status IN ('pending','confirmed') AND id IS NOT ?
-          AND start_time < ? AND end_time > ?`
+          AND (
+            (use_mode = 'temporary' AND start_time < ?)
+            OR (COALESCE(use_mode, 'scheduled') = 'scheduled' AND start_time < ? AND end_time > ?)
+          )`
     );
     const { start, end } = validateSlotWindow(startStr, endStr);
     for (const t of slotIter(start, end)) {
       const ts = fmtSlot(t);
       const te = fmtSlot(new Date(t.getTime() + SLOT_MS));
-      const used = q.get(resource.id, excludeId, te, ts).used;
+      const used = q.get(resource.id, excludeId, te, te, ts).used;
       if (used + needQty > resource.quantity) {
         conflicts.push({ start_time: ts, end_time: te, used, capacity: resource.quantity });
         break;
@@ -331,18 +338,49 @@ function findConflicts(resource, startStr, endStr, needQty, excludeId = 0) {
   return conflicts;
 }
 
+// 即时借用只看“此刻”：正在临时使用的单，以及已开始且未结束的定时预约。
+function findCurrentConflicts(resource, needQty = 1) {
+  const now = nowSlot();
+  if (resource.is_space) {
+    return db.prepare(
+      `SELECT id, start_time, end_time, booker_name, headcount FROM booking
+        WHERE resource_id = ? AND status IN ('pending','confirmed')
+          AND (
+            (use_mode = 'temporary' AND start_time <= ?)
+            OR (COALESCE(use_mode, 'scheduled') = 'scheduled' AND start_time <= ? AND end_time > ?)
+          )
+        ORDER BY start_time LIMIT 1`
+    ).all(resource.id, now, now, now);
+  }
+  const used = db.prepare(
+    `SELECT COALESCE(SUM(qty),0) AS n FROM booking
+      WHERE resource_id = ? AND status IN ('pending','confirmed')
+        AND (
+          (use_mode = 'temporary' AND start_time <= ?)
+          OR (COALESCE(use_mode, 'scheduled') = 'scheduled' AND start_time <= ? AND end_time > ?)
+        )`
+  ).get(resource.id, now, now, now).n;
+  return used + needQty > resource.quantity
+    ? [{ used, capacity: resource.quantity, start_time: now, end_time: now }]
+    : [];
+}
+
 // 资源容量/库存下调复检：只看尚未结束的占用单
 function shrinkCheck(resource, newCap, newQty) {
   const now = nowSlot();
   const rows = db.prepare(
-    `SELECT id, start_time, end_time, qty, headcount FROM booking
-      WHERE resource_id = ? AND status IN ('pending','confirmed') AND end_time > ?`
+    `SELECT id, start_time, end_time, qty, headcount, use_mode FROM booking
+      WHERE resource_id = ? AND status IN ('pending','confirmed')
+        AND (use_mode = 'temporary' OR end_time > ?)`
   ).all(resource.id, now);
   if (resource.is_space) {
     const maxHead = rows.reduce((m, x) => Math.max(m, x.headcount), 0);
     if (newCap < maxHead) throw new HttpError(409, `容量不能低于现存预约的最大人数（${maxHead} 人），请先处理相关预约`);
   } else {
+    const tempUsed = rows.filter((x) => x.use_mode === 'temporary').reduce((n, x) => n + Number(x.qty || 0), 0);
+    if (newQty < tempUsed) throw new HttpError(409, `库存不能低于正在临时借用的数量（${tempUsed} ${resource.unit || '件'}），请先登记归还`);
     for (const row of rows) {
+      if (row.use_mode === 'temporary') continue;
       const start = parseSlot(row.start_time);
       const end = parseSlot(row.end_time);
       for (const t of slotIter(start, end)) {
@@ -432,9 +470,9 @@ r.post('/projects/:id/borrow-registrations', ah((req, res) => {
     const rs = ensureRegistrationCarrier(p);
     const info = db.prepare(
       `INSERT INTO booking (project_id, resource_id, start_time, end_time, qty, headcount, purpose,
-         status, source, booker_id, booker_name, booker_student_no, item_kind, item_name, item_image, item_thumb)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).run(p.id, rs.id, now, now, 1, 1, purpose, 'confirmed', 'solo',
+         status, use_mode, source, booker_id, booker_name, booker_student_no, item_kind, item_name, item_image, item_thumb)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(p.id, rs.id, now, now, 1, 1, purpose, 'confirmed', 'temporary', 'solo',
       req.user.id, displayNameOf(req.user), req.user.student_no || '', kind, itemName, image, itemThumb);
     db.prepare('INSERT INTO booking_participant (booking_id, user_id, user_name, is_booker, ord) VALUES (?,?,?,?,?)')
       .run(info.lastInsertRowid, req.user.id, displayNameOf(req.user), 1, 0);
@@ -1187,7 +1225,7 @@ function bookingPerm(b, req, p) {
     canReject: manager && b.status === 'pending' && (!!isSuperAdmin(req.user) || b.booker_id !== req.user.id),
     canCancel: active && (b.booker_id === req.user.id || manager),
     canComplete: b.status === 'confirmed' && (mine || manager) &&
-      (!!b.item_kind || nowSlot() >= b.start_time),
+      (!!b.item_kind || b.use_mode === 'temporary' || nowSlot() >= b.start_time),
     isManager: manager,
   };
 }
@@ -1269,6 +1307,45 @@ r.post('/projects/:id/conflicts', ah((req, res) => {
   res.json(result);
 }));
 
+// 对台账中的具体资源即时借用：用户从资源卡片直接发起，不选时间，立即进入使用中。
+r.post('/projects/:id/temporary-borrow', ah((req, res) => {
+  const p = getProject(req.params.id);
+  requireViewProject(req, p);
+  if (p.status === 'closed') throw new HttpError(403, '项目已关闭，暂时不能临时借用');
+  const rs = getResource(Number(req.body?.resource_id));
+  if (!rs || rs.project_id !== p.id) throw new HttpError(400, '资源不存在或不属于本项目');
+  if (rs.status !== 'active') throw new HttpError(400, '资源已归档，不能借用');
+  if (rs.is_carrier) throw new HttpError(400, '请从资源列表选择具体资源');
+  const qty = rs.is_space ? 1 : Number(req.body?.qty);
+  if (!rs.is_space && (!Number.isInteger(qty) || qty < 1 || qty > rs.quantity)) {
+    throw new HttpError(400, `借用数量须为 1–${rs.quantity} 的整数`);
+  }
+  const conflicts = findCurrentConflicts(rs, qty);
+  if (conflicts.length) {
+    throw new HttpError(409, rs.is_space ? '该资源正在使用中，请使用完成后再借用' : '当前库存不足，请稍后再试');
+  }
+  const now = nowSlot();
+  const purpose = trim(req.body?.purpose).slice(0, 200);
+  const bId = tx(() => {
+    const info = db.prepare(
+      `INSERT INTO booking (project_id, resource_id, start_time, end_time, qty, headcount, purpose,
+         status, use_mode, source, booker_id, booker_name, booker_student_no)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(p.id, rs.id, now, now, qty, 1, purpose, 'confirmed', 'temporary', 'solo',
+      req.user.id, displayNameOf(req.user), req.user.student_no || '');
+    db.prepare('INSERT INTO booking_participant (booking_id, user_id, user_name, is_booker, ord) VALUES (?,?,?,?,?)')
+      .run(info.lastInsertRowid, req.user.id, displayNameOf(req.user), 1, 0);
+    db.prepare('INSERT INTO booking_log (booking_id, action, actor_id, actor_name, comment) VALUES (?,?,?,?,?)')
+      .run(info.lastInsertRowid, 'created', req.user.id, displayNameOf(req.user), '临时借用，立即使用');
+    return info.lastInsertRowid;
+  });
+  logAudit(req, 'booking-temporary-borrow', `${p.name}/${rs.name}`, { booking_id: bId, qty });
+  res.status(201).json({
+    booking: bookingOut(getBooking(bId), req),
+    message: '临时借用成功，使用完成后请拍照归还',
+  });
+}));
+
 r.post('/projects/:id/bookings', ah((req, res) => {
   const p = getProject(req.params.id);
   requireViewProject(req, p);
@@ -1319,7 +1396,8 @@ r.get('/projects/:id/timeline', ah((req, res) => {
   const bookings = db.prepare(
     `SELECT b.* FROM booking b
       WHERE b.project_id = ? AND b.start_time < ? AND b.end_time > ?
-        AND COALESCE(b.item_kind, '') = '' ${statusCond}
+        AND COALESCE(b.item_kind, '') = ''
+        AND COALESCE(b.use_mode, 'scheduled') = 'scheduled' ${statusCond}
      ORDER BY b.start_time`
   ).all(p.id, winEnd, winStart).map((b) => ({
     id: b.id, resource_id: b.resource_id, start_time: b.start_time, end_time: b.end_time,

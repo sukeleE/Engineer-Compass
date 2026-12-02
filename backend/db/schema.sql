@@ -882,6 +882,7 @@ CREATE TABLE IF NOT EXISTS booking (
   headcount      INTEGER NOT NULL DEFAULT 1,   -- 参与总人数（含预约者；空间须 ≤ capacity）
   purpose        TEXT DEFAULT '',
   status         TEXT NOT NULL DEFAULT 'pending', -- pending / confirmed / completed / rejected / canceled
+  use_mode       TEXT NOT NULL DEFAULT 'scheduled', -- scheduled 定时预约 / temporary 资源即时借用
   source         TEXT NOT NULL DEFAULT 'solo',    -- solo / team / custom
   team_id        INTEGER REFERENCES booking_team(id) ON DELETE SET NULL,
   booker_id      INTEGER REFERENCES user(id) ON DELETE CASCADE,

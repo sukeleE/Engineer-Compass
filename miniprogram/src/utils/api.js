@@ -328,6 +328,7 @@ export const api = {
   bookingResourceRestore: (rid) => request('/booking/resources/' + rid + '/restore', { method: 'POST' }),
   bookingConflicts: (pid, card, opts) => request('/booking/projects/' + pid + '/conflicts', Object.assign({ method: 'POST', data: card }, opts || {})),
   bookingCreate: (pid, card) => request('/booking/projects/' + pid + '/bookings', { method: 'POST', data: card }),
+  bookingTemporaryBorrow: (pid, card) => request('/booking/projects/' + pid + '/temporary-borrow', { method: 'POST', data: card }),
   bookingList: (pid, p) => request('/booking/projects/' + pid + '/bookings' + qs(p)),
   bookingTimeline: (pid, p) => request('/booking/projects/' + pid + '/timeline' + qs(p)),
   bookingMine: () => request('/booking/bookings/mine'),

@@ -93,6 +93,7 @@ migCol('booking', 'return_thumb', "ALTER TABLE booking ADD COLUMN return_thumb T
 migCol('booking', 'return_time', 'ALTER TABLE booking ADD COLUMN return_time TEXT');
 migCol('booking', 'return_by_id', 'ALTER TABLE booking ADD COLUMN return_by_id INTEGER');
 migCol('booking', 'return_by_name', "ALTER TABLE booking ADD COLUMN return_by_name TEXT DEFAULT ''");
+migCol('booking', 'use_mode', "ALTER TABLE booking ADD COLUMN use_mode TEXT NOT NULL DEFAULT 'scheduled'");
 migCol('booking_resource', 'is_carrier', "ALTER TABLE booking_resource ADD COLUMN is_carrier INTEGER NOT NULL DEFAULT 0"); // 借用登记占位资源
 db.exec("UPDATE booking_resource SET is_carrier = 1 WHERE name = '借用登记' AND is_carrier = 0"); // 老库按名占位资源一次性回填
 migCol('booking_resource', 'group_name', "ALTER TABLE booking_resource ADD COLUMN group_name TEXT NOT NULL DEFAULT ''"); // 表格导入分组（工作表名），空=未分组

@@ -59,6 +59,9 @@
                   <span v-if="r.location">📍 {{ r.location }}</span>
                 </template>
               </div>
+              <div v-if="r.status === 'active' && project.status === 'open'" class="rs-book-actions">
+                <el-button type="primary" size="small" @click="openTemporary(r)">临时借用</el-button>
+              </div>
               <div v-if="project.canManage" class="rs-actions">
                 <el-button link type="primary" size="small" @click="openDetail(r)">详情</el-button>
                 <el-button link type="primary" size="small" @click="edit(r)">编辑</el-button>
@@ -79,6 +82,23 @@
       :existing-names="resources.map((r) => r.name)" :location-options="locationOptions"
       @close="importOpen = false" @saved="onSaved" />
     <ResourceDetailDialog v-if="detailRes" :resource="detailRes" @close="detailRes = null" />
+    <el-dialog v-model="tempOpen" :title="`临时借用「${tempRes?.name || ''}」`" width="420px" append-to-body>
+      <p class="temp-tip">立即开始使用，无需选择预约时间；使用结束后在预约记录中点击「使用完成」并拍照归还。</p>
+      <el-form v-if="tempRes && !tempRes.is_space" label-position="top">
+        <el-form-item :label="`借用数量（库存 ${tempRes.quantity} ${tempRes.unit || '件'}）`" required>
+          <el-input-number v-model="tempQty" :min="1" :max="tempRes.quantity" :precision="0" style="width: 100%" />
+        </el-form-item>
+      </el-form>
+      <el-form label-position="top">
+        <el-form-item label="用途（选填）">
+          <el-input v-model="tempPurpose" type="textarea" :rows="2" maxlength="200" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="tempOpen = false">取消</el-button>
+        <el-button type="primary" :loading="tempSubmitting" @click="submitTemporary">确认临时借用</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -111,7 +131,36 @@ const formOpen = ref(false);
 const importOpen = ref(false);
 const editing = ref(null);
 const detailRes = ref(null);
+const tempOpen = ref(false);
+const tempRes = ref(null);
+const tempQty = ref(1);
+const tempPurpose = ref('');
+const tempSubmitting = ref(false);
 function openDetail(r) { detailRes.value = r; }
+function openTemporary(r) {
+  tempRes.value = r;
+  tempQty.value = 1;
+  tempPurpose.value = '';
+  tempOpen.value = true;
+}
+async function submitTemporary() {
+  if (!tempRes.value || tempSubmitting.value) return;
+  tempSubmitting.value = true;
+  try {
+    await api.bookingTemporaryBorrow(props.project.id, {
+      resource_id: tempRes.value.id,
+      qty: tempRes.value.is_space ? 1 : Number(tempQty.value),
+      purpose: tempPurpose.value.trim(),
+    });
+    tempOpen.value = false;
+    ElMessage.success('临时借用成功，使用完成后请拍照归还');
+    emit('changed');
+  } catch (e) {
+    ElMessage.error(e.message);
+  } finally {
+    tempSubmitting.value = false;
+  }
+}
 function handleAddCommand(cmd) {
   if (cmd === 'import') importOpen.value = true;
   else formOpen.value = true;
@@ -238,6 +287,8 @@ defineExpose({ reload: load });
   border: 1px solid var(--border-2); cursor: zoom-in; background: var(--surface-2);
 }
 .rs-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-2); }
+.rs-book-actions { display: flex; gap: 8px; }
+.temp-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--primary-tint); color: var(--primary-dark); font-size: 13px; line-height: 1.6; }
 .rs-tag { color: var(--text-3); }
 .rs-actions { margin-top: auto; padding-top: 4px; border-top: 1px dashed var(--border-2); }
 </style>

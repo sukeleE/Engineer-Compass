@@ -613,6 +613,29 @@ try {
   } });
   ok('使用完成后不能重复登记归还 400', g.ok);
 
+  const listedTemp = (await api(`/booking/projects/${P.id}/temporary-borrow`, { method: 'POST', token: tB, body: {
+    resource_id: itemA.id, qty: 1, purpose: '直接选择资源临时借用',
+  } })).booking;
+  ok('从已登记资源直接临时借用成功',
+    listedTemp.resource_id === itemA.id && listedTemp.status === 'confirmed' &&
+    listedTemp.use_mode === 'temporary' && listedTemp.resource_name === itemA.name, listedTemp);
+  g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 409, { method: 'POST', token: tC, body: {
+    resource_id: itemA.id, qty: itemA.quantity,
+  } });
+  ok('资源库存不足时临时借用 409', g.ok, g.data);
+  await api(`/booking/bookings/${listedTemp.id}/complete`, { method: 'POST', token: tB, body: {
+    return_image: IMG, return_thumb: IMG,
+  } });
+  g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 201, { method: 'POST', token: tC, body: {
+    resource_id: itemA.id, qty: itemA.quantity,
+  } });
+  ok('完成归还后释放库存，可直接临时借用全部库存', g.ok, g.data);
+  if (g.ok) {
+    await api(`/booking/bookings/${g.data.booking.id}/complete`, { method: 'POST', token: tC, body: {
+      return_image: IMG, return_thumb: IMG,
+    } });
+  }
+
   const longB = (await api(`/booking/projects/${P.id}/bookings`, { method: 'POST', token: tB,
     body: { resource_id: itemA.id, start_time: slot(9, 9), end_time: slot(9, 10), qty: 1, source: 'solo' } })).booking;
   db.prepare('UPDATE booking SET start_time = ?, end_time = ? WHERE id = ?')

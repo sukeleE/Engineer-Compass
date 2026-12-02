@@ -654,6 +654,7 @@ bookingManagerRemove: (id, userId) => req(`/booking/projects/${id}/managers/${us
   bookingTeamDelete: (tid) => req(`/booking/teams/${tid}`, { method: 'DELETE' }),
   // 预约
   bookingCreate: (id, b) => req(`/booking/projects/${id}/bookings`, { method: 'POST', body: JSON.stringify(b) }),
+  bookingTemporaryBorrow: (id, b) => req(`/booking/projects/${id}/temporary-borrow`, { method: 'POST', body: JSON.stringify(b) }),
   bookingConflicts: (id, b) => req(`/booking/projects/${id}/conflicts`, { method: 'POST', body: JSON.stringify(b) }),
   bookingList: (id, params) => req(`/booking/projects/${id}/bookings${qs(params)}`),
   bookingTimeline: (id, params) => req(`/booking/projects/${id}/timeline${qs(params)}`),

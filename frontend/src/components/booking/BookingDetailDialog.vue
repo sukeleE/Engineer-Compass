@@ -8,7 +8,8 @@
             {{ REG_KIND_META[b.item_kind]?.icon }} {{ REG_KIND_META[b.item_kind]?.label }}
           </el-tag>
           <template v-else>
-            <el-tag v-if="b.approve_mode === 'first_come'" type="success" size="small" effect="plain">先到先得</el-tag>
+            <el-tag v-if="b.use_mode === 'temporary'" type="warning" size="small" effect="plain">⚡ 临时借用</el-tag>
+            <el-tag v-else-if="b.approve_mode === 'first_come'" type="success" size="small" effect="plain">先到先得</el-tag>
             <el-tag v-else type="warning" size="small" effect="plain">需审批</el-tag>
           </template>
         </div>
@@ -16,7 +17,9 @@
         <dl v-if="!isReg" class="bd-dl">
           <div><dt>项目</dt><dd>{{ b.project_name }}</dd></div>
           <div><dt>资源</dt><dd>{{ KIND_MAP[b.kind]?.icon || '📦' }} {{ b.resource_name }}<span v-if="b.is_space">（空间）</span></dd></div>
-          <div><dt>时间</dt><dd>{{ b.start_time }} <b>～</b> {{ b.end_time }}<span class="bd-dur">（{{ durationLabel(b.start_time, b.end_time) }}）</span></dd></div>
+          <div><dt>{{ b.use_mode === 'temporary' ? '借用' : '时间' }}</dt>
+            <dd v-if="b.use_mode === 'temporary'">借用于 {{ b.start_time }}（即时使用，完成后归还）</dd>
+            <dd v-else>{{ b.start_time }} <b>～</b> {{ b.end_time }}<span class="bd-dur">（{{ durationLabel(b.start_time, b.end_time) }}）</span></dd></div>
           <div><dt>{{ b.is_space ? '人数' : '借用数量' }}</dt>
             <dd>{{ b.is_space ? `👥 ${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}` }}</dd></div>
           <div><dt>预约人</dt><dd>{{ b.booker_name }}<span class="bd-src">{{ SRC_ZH[b.source] || '' }}</span></dd></div>

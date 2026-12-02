@@ -11,6 +11,7 @@
         <text class="b-res">{{ isReg(b) ? b.item_name : b.resource_name }}</text>
         <view class="b-tags">
           <text v-if="isReg(b)" class="tag tag-blue">{{ regLabel(b) }}</text>
+          <text v-if="!isReg(b) && b.use_mode === 'temporary'" class="tag tag-amber">临时借用</text>
           <text v-if="!isReg(b) && b.source === 'team'" class="tag tag-purple">固定组队</text>
           <text class="tag" :class="bkCls(b.status)">{{ bkLabel(b.status) }}</text>
         </view>
@@ -18,7 +19,7 @@
       <image v-if="isReg(b) && b.item_thumb" :src="b.item_thumb" class="reg-thumb" mode="aspectFill" @click.stop="previewImg(b.item_thumb)" />
       <image v-if="b.return_thumb" :src="b.return_thumb" class="return-thumb" mode="aspectFill" @click.stop="previewImg(b.return_thumb)" />
       <view class="b-line">项目：{{ b.project_name }}</view>
-      <view class="b-line">{{ isReg(b) ? '登记于' : '时间' }}：{{ b.start_time }}<template v-if="!isReg(b)"> ~ {{ b.end_time }}</template></view>
+      <view class="b-line">{{ (isReg(b) || b.use_mode === 'temporary') ? '借用于' : '时间' }}：{{ b.start_time }}<template v-if="!isReg(b) && b.use_mode !== 'temporary'"> ~ {{ b.end_time }}</template></view>
       <template v-if="!isReg(b)">
         <view v-if="b.headcount > 1" class="b-line">人数：{{ b.headcount }} 人</view>
         <view v-if="b.qty > 1" class="b-line">数量：{{ b.qty }} 件</view>
@@ -40,6 +41,7 @@
             <text class="bk-res">{{ isReg(bkDetail.booking) ? bkDetail.booking.item_name : bkDetail.booking.resource_name }}</text>
             <view class="b-tags">
               <text v-if="isReg(bkDetail.booking)" class="tag tag-blue">{{ regLabel(bkDetail.booking) }}</text>
+              <text v-if="!isReg(bkDetail.booking) && bkDetail.booking.use_mode === 'temporary'" class="tag tag-amber">临时借用</text>
               <text class="tag" :class="bkCls(bkDetail.booking.status)">{{ bkLabel(bkDetail.booking.status) }}</text>
             </view>
           </view>
@@ -47,7 +49,7 @@
           <image v-if="bkDetail.booking.return_image" :src="bkDetail.booking.return_image" class="reg-photo return-photo" mode="widthFix" @click="previewImg(bkDetail.booking.return_image)" />
           <view class="b-line">项目：{{ bkDetail.booking.project_name }}</view>
           <view class="b-line">预约人：{{ bkDetail.booking.booker_name }}<text v-if="bkDetail.booking.booker_student_no">（{{ bkDetail.booking.booker_student_no }}）</text></view>
-          <view class="b-line">{{ isReg(bkDetail.booking) ? '登记于' : '时间' }}：{{ bkDetail.booking.start_time }}<template v-if="!isReg(bkDetail.booking)"> ~ {{ bkDetail.booking.end_time }}</template></view>
+          <view class="b-line">{{ (isReg(bkDetail.booking) || bkDetail.booking.use_mode === 'temporary') ? '借用于' : '时间' }}：{{ bkDetail.booking.start_time }}<template v-if="!isReg(bkDetail.booking) && bkDetail.booking.use_mode !== 'temporary'"> ~ {{ bkDetail.booking.end_time }}</template></view>
           <template v-if="!isReg(bkDetail.booking)">
             <view v-if="bkDetail.booking.qty > 1" class="b-line">数量：{{ bkDetail.booking.qty }} 件</view>
             <view v-if="bkDetail.booking.headcount > 1" class="b-line">人数：{{ bkDetail.booking.headcount }} 人</view>

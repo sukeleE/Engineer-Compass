@@ -9,7 +9,7 @@
       <view v-if="project.description" class="h-desc">{{ project.description }}</view>
     </view>
 
-    <Tabs v-model="tab" :tabs="[{ key: 'resources', label: '资源', badge: resources.length }, { key: 'bookings', label: '预约记录', badge: bookings.length }, { key: 'timeline', label: '时段总览' }, { key: 'register', label: '临时借用' }, { key: 'teams', label: '组队' }]" />
+    <Tabs v-model="tab" :tabs="[{ key: 'resources', label: '资源', badge: resources.length }, { key: 'bookings', label: '预约记录', badge: bookings.length }, { key: 'timeline', label: '时段总览' }, { key: 'teams', label: '组队' }]" />
 
     <block v-if="tab === 'resources'">
       <view v-if="canManage" class="res-admin-row">
@@ -49,7 +49,10 @@
             <text v-else>库存 {{ r.quantity }}{{ r.unit ? ' ' + r.unit : '' }}（损坏 {{ r.damaged_qty }}）</text>
             <text class="mode">{{ r.approve_mode === 'first_come' ? '先到先得' : '需审批' }}</text>
           </view>
-          <button v-if="r.status === 'active' && project.status === 'open'" class="btn btn-primary btn-sm btn-block" @click="openBook(r)">预约此资源</button>
+          <view v-if="r.status === 'active' && project.status === 'open'" class="borrow-actions">
+            <button class="btn btn-outline btn-sm" @click.stop="openTempBorrow(r)">临时借用</button>
+            <button class="btn btn-primary btn-sm" @click.stop="openBook(r)">预约此资源</button>
+          </view>
           <view v-if="canManage" class="r-ops">
             <text class="mini-btn" @click="openResForm(r)">编辑</text>
             <text v-if="r.status === 'active'" class="mini-btn" @click="archiveRes(r)">归档</text>
@@ -67,14 +70,15 @@
           <text class="b-res">{{ isReg(b) ? b.item_name : b.resource_name }}</text>
           <view class="b-tags">
             <text v-if="isReg(b)" class="tag tag-blue">{{ regLabel(b) }}</text>
-          <text v-if="!isReg(b) && b.source === 'team'" class="tag tag-purple">固定组队</text>
+            <text v-if="!isReg(b) && b.use_mode === 'temporary'" class="tag tag-amber">临时借用</text>
+            <text v-if="!isReg(b) && b.source === 'team'" class="tag tag-purple">固定组队</text>
             <text class="tag" :class="bkCls(b.status)">{{ bkLabel(b.status) }}</text>
           </view>
         </view>
         <image v-if="isReg(b) && b.item_thumb" :src="b.item_thumb" class="reg-thumb" mode="aspectFill" @click.stop="previewImg(b.item_thumb)" />
         <image v-if="b.return_thumb" :src="b.return_thumb" class="return-thumb" mode="aspectFill" @click.stop="previewImg(b.return_thumb)" />
         <view class="b-line">预约人：{{ b.booker_name }}<text v-if="b.booker_student_no">（{{ b.booker_student_no }}）</text></view>
-        <view class="b-line">{{ isReg(b) ? '登记于' : '时间' }}：{{ b.start_time }}<template v-if="!isReg(b)"> ~ {{ b.end_time }}</template></view>
+        <view class="b-line">{{ (isReg(b) || b.use_mode === 'temporary') ? '借用于' : '时间' }}：{{ b.start_time }}<template v-if="!isReg(b) && b.use_mode !== 'temporary'"> ~ {{ b.end_time }}</template></view>
         <view v-if="!isReg(b) && b.headcount > 1" class="b-line">人数：{{ b.headcount }} 人</view>
         <view v-if="!isReg(b) && b.qty > 1" class="b-line">数量：{{ b.qty }}{{ b.unit ? ' ' + b.unit : ' 件' }}</view>
         <view v-if="b.purpose" class="b-line">用途：{{ b.purpose }}</view>
@@ -122,30 +126,6 @@
           <text class="tl-who ellipsis">{{ b.booker_name }}</text>
           <text class="tag" :class="bkCls(b.status)">{{ bkLabel(b.status) }}</text>
         </view>
-      </view>
-    </block>
-
-    <!-- 临时借用：未入台账的设备/教室即时使用，不预定时间 -->
-    <block v-else-if="tab === 'register'">
-      <view class="card reg-card">
-        <view class="temporary-tip">临时借用立即生效，不占用预约时段；使用结束后请在预约记录中点击「使用完成」并拍照归还。</view>
-        <view class="seg">
-          <view class="seg-item" :class="{ on: reg.kind === 'device' }" @click="switchRegKind('device')">📦 借设备</view>
-          <view class="seg-item" :class="{ on: reg.kind === 'room' }" @click="switchRegKind('room')">🏫 借教室</view>
-        </view>
-        <view class="f-label">{{ reg.kind === 'room' ? '教室编号（必填）' : '物品名称（必填）' }}</view>
-        <input v-model="reg.item_name" class="modal-input" maxlength="40" :placeholder="reg.kind === 'room' ? '如：N2-201' : '如：数字示波器'" />
-        <view class="f-label">学号（选填，默认用个人资料中的学号）</view>
-        <input v-model="reg.student_no" class="modal-input" type="number" maxlength="20" placeholder="4-20 位数字" />
-        <view class="f-label">{{ reg.kind === 'room' ? '教室内环境照片（必拍）' : '所借物品照片（必拍）' }}</view>
-        <view class="reg-shot" @click="chooseRegImage">
-          <image v-if="reg.image" :src="reg.image" class="reg-shot-img" mode="aspectFill" />
-          <text v-else class="reg-shot-tip">📷 点击拍照 / 从相册选择</text>
-        </view>
-        <view class="f-label">备注（选填，≤200 字）</view>
-        <textarea v-model="reg.purpose" class="modal-textarea" maxlength="200" placeholder="补充说明" />
-        <button class="btn btn-primary btn-block reg-submit" :disabled="regBusy" @click="submitReg">{{ regBusy ? '提交中…' : '确认临时借用' }}</button>
-        <view class="reg-tip">临时借用不进入时段总览，可在「预约记录」和「我的预约」里完成归还</view>
       </view>
     </block>
 
@@ -231,6 +211,26 @@
         <view class="modal-actions">
           <button class="btn btn-ghost modal-btn" @click="bookOpen = false">取消</button>
           <button class="btn btn-primary modal-btn" @click="submitBook">提交预约</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 已登记资源即时借用 -->
+    <view v-if="tempOpen" class="modal-mask" @click="tempOpen = false">
+      <view class="modal" @click.stop>
+        <view class="modal-title">临时借用「{{ tempRes ? tempRes.name : '' }}」</view>
+        <view class="temporary-tip">立即开始使用，无需选择预约时间。使用结束后请在预约记录中点击「使用完成」并拍照归还。</view>
+        <template v-if="tempRes && !tempRes.is_space">
+          <view class="f-label">借用数量（库存 {{ tempRes.quantity }} {{ tempRes.unit || '件' }}）</view>
+          <input v-model.number="tempQty" class="modal-input" type="number" placeholder="数量" />
+        </template>
+        <view class="f-label">用途（选填）</view>
+        <textarea v-model="tempPurpose" class="modal-textarea" maxlength="200" placeholder="补充用途或使用说明" />
+        <view class="modal-actions">
+          <button class="btn btn-ghost modal-btn" @click="tempOpen = false">取消</button>
+          <button class="btn btn-primary modal-btn" :disabled="tempBusy" @click="submitTempBorrow">
+            {{ tempBusy ? '借用中…' : '确认临时借用' }}
+          </button>
         </view>
       </view>
     </view>
@@ -328,14 +328,15 @@
           <view class="bk-head">
             <text class="bk-res">{{ isReg(bkDetail.booking) ? bkDetail.booking.item_name : bkDetail.booking.resource_name }}</text>
             <view class="b-tags">
-              <text v-if="isReg(bkDetail.booking)" class="tag tag-blue">{{ regLabel(bkDetail.booking) }}</text>
+            <text v-if="isReg(bkDetail.booking)" class="tag tag-blue">{{ regLabel(bkDetail.booking) }}</text>
+            <text v-if="!isReg(bkDetail.booking) && bkDetail.booking.use_mode === 'temporary'" class="tag tag-amber">临时借用</text>
               <text class="tag" :class="bkCls(bkDetail.booking.status)">{{ bkLabel(bkDetail.booking.status) }}</text>
             </view>
           </view>
           <image v-if="isReg(bkDetail.booking) && bkDetail.booking.item_image" :src="bkDetail.booking.item_image" class="reg-photo" mode="widthFix" @click="previewImg(bkDetail.booking.item_image)" />
           <image v-if="bkDetail.booking.return_image" :src="bkDetail.booking.return_image" class="reg-photo return-photo" mode="widthFix" @click="previewImg(bkDetail.booking.return_image)" />
           <view class="b-line">预约人：{{ bkDetail.booking.booker_name }}<text v-if="bkDetail.booking.booker_student_no">（{{ bkDetail.booking.booker_student_no }}）</text></view>
-          <view class="b-line">{{ isReg(bkDetail.booking) ? '登记于' : '时间' }}：{{ bkDetail.booking.start_time }}<template v-if="!isReg(bkDetail.booking)"> ~ {{ bkDetail.booking.end_time }}</template></view>
+          <view class="b-line">{{ (isReg(bkDetail.booking) || bkDetail.booking.use_mode === 'temporary') ? '借用于' : '时间' }}：{{ bkDetail.booking.start_time }}<template v-if="!isReg(bkDetail.booking) && bkDetail.booking.use_mode !== 'temporary'"> ~ {{ bkDetail.booking.end_time }}</template></view>
           <template v-if="!isReg(bkDetail.booking)">
             <view v-if="bkDetail.booking.qty > 1" class="b-line">数量：{{ bkDetail.booking.qty }} 件</view>
             <view v-if="bkDetail.booking.headcount > 1" class="b-line">人数：{{ bkDetail.booking.headcount }} 人</view>
@@ -382,7 +383,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { requestSubscribe } from '../../../utils/subscribe.js';
-import auth, { patchUser } from '../../../utils/auth.js';
+import auth from '../../../utils/auth.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import BookingTeamPanel from './components/BookingTeamPanel.vue';
@@ -483,6 +484,11 @@ const conflictInfo = ref(null);
 let conflictTimer = null;
 const partKeyword = ref('');
 const partResults = ref([]);
+const tempOpen = ref(false);
+const tempRes = ref(null);
+const tempQty = ref(1);
+const tempPurpose = ref('');
+const tempBusy = ref(false);
 
 function openBook(r) {
   bookRes.value = r;
@@ -493,6 +499,35 @@ function openBook(r) {
   conflictInfo.value = null;
   bookOpen.value = true;
   checkConflict();
+}
+function openTempBorrow(r) {
+  tempRes.value = r;
+  tempQty.value = 1;
+  tempPurpose.value = '';
+  tempOpen.value = true;
+}
+async function submitTempBorrow() {
+  if (!tempRes.value || tempBusy.value) return;
+  const qty = tempRes.value.is_space ? 1 : Number(tempQty.value);
+  if (!tempRes.value.is_space && (!Number.isInteger(qty) || qty < 1 || qty > tempRes.value.quantity)) {
+    return toast('借用数量须为 1–' + tempRes.value.quantity + ' 的整数');
+  }
+  tempBusy.value = true;
+  try {
+    await api.bookingTemporaryBorrow(id.value, {
+      resource_id: tempRes.value.id,
+      qty,
+      purpose: tempPurpose.value.trim(),
+    });
+    tempOpen.value = false;
+    tab.value = 'bookings';
+    toast('临时借用成功，使用完成后请拍照归还', 'success');
+    load();
+  } catch (e) {
+    if (e.status === 409) load();
+  } finally {
+    tempBusy.value = false;
+  }
 }
 function switchJoin(mode) {
   form.joinMode = mode;
@@ -608,64 +643,6 @@ function onImported() {
   load();
 }
 
-// ============ 借用登记（拍照速登，不进时段总览） ============
-const reg = reactive({ kind: 'device', item_name: '', student_no: (auth.user && auth.user.student_no) || '', image: '', thumb: '', purpose: '' });
-const regBusy = ref(false);
-function switchRegKind(k) {
-  if (reg.kind === k) return;
-  reg.kind = k; reg.item_name = ''; reg.image = ''; reg.thumb = '';
-}
-function readFileBase64(fp) {
-  return new Promise((resolve, reject) => {
-    uni.getFileSystemManager().readFile({ filePath: fp, encoding: 'base64', success: (r) => resolve(r.data), fail: reject });
-  });
-}
-async function chooseRegImage() {
-  const res = await new Promise((resolve, reject) => {
-    uni.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType: ['compressed'], success: resolve, fail: reject });
-  }).catch(() => null);
-  if (!res) return;
-  let fp = res.tempFiles[0].tempFilePath;
-  let url = 'data:image/jpeg;base64,' + await readFileBase64(fp);
-  if (url.length > 380000) {
-    try {
-      const c = await new Promise((resolve, reject) => uni.compressImage({ src: fp, quality: 60, success: resolve, fail: reject }));
-      fp = c.tempFilePath;
-      url = 'data:image/jpeg;base64,' + await readFileBase64(fp);
-    } catch (e) { /* 压缩失败则交给后端 40 万字符校验 */ }
-  }
-  if (url.length > 380000) return toast('图片过大，请换一张更小的图片');
-  reg.image = url;
-  reg.thumb = '';
-  try {
-    const t = await new Promise((resolve, reject) => uni.compressImage({ src: fp, quality: 40, compressedWidth: 240, success: resolve, fail: reject }));
-    const turl = 'data:image/jpeg;base64,' + await readFileBase64(t.tempFilePath);
-    if (turl.length <= 60000) reg.thumb = turl;
-  } catch (e) { /* 缩略图可选，失败留空不影响登记 */ }
-}
-async function submitReg() {
-  const name = reg.item_name.trim();
-  if (!name) return toast(reg.kind === 'room' ? '请填写教室编号' : '请填写物品名称');
-  if (!reg.image) return toast(reg.kind === 'room' ? '请拍摄教室内环境照片' : '请拍摄所借物品照片');
-  const sno = reg.student_no.trim();
-  if (sno && !/^\d{4,20}$/.test(sno)) return toast('学号须为 4-20 位数字');
-  regBusy.value = true;
-  try {
-    if (sno && sno !== ((auth.user && auth.user.student_no) || '')) {
-      const r = await api.setStudentNo(sno);
-      patchUser({ student_no: (r.user && r.user.student_no) || sno });
-    }
-    await api.bookingBorrowRegister(id.value, {
-      kind: reg.kind, item_name: name, item_image: reg.image, item_thumb: reg.thumb, purpose: reg.purpose.trim(),
-    });
-    toast('临时借用成功，使用完成后请拍照归还', 'success');
-    reg.item_name = ''; reg.image = ''; reg.thumb = ''; reg.purpose = '';
-    tab.value = 'bookings';
-    load();
-  } finally {
-    regBusy.value = false;
-  }
-}
 // ============ 资源管理（新增/编辑/归档/删除） ============
 const resOpen = ref(false);
 const editingRes = ref(null);
@@ -908,6 +885,8 @@ onShow(() => {
 .r-sub { font-size: 23rpx; color: #94a3b8; margin-top: 4rpx; }
 .r-meta { display: flex; justify-content: space-between; font-size: 24rpx; color: #475569; margin: 14rpx 0; }
 .r-meta .mode { color: #2563eb; }
+.borrow-actions { display: flex; gap: 12rpx; margin-top: 14rpx; }
+.borrow-actions .btn { flex: 1; min-width: 0; }
 .r-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 12rpx; }
 .res-group { margin-bottom: 18rpx; }
 .res-filter { margin-bottom: 16rpx; }
