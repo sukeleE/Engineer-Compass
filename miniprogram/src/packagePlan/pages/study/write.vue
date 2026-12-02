@@ -6,7 +6,7 @@
     </view>
 
     <view v-if="!importPlan && !converting" class="mode-list">
-      <view class="mode-item" @click="startDialog">
+      <view v-if="AI_UI_ENABLED" class="mode-item" @click="startDialog">
         <view class="mode-icon dialog">💬</view>
         <view class="mode-main">
           <text class="mode-title">AI 对话编写</text>
@@ -14,7 +14,7 @@
         </view>
         <text class="mode-arrow">›</text>
       </view>
-      <view class="mode-item" @click="startOneClick">
+      <view v-if="AI_UI_ENABLED" class="mode-item" @click="startOneClick">
         <view class="mode-icon ai">⚡</view>
         <view class="mode-main">
           <text class="mode-title">AI 一键编写</text>
@@ -30,7 +30,7 @@
         </view>
         <text class="mode-arrow">›</text>
       </view>
-      <view class="mode-item" @click="chooseImportFile">
+      <view v-if="AI_UI_ENABLED" class="mode-item" @click="chooseImportFile">
         <view class="mode-icon import">📄</view>
         <view class="mode-main">
           <text class="mode-title">导入计划文档</text>
@@ -83,6 +83,7 @@
 <script setup>
 import { ref } from 'vue';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { toast } from '../../../utils/guard.js';
 import { uploadFile } from '../../../utils/upload.js';
 
@@ -91,10 +92,12 @@ const importPlan = ref(null);
 const savingImport = ref(false);
 
 function startDialog() {
+  if (!AI_UI_ENABLED) return;
   uni.navigateTo({ url: '/packagePlan/pages/planchat/main?mode=study' });
 }
 
 function startOneClick() {
+  if (!AI_UI_ENABLED) return;
   uni.navigateTo({ url: '/packagePlan/pages/study/create?mode=ai' });
 }
 
@@ -103,6 +106,7 @@ function startManual() {
 }
 
 function chooseImportFile() {
+  if (!AI_UI_ENABLED) return;
   uni.chooseMessageFile({
     count: 1,
     type: 'file',

@@ -417,3 +417,7 @@ export const publicAnnounce = Router();
 publicAnnounce.get('/latest', (req, res) => {
   res.json(db.prepare('SELECT * FROM announcement WHERE pinned = 1 OR popup = 1 ORDER BY pinned DESC, id DESC LIMIT 1').get() || null);
 });
+// 公告历史（只含曾在前台展示过的置顶/弹窗公告）：供小程序消息中心归档回看
+publicAnnounce.get('/', (req, res) => {
+  res.json(db.prepare('SELECT * FROM announcement WHERE pinned = 1 OR popup = 1 ORDER BY pinned DESC, id DESC LIMIT 50').all());
+});

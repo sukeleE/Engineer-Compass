@@ -119,7 +119,7 @@ const editingNotice = ref(null);
 const noticeForm = reactive({ title: '', content: '', pinned: false });
 const myId = computed(() => (auth.user ? auth.user.id : 0));
 
-function sourceLabel(s) { return { ai_search: 'AI 检索', manual: '人工录入', ingest: '用户收录' }[s] || s || '—'; }
+function sourceLabel(s) { return { ai_search: '自动检索', manual: '人工录入', ingest: '用户收录' }[s] || s || '—'; }
 function userStatusLabel(s) { return { 0: '正常', 1: '封禁', 2: '禁言' }[s] || '正常'; }
 function userStatusCls(s) { return { 0: 'tag-green', 1: 'tag-red', 2: 'tag-amber' }[s] || 'tag-green'; }
 

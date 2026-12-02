@@ -167,7 +167,7 @@ import { onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { qs } from '../../../utils/request.js';
 import { toast, confirm, ensureLogin } from '../../../utils/guard.js';
-import { downloadAndOpen } from '../../../utils/download.js';
+import { downloadAndOpen } from '../../utils/download.js';
 import EmptyState from '../../../components/EmptyState.vue';
 
 const statuses = [

@@ -17,6 +17,9 @@
         <el-checkbox-button v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.icon }} {{ k.label }}</el-checkbox-button>
       </el-checkbox-group>
 
+      <el-input v-model="keyword" size="small" clearable class="wg-search"
+        placeholder="🔍 搜索资源名 / 位置 / 规格 / 分组" />
+
       <el-switch v-model="showHistory" size="small" inline-prompt active-text="历史" inactive-text="占用"
         style="margin-left: auto" @change="(v) => emit('toggle-history', v)" />
     </div>
@@ -85,8 +88,7 @@
           </div>
         </template>
       </div>
-      <el-empty v-else :description="kindFilter.length === 0 ? '当前类型筛选下没有资源'
-        : (groupFilter !== '__all__' ? '该分组下没有资源' : '项目内还没有可用资源')" :image-size="90" />
+      <el-empty v-else :description="emptyText" :image-size="90" />
     </div>
 
     <!-- 窄屏：日期选择 + 资源手风琴 -->
@@ -115,7 +117,7 @@
             @click="mobileBook(row.resource)">＋ 预约该资源</el-button>
         </el-collapse-item>
       </el-collapse>
-      <el-empty v-else description="项目内还没有可用资源" :image-size="90" />
+      <el-empty v-else :description="emptyText" :image-size="90" />
     </div>
 
     <!-- 图例 -->
@@ -154,6 +156,21 @@ const rulerHrs = [7, 9, 11, 13, 15, 17, 19, 21];
 
 const kindFilter = ref(KINDS.map((k) => k.key));
 const groupFilter = ref('__all__'); // __all__=全部分组；否则为资源 group_name（空串即「未分组」）
+// 关键字搜索：匹配名称/规格/位置/分组/类型，纯前端过滤（资源全量随 timeline 下发，与分组标签同口径）
+const keyword = ref('');
+const kwNorm = computed(() => keyword.value.trim().toLowerCase());
+function matchKeyword(r) {
+  const kw = kwNorm.value;
+  if (!kw) return true;
+  return [r.name, r.spec, r.location, r.group_name, KIND_MAP[r.kind]?.label]
+    .some((v) => v != null && String(v).toLowerCase().includes(kw));
+}
+const emptyText = computed(() => {
+  if (kwNorm.value) return `没有匹配「${keyword.value.trim()}」的资源`;
+  if (kindFilter.value.length === 0) return '当前类型筛选下没有资源';
+  if (groupFilter.value !== '__all__') return '该分组下没有资源';
+  return '项目内还没有可用资源';
+});
 const weekStartMonday = ref(true);
 const showHistory = ref(false);
 const todayIdx = (from) => {
@@ -230,7 +247,9 @@ function isSameDay(a, b) {
 
 // ---- 分组标签：基于当前类型筛选后的资源按 group_name 聚合（空组名=未分组），保持后端返回顺序 ----
 const groupTabs = computed(() => {
-  const list = (props.data?.resources || []).filter((r) => kindFilter.value.includes(r.kind));
+  const list = (props.data?.resources || [])
+    .filter((r) => kindFilter.value.includes(r.kind))
+    .filter(matchKeyword);
   const map = new Map();
   for (const r of list) {
     const key = r.group_name || '';
@@ -251,6 +270,7 @@ const rows = computed(() => {
   if (!props.data) return [];
   return props.data.resources
     .filter((r) => kindFilter.value.includes(r.kind))
+    .filter(matchKeyword)
     .filter((r) => groupFilter.value === '__all__' || (r.group_name || '') === groupFilter.value)
     .map((resource) => {
       const items = (props.data.bookings || [])
@@ -492,6 +512,7 @@ onBeforeUnmount(() => { clearInterval(nowTimer); mq.removeEventListener?.('chang
 .wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wg-range { font-size: 14px; color: var(--text-2); white-space: nowrap; }
 .wg-kinds { margin-left: 8px; }
+.wg-search { width: 220px; max-width: 56vw; }
 
 .wg-groups { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
 .wg-grp {

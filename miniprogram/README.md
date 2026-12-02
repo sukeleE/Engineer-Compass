@@ -6,7 +6,7 @@
 - 小程序：聚焦移动端高频场景，覆盖竞赛、备赛、小组、考勤、社交、分享、运营协作和轻量审核。
 - 后端：`Authorization: Bearer <token>` 会话机制天然适配小程序；微信 openid 只作为新增登录绑定，不替换原账号体系。
 
-当前已注册 **45 个页面**：主包 6 页 + 7 个分包 39 页；`npm run build:mp-weixin` 通过，当前整包产物约 0.51 MB，低于微信主包 2 MB / 整包 20 MB 限制。
+当前已注册 **45 个页面**：主包 6 页 + 7 个分包 39 页；`npm run build:mp-weixin` 通过，当前整包产物约 0.84 MB，低于微信主包 2 MB / 整包 20 MB 限制。
 
 ## 1. 技术栈与目录
 
@@ -49,12 +49,12 @@ miniprogram/
 
 | 页面 | 路径 | 能力 |
 | --- | --- | --- |
-| 竞赛时间轴 | `pages/timeline/main` | 竞赛列表、筛选、搜索、收录入口 |
+| 竞赛时间轴 | `pages/timeline/main` | 竞赛列表、筛选、搜索、收录入口、前台公告横幅（弹窗公告首次自动弹出） |
 | 备赛日程 | `pages/schedule/main` | 我的备赛计划、自编计划入口、AI 优化、月历聚合、进度勾选 |
 | 项目小组 | `pages/team/main` | 我的小组、创建/加入小组 |
 | 资源中心 | `pages/resource/main` | 公告、分享、协作运营、消息反馈聚合入口 |
 | 我的 | `pages/me/main` | 头像/昵称/手机号编辑、实名、微信绑定、个人资源库入口、设置 |
-| 登录/绑定 | `pages/login/main` | 密码登录、注册、微信 mock/正式登录绑定 |
+| 登录/绑定 | `pages/login/main` | 微信一键登录 → 未绑定则询问有无邮箱账号（有：密码/验证码绑定；无：填邮箱+实名+学号+手机创建账号），不再展示重复微信按钮 |
 
 ### packageCompetition（3 页）
 
@@ -78,7 +78,7 @@ miniprogram/
 
 ### packageSocial（4 页）
 
-- `pages/notifications/main`：系统通知、评论、点赞、收藏和未读状态。
+- `pages/notifications/main`：系统通知、公告归档（已读/未读可回看）、评论、点赞、收藏和未读状态；悬浮窗消息中心直达。
 - `pages/friends/main`：好友、申请、搜索。
 - `pages/dm/main`：私信轮询、已读状态。
 - `pages/feedback/main`：意见反馈。
@@ -94,9 +94,9 @@ miniprogram/
 
 ### packageOps（8 页）
 
-- 报销：`pages/expense/list`、`pages/expense/detail`。小程序移植负责人视角（建项目、队伍、成员、重置认领、分组合计、附件查看与项目删除）；成员匿名认领仍建议走 H5。
+- 报销：`pages/expense/list`、`pages/expense/detail`。与网页端共用同一套项目/队伍/名单/费用行数据：支持邀请码与最近项目进入、匿名认领和放弃认领、成员自助录入、全项目统一支付与零散票据、按类别附加/预览/识别票据、负责人代录纠错、队伍与成员管理、截止重开、Excel/ZIP 导出。
 - 采购：`pages/purchase/list`、`pages/purchase/detail`、`pages/purchase/create`。支持档案 CRUD 与关闭重开、审批人管理（用户搜索/负责人/老师）、申请、审批/驳回、购买截图与发票 multipart 上传及删除、个人/全档案统计。
-- 资源预约：`pages/booking/projects`、`pages/booking/detail`、`pages/booking/mine`。支持项目设置、资源 CRUD/归档/恢复、30 分钟整点预约、提交前实时冲突预检、先到先得/审批制、审批、取消、时段总览（甘特数据降级列表）和预约详情轨迹。
+- 资源预约：`pages/booking/projects`、`pages/booking/detail`、`pages/booking/mine`。支持项目设置、资源 CRUD/归档/恢复、30 分钟整点预约、提交前实时冲突预检、先到先得/审批制、审批、取消、时段总览（甘特数据降级列表）和预约详情轨迹；临时借用无需预定时段，临时借用与长期预约均可点击「使用完成」拍照登记归还，完成后立即释放资源占用。
 
 ### packageAdmin（1 页，4 个 Tab）
 
@@ -147,6 +147,12 @@ export const API_BASE = `${BASE_URL}/api`;
 - `GET /api/auth/wechat-status`：查询后端是否配置微信凭证、mock 登录是否可用。
 - `POST /api/auth/wechat-login`：`{ code }`；已绑定直接返回 token，未绑定返回 `need_bind` 和一次性 `bind_ticket`。
 - `POST /api/auth/wechat-bind`：支持密码绑定、邮箱验证码绑定、注册新账号后绑定。
+- 一键登录在微信端直接调用 `wx.login`；状态接口会返回后端 AppID，用于与当前小程序 AppID 自动比对。AppID/AppSecret 错误、code 失效和微信服务超时都会在登录页显示可操作提示。
+- `GET /api/auth/wechat-subscribe-config`：订阅消息模板 ID（未配置时为空串，小程序自动跳过授权弹窗）。
+- `POST /api/auth/wechat-subscribe-grant`：`{ accepted: ['booking','checkin','team'] }`，授权后按模板累计可下发次数。
+- `GET /api/auth/wechat-subscribe-status`：模板配置 + 当前剩余可下发次数。
+
+订阅消息（微信服务通知）配置与验证步骤见 `docs/wechat-subscribe-messages.md`。
 
 后端未配置 `WECHAT_APPID` / `WECHAT_SECRET` 且非生产环境时，小程序会自动生成并持久化 `mock:dev_*` code 做端到端联调；同设备重复登录会映射到同一个 mock openid，生产环境会拒绝 mock code。密钥只能保存在后端 `.env`，不能写进小程序。
 
@@ -161,6 +167,13 @@ export const API_BASE = `${BASE_URL}/api`;
 - 主包页面引用工具/组件使用 `../../`，分包页面使用 `../../../`。
 - 后端实名门禁返回 403 且 `code === 'need_real_name'` 时，由 `request.js` 统一弹窗引导实名认证。
 - 预约、报销、采购三个模块均以后端真实姓名门禁为准。
+- AI 功能统一由 `src/utils/features.js` 的 `AI_UI_ENABLED` 控制，当前为关闭状态：聊天、AI 计划、智能拆解/分组、BOM 与票据识别、智能导入等入口均隐藏，确认和保存流程保留人工操作；底层 API 封装仍在，但关闭期间会直接拒绝调用。
+- 报销整理针对手机端使用紧凑布局：仅展示已有费用类别、新增统一从顶部进入，队长操作使用底部弹层与系统动作面板，列表/详情支持下拉刷新并保证 320px 宽度无横向溢出。
+- 赛事首页使用本地 SWR 缓存 + 每批 24 条的增量渲染，避免一次铺开全部竞赛卡片；`displayName`、`download`、`expenseMeta`、`adminPerms`、`swrCache` 等分包专用工具已移入对应分包，主包不再携带仅分包使用的 JS。
+- 小程序启动时关闭调试模式（`wx.setEnableDebug(false)`，构建配置 `debug:false`）；构建插件会剔除任何名为 `iconfont.js` 的产物，避免其 DOM 检测代码在正式版造成白屏。Iconfont 字体本身使用 CSS/字体文件，不依赖该脚本。
+- 学习浮标：5 个 tab 右下角统一挂 FloatingDock（仿网页版 ToolDock），可自由拖动（位置持久化、自动避开屏幕边界，靠近顶部/左侧时展开方向自动翻转），展开番茄钟/倒数日/学习笔记/消息中心；番茄钟状态跨页共享并按结束时间校准，倒数日存本地 storage；消息中心未读红点包含未读公告，读过的公告在消息中心「公告」tab 归档可回看。
+- 公告：5 个 tab 统一挂载 AnnouncementBanner；仅未读公告显示顶部横幅，用户打开/关闭后立即标记已读并撤掉横幅；popup 公告首次进入自动弹窗；已读公告统一归档到消息中心「公告」tab 可回看。
+- 分享：首页/日程/小组/资源/我的、竞赛详情、小组邀请、帖子、用户主页、荣誉墙、资源分享列表均实现 onShareAppMessage + onShareTimeline（小组详情仅好友分享，链接带邀请码 code，落地页自动拉起加入弹窗；私密帖隐藏朋友圈分享）。
 
 ## 6. 隔离 smoke 验收
 
@@ -174,7 +187,7 @@ export const API_BASE = `${BASE_URL}/api`;
 - 公告和待审竞赛管理入口。
 - 预约项目/资源/审批制/先到先得/冲突预检/资源编辑归档/时段总览/我的预约。
 - 采购档案/审批人/申请/审批/驳回/统计/截图与发票 multipart 上传删除。
-- 报销项目/队伍/成员/认领重置。
+- 报销项目/队伍/成员/认领重置；小程序端邀请码进入、成员认领与自助填报使用同一组 `/expense/o/:code` 接口。
 - 资料（昵称/头像/手机号）、用户封禁禁言、反馈处理、个人资源库、AI 任务拆解。
 
 Windows 本地若遇到 `DOMMatrix is not defined`，来自 `pdfjs-dist` 的可选原生画布依赖 `@napi-rs/canvas` 缺失；Linux 生产环境安装完整依赖后不受影响。本地 smoke 可临时桩掉 `lib/pdfDoc.js` 与 `pdf-parse`，只验证非 PDF 解析业务链。

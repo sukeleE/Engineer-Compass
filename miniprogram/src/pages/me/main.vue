@@ -1,6 +1,8 @@
 <template>
   <view class="page-wrap">
+    <AnnouncementBanner ref="announcementRef" />
     <FloatingDock />
+
     <!-- 用户头部 -->
     <view class="card profile" @click="loggedIn && openProfile()">
       <image v-if="loggedIn && auth.user.avatar" :src="auth.user.avatar" class="avatar avatar-img" mode="aspectFill" />
@@ -57,6 +59,10 @@
       <view class="menu-item" @click="openLibrary">
         <text class="menu-label">个人资源库</text>
         <text class="menu-value">文件 / 分享链接 ›</text>
+      </view>
+      <view class="menu-item" @click="openSubscribe">
+        <text class="menu-label">消息通知</text>
+        <text class="menu-value">预约 / 打卡 / 小组提醒 ›</text>
       </view>
       <view class="menu-item" @click="openRealName">
         <text class="menu-label">实名认证</text>
@@ -162,15 +168,19 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { auth, isLoggedIn, patchUser, clearAuth } from '../../utils/auth.js';
 import { loginWithWechat, logout } from '../../utils/wechat.js';
 import { api } from '../../utils/api.js';
-import FloatingDock from '../../components/FloatingDock.vue';
 import { BASE_URL } from '../../env.js';
 import { chooseImageAsBase64 } from '../../utils/fileBase64.js';
+import { loadSubscribeConfig, requestSubscribe, hasSubscribeConfig } from '../../utils/subscribe.js';
+import { enableShareMenu, shareApp, shareTimeline } from '../../utils/share.js';
+import AnnouncementBanner from '../../components/AnnouncementBanner.vue';
+import FloatingDock from '../../components/FloatingDock.vue';
 
 const logging = ref(false);
+const announcementRef = ref(null);
 const realNameOpen = ref(false);
 const realName = ref('');
 const studentNo = ref('');
@@ -196,8 +206,14 @@ async function quickLogin() {
   } catch (e) {
     if (e.needBind) {
       uni.navigateTo({ url: `/pages/login/main?bind_ticket=${e.bindTicket}&mock=${e.mock ? 1 : 0}` });
+    } else {
+      uni.showModal({
+        title: '微信登录失败',
+        content: String(e.message || '请稍后重试') + (e.hint ? '\n\n' + e.hint : ''),
+        showCancel: false,
+        confirmText: '知道了',
+      });
     }
-    // 其他错误 request 层已 toast
   } finally {
     logging.value = false;
   }
@@ -326,6 +342,17 @@ function openManual() {
   uni.navigateTo({ url: '/packageHelp/pages/home/main' });
 }
 
+function openSubscribe() {
+  // App 启动已预取模板；若缓存缺失，本次先拉取并提示再点一次（不破坏点击手势）
+  if (!hasSubscribeConfig()) {
+    loadSubscribeConfig(true).then(() => {
+      uni.showToast({ title: hasSubscribeConfig() ? '请再点一次开启订阅' : '后台尚未配置订阅模板', icon: 'none' });
+    });
+    return;
+  }
+  requestSubscribe(undefined, { silent: false });
+}
+
 function doLogout() {
   uni.showModal({
     title: '退出登录',
@@ -343,6 +370,8 @@ function copyBaseUrl() {
 }
 
 onShow(() => {
+  enableShareMenu();
+  announcementRef.value?.reload();
   // auth 为响应式，登录/绑定返回后视图自动刷新
   if (!isLoggedIn()) { clearAuth(); return; }
   // 其他模块触发实名门禁（request.js 写标志）→ 跳到本页后自动打开实名弹窗
@@ -351,6 +380,8 @@ onShow(() => {
     openRealName();
   }
 });
+onShareAppMessage(() => shareApp());
+onShareTimeline(() => shareTimeline());
 </script>
 
 <style lang="scss" scoped>

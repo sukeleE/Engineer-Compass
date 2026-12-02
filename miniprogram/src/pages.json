@@ -12,7 +12,7 @@
       "root": "packageCompetition",
       "pages": [
         { "path": "pages/detail/main", "style": { "navigationBarTitleText": "竞赛详情" } },
-        { "path": "pages/chat/main", "style": { "navigationBarTitleText": "AI 竞赛问答" } },
+        { "path": "pages/chat/main", "style": { "navigationBarTitleText": "问答中心" } },
         { "path": "pages/ingest/main", "style": { "navigationBarTitleText": "收录未知竞赛" } }
       ]
     },
@@ -27,7 +27,7 @@
         { "path": "pages/notes/edit", "style": { "navigationBarTitleText": "当日笔记" } },
         { "path": "pages/schedule/edit", "style": { "navigationBarTitleText": "自编备赛计划" } },
         { "path": "pages/schedule/write", "style": { "navigationBarTitleText": "编写备赛计划" } },
-        { "path": "pages/planchat/main", "style": { "navigationBarTitleText": "AI 计划对话" } }
+        { "path": "pages/planchat/main", "style": { "navigationBarTitleText": "计划对话" } }
       ]
     },
     {
@@ -71,8 +71,8 @@
     {
       "root": "packageOps",
       "pages": [
-        { "path": "pages/expense/list", "style": { "navigationBarTitleText": "报销整理" } },
-        { "path": "pages/expense/detail", "style": { "navigationBarTitleText": "报销项目" } },
+        { "path": "pages/expense/list", "style": { "navigationBarTitleText": "报销整理", "enablePullDownRefresh": true } },
+        { "path": "pages/expense/detail", "style": { "navigationBarTitleText": "报销项目", "enablePullDownRefresh": true } },
         { "path": "pages/purchase/list", "style": { "navigationBarTitleText": "物料采购" } },
         { "path": "pages/purchase/detail", "style": { "navigationBarTitleText": "采购申请详情" } },
         { "path": "pages/purchase/create", "style": { "navigationBarTitleText": "新建采购申请" } },

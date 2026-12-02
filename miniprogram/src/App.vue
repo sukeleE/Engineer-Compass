@@ -1,8 +1,17 @@
 <script>
+import { loadSubscribeConfig } from './utils/subscribe.js';
+
 export default {
   onLaunch() {
     // 登录态在 utils/auth.js 模块加载时已从 storage 恢复
     console.log('[Engineer-Compass] miniprogram launched');
+    // #ifdef MP-WEIXIN
+    if (typeof wx.setEnableDebug === 'function') {
+      wx.setEnableDebug({ enableDebug: false, fail() {} });
+    }
+    // #endif
+    // 预取订阅消息模板 ID：requestSubscribeMessage 必须在点击手势里同步调用，不能现场等网络
+    loadSubscribeConfig();
   },
 };
 </script>
@@ -15,15 +24,16 @@ page {
   font-size: 28rpx;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
-.page-wrap { padding: 24rpx 24rpx calc(160rpx + env(safe-area-inset-bottom)); }
+.page-wrap { padding: 20rpx 20rpx calc(168rpx + env(safe-area-inset-bottom)); }
 
 .card {
   background: #ffffff;
-  border-radius: 20rpx;
-  padding: 28rpx;
-  margin-bottom: 20rpx;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 18rpx;
   border: 1rpx solid #e2e8f0;
   box-shadow: 0 2rpx 12rpx rgba(15, 23, 42, 0.04);
 }
@@ -56,6 +66,7 @@ page {
   border: none;
 }
 .btn::after { border: none; }
+.btn:active { opacity: 0.9; }
 .btn-primary { background: #2563eb; color: #fff; }
 .btn-primary[disabled] { background: #93b4f5; color: #fff; }
 .btn-ghost { background: #eff6ff; color: #2563eb; }
@@ -115,4 +126,8 @@ page {
   z-index: 50;
 }
 .action-bar .btn { flex: 1; }
+
+input, textarea {
+  caret-color: #2563eb;
+}
 </style>

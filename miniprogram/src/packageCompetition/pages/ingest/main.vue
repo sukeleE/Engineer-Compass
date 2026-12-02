@@ -1,5 +1,5 @@
 <template>
-  <view class="page-wrap">
+  <view v-if="AI_UI_ENABLED" class="page-wrap">
     <view class="card">
       <view class="title">收录未知竞赛</view>
       <view class="desc text-muted">粘贴官方通知/官网正文（≥20 字），AI 自动提炼为标准竞赛卡片；提交后进入待审核，转正后全站可见。</view>
@@ -49,11 +49,13 @@
       <button class="btn btn-primary btn-block" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交待审核' }}</button>
     </view>
   </view>
+  <view v-else class="empty"><view class="empty-text">该功能暂未开放</view></view>
 </template>
 
 <script setup>
 import { ref } from 'vue';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { ensureLogin, toast } from '../../../utils/guard.js';
 
 const types = ['电子机器人', '机械', '综合', '数学基础', '设计艺术', '经管商科', '医学技能'];

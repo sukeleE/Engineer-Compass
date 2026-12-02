@@ -1,5 +1,5 @@
 <template>
-  <view class="chat-page">
+  <view v-if="AI_UI_ENABLED" class="chat-page">
     <scroll-view class="msg-list" scroll-y :scroll-into-view="anchor" :scroll-with-animation="true">
       <view id="msg-top" class="welcome card">
         <view class="welcome-title">🤖 AI 竞赛助手</view>
@@ -31,12 +31,14 @@
       <button class="btn btn-primary send-btn" :disabled="sending || !draft.trim()" @click="send">发送</button>
     </view>
   </view>
+  <view v-else class="empty"><view class="empty-text">该功能暂未开放</view></view>
 </template>
 
 <script setup>
 import { ref, nextTick } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 
 const compId = ref(null);
 const compName = ref('');
@@ -71,6 +73,10 @@ async function scrollBottom() {
 }
 
 onLoad((options) => {
+  if (!AI_UI_ENABLED) {
+    uni.setNavigationBarTitle({ title: '功能暂未开放' });
+    return;
+  }
   compId.value = options.id ? Number(options.id) : null;
   compName.value = options.name ? decodeURIComponent(options.name) : '';
   uni.setNavigationBarTitle({ title: compName.value ? 'AI 竞赛问答' : 'AI 工科竞赛助手' });

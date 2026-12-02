@@ -1,6 +1,8 @@
 <template>
   <view class="page-wrap">
+    <AnnouncementBanner ref="announcementRef" />
     <FloatingDock />
+
     <!-- 搜索框 -->
     <view class="search-bar">
       <input
@@ -23,7 +25,7 @@
         <view v-else class="empty">
           <view class="empty-icon">🔍</view>
           <view class="empty-text">未收录「{{ keyword }}」</view>
-          <view class="text-muted" style="margin-bottom: 24rpx">可在 H5 版走 AI 收录流程提交官方资料，审核通过后小程序同步可见</view>
+          <view class="text-muted" style="margin-bottom: 24rpx">可在网页版提交官方资料，管理员审核通过后小程序同步可见</view>
         </view>
       </block>
     </block>
@@ -56,26 +58,34 @@
           </view>
         </view>
         <EmptyState v-if="!groups.length" icon="🏁" text="该筛选条件下暂无竞赛" />
+        <LoadMore v-else :finished="!hasMore" @more="loadMore" />
       </block>
     </block>
   </view>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
+import { ref, computed, watch } from 'vue';
+import { onLoad, onShow, onPullDownRefresh, onReachBottom, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../utils/api.js';
-import FloatingDock from '../../components/FloatingDock.vue';
 import { MONTHS } from '../../utils/format.js';
+import { enableShareMenu, shareApp, shareTimeline } from '../../utils/share.js';
 import EmptyState from '../../components/EmptyState.vue';
+import AnnouncementBanner from '../../components/AnnouncementBanner.vue';
+import FloatingDock from '../../components/FloatingDock.vue';
+import LoadMore from '../../components/LoadMore.vue';
 import CompCardRow from './CompCardRow.vue';
 
+const CACHE_KEY = 'ec_competition_list_v2';
+const PAGE_SIZE = 24;
 const list = ref([]);
 const loading = ref(true);
+const visibleCount = ref(PAGE_SIZE);
 const keyword = ref('');
 const searchMode = ref(false);
 const searching = ref(false);
 const searchResults = ref([]);
+const announcementRef = ref(null);
 
 const filterType = ref('全部');
 const filterDiff = ref(0);
@@ -90,9 +100,11 @@ const filtered = computed(() =>
     return true;
   })
 );
+const visibleFiltered = computed(() => filtered.value.slice(0, visibleCount.value));
+const hasMore = computed(() => filtered.value.length > visibleCount.value);
 
 const groups = computed(() => {
-  const f = filtered.value;
+  const f = visibleFiltered.value;
   const withMonth = f.filter((c) => c.start_month);
   const pending = f.filter((c) => !c.start_month);
   if (activeMonth.value === -1) return pending.length ? [{ label: '⏳ 时间待定', items: pending }] : [];
@@ -108,10 +120,39 @@ const groups = computed(() => {
   return items.length ? [{ label: `${activeMonth.value}月 · ${items.length} 项`, items }] : [];
 });
 
-async function loadList() {
-  loading.value = true;
+watch([filterType, filterDiff, activeMonth, keyword], () => {
+  visibleCount.value = PAGE_SIZE;
+});
+
+function loadMore() {
+  visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, filtered.value.length);
+}
+
+function readCachedList() {
   try {
-    list.value = await api.competitions();
+    const row = uni.getStorageSync(CACHE_KEY);
+    if (row && Array.isArray(row.value) && row.value.length) {
+      list.value = row.value;
+      loading.value = false;
+      return true;
+    }
+  } catch { /* storage unavailable */ }
+  return false;
+}
+
+function cacheList(rows) {
+  try {
+    uni.setStorageSync(CACHE_KEY, { at: Date.now(), value: rows });
+  } catch { /* storage unavailable */ }
+}
+
+async function loadList() {
+  if (!list.value.length) loading.value = true;
+  try {
+    const rows = await api.competitions();
+    list.value = Array.isArray(rows) ? rows : [];
+    visibleCount.value = PAGE_SIZE;
+    cacheList(list.value);
   } finally {
     loading.value = false;
   }
@@ -142,11 +183,21 @@ function openDetail(id) {
   uni.navigateTo({ url: `/packageCompetition/pages/detail/main?id=${id}` });
 }
 
-onLoad(loadList);
+onLoad(() => {
+  enableShareMenu();
+  readCachedList();
+  loadList();
+});
+onShow(() => {
+  announcementRef.value?.reload();
+});
 onPullDownRefresh(async () => {
   await loadList();
   uni.stopPullDownRefresh();
 });
+onReachBottom(loadMore);
+onShareAppMessage(() => shareApp());
+onShareTimeline(() => shareTimeline());
 </script>
 
 <style lang="scss" scoped>
@@ -166,7 +217,6 @@ onPullDownRefresh(async () => {
   font-size: 27rpx;
 }
 .search-cancel { color: #2563eb; font-size: 27rpx; padding: 0 8rpx; }
-
 .chip-row, .month-row { white-space: nowrap; margin-bottom: 14rpx; }
 .chip, .month-chip {
   display: inline-flex;

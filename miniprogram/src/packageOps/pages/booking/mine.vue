@@ -16,6 +16,7 @@
         </view>
       </view>
       <image v-if="isReg(b) && b.item_thumb" :src="b.item_thumb" class="reg-thumb" mode="aspectFill" @click.stop="previewImg(b.item_thumb)" />
+      <image v-if="b.return_thumb" :src="b.return_thumb" class="return-thumb" mode="aspectFill" @click.stop="previewImg(b.return_thumb)" />
       <view class="b-line">项目：{{ b.project_name }}</view>
       <view class="b-line">{{ isReg(b) ? '登记于' : '时间' }}：{{ b.start_time }}<template v-if="!isReg(b)"> ~ {{ b.end_time }}</template></view>
       <template v-if="!isReg(b)">
@@ -24,7 +25,9 @@
       </template>
       <view v-if="b.purpose" class="b-line">用途：{{ b.purpose }}</view>
       <view v-if="b.status === 'rejected' && b.reject_reason" class="b-reject">驳回：{{ b.reject_reason }}</view>
-      <view v-if="b.perm && b.perm.canCancel" class="b-ops">
+      <view v-if="b.status === 'completed' && b.return_time" class="b-line done-line">使用完成：{{ b.return_time }}</view>
+      <view v-if="b.perm && (b.perm.canComplete || b.perm.canCancel)" class="b-ops">
+        <view v-if="b.perm.canComplete" class="mini-btn success" @click.stop="openReturn(b)">使用完成</view>
         <view class="mini-btn danger" @click="cancel(b)">取消预约</view>
       </view>
     </view>
@@ -41,6 +44,7 @@
             </view>
           </view>
           <image v-if="isReg(bkDetail.booking) && bkDetail.booking.item_image" :src="bkDetail.booking.item_image" class="reg-photo" mode="widthFix" @click="previewImg(bkDetail.booking.item_image)" />
+          <image v-if="bkDetail.booking.return_image" :src="bkDetail.booking.return_image" class="reg-photo return-photo" mode="widthFix" @click="previewImg(bkDetail.booking.return_image)" />
           <view class="b-line">项目：{{ bkDetail.booking.project_name }}</view>
           <view class="b-line">预约人：{{ bkDetail.booking.booker_name }}<text v-if="bkDetail.booking.booker_student_no">（{{ bkDetail.booking.booker_student_no }}）</text></view>
           <view class="b-line">{{ isReg(bkDetail.booking) ? '登记于' : '时间' }}：{{ bkDetail.booking.start_time }}<template v-if="!isReg(bkDetail.booking)"> ~ {{ bkDetail.booking.end_time }}</template></view>
@@ -53,6 +57,7 @@
           </template>
           <view v-if="bkDetail.booking.purpose" class="b-line">用途：{{ bkDetail.booking.purpose }}</view>
           <view v-if="bkDetail.booking.reject_reason" class="b-reject">驳回：{{ bkDetail.booking.reject_reason }}</view>
+          <view v-if="bkDetail.booking.status === 'completed'" class="b-line done-line">使用完成：{{ bkDetail.booking.return_time }}</view>
           <view class="f-label">操作轨迹</view>
           <view v-for="l in bkDetail.logs" :key="l.id" class="log-row">
             <text class="log-action">{{ logLabel(l.action) }}</text>
@@ -61,9 +66,18 @@
           </view>
         </scroll-view>
         <view v-else class="loading-text">加载中…</view>
-        <button class="btn btn-primary modal-btn" @click="bkOpen = false">关闭</button>
+        <button v-if="bkDetail && bkDetail.booking && bkDetail.booking.perm && bkDetail.booking.perm.canComplete" class="btn btn-primary modal-btn" @click="openReturn(bkDetail.booking)">使用完成 · 拍照归还</button>
+        <button class="btn btn-ghost modal-btn" @click="bkOpen = false">关闭</button>
       </view>
     </view>
+
+    <ReturnDialog
+      v-if="returnOpen"
+      :title="returnTarget ? (isReg(returnTarget) ? returnTarget.item_name : returnTarget.resource_name) : ''"
+      :busy="returnBusy"
+      @close="returnOpen = false"
+      @confirm="submitReturn"
+    />
   </view>
 </template>
 
@@ -73,11 +87,13 @@ import { onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import ReturnDialog from './components/ReturnDialog.vue';
 
 const statuses = [
   { key: '', label: '全部' },
   { key: 'pending', label: '待审批' },
-  { key: 'confirmed', label: '已确认' },
+  { key: 'confirmed', label: '使用中' },
+  { key: 'completed', label: '使用完成' },
   { key: 'rejected', label: '已驳回' },
   { key: 'canceled', label: '已取消' },
 ];
@@ -85,8 +101,8 @@ const status = ref('');
 const rows = ref([]);
 const filtered = computed(() => (status.value ? rows.value.filter((b) => b.status === status.value) : rows.value));
 
-function bkLabel(s) { return { pending: '待审批', confirmed: '已确认', rejected: '已驳回', canceled: '已取消' }[s] || s; }
-function bkCls(s) { return { pending: 'tag-amber', confirmed: 'tag-green', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray'; }
+function bkLabel(s) { return { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' }[s] || s; }
+function bkCls(s) { return { pending: 'tag-amber', confirmed: 'tag-green', completed: 'tag-gray', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray'; }
 function isReg(b) { return !!b && (b.item_kind === 'device' || b.item_kind === 'room'); }
 function regLabel(b) { return b && b.item_kind === 'room' ? '教室登记' : '设备登记'; }
 function previewImg(url) { uni.previewImage({ urls: [url] }); }
@@ -101,10 +117,30 @@ async function cancel(b) {
   toast('已取消', 'success');
   load();
 }
+const returnOpen = ref(false);
+const returnBusy = ref(false);
+const returnTarget = ref(null);
+function openReturn(b) {
+  returnTarget.value = b;
+  returnOpen.value = true;
+}
+async function submitReturn(payload) {
+  if (!returnTarget.value || returnBusy.value) return;
+  returnBusy.value = true;
+  try {
+    await api.bookingComplete(returnTarget.value.id, payload);
+    returnOpen.value = false;
+    bkOpen.value = false;
+    toast('使用完成，归还登记成功', 'success');
+    load();
+  } finally {
+    returnBusy.value = false;
+  }
+}
 
 const bkOpen = ref(false);
 const bkDetail = ref(null);
-function logLabel(a) { return { created: '提交预约', approved: '审批通过', rejected: '驳回', canceled: '取消' }[a] || a; }
+function logLabel(a) { return { created: '提交预约', approved: '审批通过', completed: '使用完成并归还', rejected: '驳回', canceled: '取消' }[a] || a; }
 async function openOne(b) {
   bkOpen.value = true;
   bkDetail.value = null;
@@ -125,10 +161,14 @@ onShow(load);
 .b-reject { font-size: 23rpx; color: #b91c1c; background: #fef2f2; border-radius: 10rpx; padding: 10rpx 14rpx; margin-top: 10rpx; }
 .b-tags { display: flex; gap: 8rpx; flex-shrink: 0; }
 .reg-thumb { width: 200rpx; height: 150rpx; border-radius: 12rpx; margin: 12rpx 0; background: #f1f5f9; }
+.return-thumb { width: 200rpx; height: 150rpx; border-radius: 12rpx; margin: 12rpx 0 0 12rpx; background: #f0fdf4; border: 2rpx solid #bbf7d0; }
 .reg-photo { width: 100%; border-radius: 12rpx; margin: 12rpx 0; }
-.b-ops { display: flex; justify-content: flex-end; margin-top: 14rpx; }
+.return-photo { border: 2rpx solid #bbf7d0; }
+.b-ops { display: flex; gap: 12rpx; justify-content: flex-end; margin-top: 14rpx; }
 .mini-btn { background: #eff6ff; color: #2563eb; font-size: 24rpx; border-radius: 26rpx; padding: 10rpx 28rpx; }
 .mini-btn.danger { background: #fee2e2; color: #ef4444; }
+.mini-btn.success { background: #dcfce7; color: #15803d; }
+.done-line { color: #15803d; }
 .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 48rpx; }
 .modal { width: 100%; background: #fff; border-radius: 24rpx; padding: 32rpx; max-height: 82vh; display: flex; flex-direction: column; }
 .modal-title { font-size: 32rpx; font-weight: 800; text-align: center; margin-bottom: 18rpx; }

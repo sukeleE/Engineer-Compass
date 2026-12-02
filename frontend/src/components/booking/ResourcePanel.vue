@@ -1,22 +1,29 @@
 <template>
   <div class="rp-wrap">
-    <div v-if="project.canManage" class="rp-bar">
-      <el-dropdown split-button type="primary" size="small" @click="formOpen = true" @command="handleAddCommand">
-        ＋ 添加资源
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="manual">✍️ 手动添加</el-dropdown-item>
-            <el-dropdown-item command="import">📥 导入表格（AI 自动识别/多工作表分组）</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <el-radio-group v-model="showStatus" size="small" style="margin-left: auto">
-        <el-radio-button value="active">在用</el-radio-button>
-        <el-radio-button value="all">全部（含归档）</el-radio-button>
-      </el-radio-group>
+    <div class="rp-bar">
+      <el-input v-model="keyword" size="small" clearable class="rp-search"
+        placeholder="🔍 搜索资源名 / 位置 / 规格 / 分组" />
+      <span v-if="kwNorm" class="rp-hit dim">匹配 {{ filteredResources.length }} 项</span>
+      <template v-if="project.canManage">
+        <el-dropdown split-button type="primary" size="small" @click="formOpen = true" @command="handleAddCommand">
+          ＋ 添加资源
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="manual">✍️ 手动添加</el-dropdown-item>
+              <el-dropdown-item command="import">📥 导入表格（AI 自动识别/多工作表分组）</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-radio-group v-model="showStatus" size="small" style="margin-left: auto">
+          <el-radio-button value="active">在用</el-radio-button>
+          <el-radio-button value="all">全部（含归档）</el-radio-button>
+        </el-radio-group>
+      </template>
     </div>
 
     <div v-loading="loading">
+      <el-empty v-if="!filteredResources.length"
+        :description="kwNorm ? `没有匹配「${keyword.trim()}」的资源` : '暂无资源'" :image-size="90" />
       <div v-for="grp in resourceGroups" :key="grp.name || 'ungrouped'" class="rp-group">
         <h4>
           <span class="rp-gicon">🗂️</span>{{ grp.label }}
@@ -89,6 +96,16 @@ const emit = defineEmits(['changed']);
 
 const resources = ref([]);
 const loading = ref(false);
+// 关键字搜索：匹配名称/规格/位置/分组，纯前端过滤；普通成员也能搜（搜索框不依赖 canManage）
+const keyword = ref('');
+const kwNorm = computed(() => keyword.value.trim().toLowerCase());
+function matchKeyword(r) {
+  const kw = kwNorm.value;
+  if (!kw) return true;
+  return [r.name, r.spec, r.location, r.group_name]
+    .some((v) => v != null && String(v).toLowerCase().includes(kw));
+}
+const filteredResources = computed(() => resources.value.filter(matchKeyword));
 const showStatus = ref('active');
 const formOpen = ref(false);
 const importOpen = ref(false);
@@ -100,10 +117,10 @@ function handleAddCommand(cmd) {
   else formOpen.value = true;
 }
 
-// 先按导入分组（工作表名），组内再按物品/空间两类展示，结构与原表一致
+// 先按导入分组（工作表名），组内再按物品/空间两类展示，结构与原表一致；搜索词联动隐藏空组
 const resourceGroups = computed(() => {
   const map = new Map();
-  for (const r of resources.value) {
+  for (const r of filteredResources.value) {
     const key = r.group_name || '';
     if (!map.has(key)) map.set(key, { name: key, label: key || '未分组', list: [], kindGroups: [] });
     map.get(key).list.push(r);
@@ -194,6 +211,8 @@ defineExpose({ reload: load });
 
 <style lang="scss" scoped>
 .rp-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+.rp-search { width: 240px; max-width: 58vw; }
+.rp-hit { font-size: 12.5px; white-space: nowrap; }
 .rp-group { margin-bottom: 18px;
   h4 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
 }

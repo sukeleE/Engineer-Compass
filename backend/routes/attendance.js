@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import db from '../db/database.js';
 import { authRequired, teamCtx, hasPerm, requirePerm, logAudit, displayNameOf } from './middleware.js';
 import { cnDateStr } from '../lib/checkin.js';
+import { pushToUsers, templateKeyForNotice } from '../lib/wechatPush.js';
 
 const r = Router();
 r.use(authRequired);
@@ -102,17 +103,21 @@ function managerDeny(ctx, p, req, res) {
   return null;
 }
 
-function notify(userIds, type, title, content, link) {
+function notify(userIds, type, title, content, link, push, page) {
   const ids = [...new Set(userIds.filter((x) => x))];
   if (!ids.length) return;
+  const inserted = [];
   try {
     const exists = db.prepare('SELECT 1 FROM personal_notice WHERE user_id = ? AND type = ? AND is_read = 0');
     const ins = db.prepare('INSERT INTO personal_notice (user_id, type, title, content, link) VALUES (?,?,?,?,?)');
     for (const uid of ids) {
       if (exists.get(uid, type)) continue;
       ins.run(uid, type, title, content, link);
+      inserted.push(uid);
     }
   } catch { /* 通知失败不影响考勤主流程 */ }
+  const key = templateKeyForNotice(type);
+  if (key && push && inserted.length) pushToUsers(inserted, key, push, page);
 }
 
 function dateException(p, date) {
@@ -589,7 +594,9 @@ r.post('/:id/attendance/leaves', (req, res) => {
       const me = db.prepare('SELECT nickname, real_name FROM user WHERE id = ?').get(req.user.id);
       const range = start === end ? start : `${start} 至 ${end}`;
       notify(managerUserIds(ctx.team.id, p).filter((x) => x !== req.user.id), 'attendance_leave',
-        '新请假申请', `${displayNameOf(me)} 请假 ${range}（${leaveType}）：${reason}`, `/team?team=${ctx.team.id}`);
+        '新请假申请', `${displayNameOf(me)} 请假 ${range}（${leaveType}）：${reason}`, `/team?team=${ctx.team.id}`,
+        { title: '新请假申请', time: start, status: '待审批', remark: `${displayNameOf(me)} 请假 ${range}` },
+        `packageTeam/pages/attendance/main?id=${ctx.team.id}`);
     }
     logAudit(req, 'attendance-leave', ctx.team.name, { lid, range: `${start}~${end}`, mode: register ? 'register' : 'approval' });
     res.status(201).json({ id: lid, status: register ? 'approved' : 'pending', message: register ? '请假已登记' : '请假已提交，等待负责人审批' });
@@ -616,7 +623,9 @@ r.put('/:id/attendance/leaves/:lid/status', (req, res) => {
     const me = db.prepare('SELECT nickname, real_name FROM user WHERE id = ?').get(req.user.id);
     notify([l.user_id], 'attendance_leave', status === 'approved' ? '请假已批准' : '请假已驳回',
       `${status === 'approved' ? '批准' : '驳回'}你的请假（${l.start_date} 至 ${l.end_date}）${note ? `：${note}` : ''}`,
-      `/team?team=${ctx.team.id}`);
+      `/team?team=${ctx.team.id}`,
+      { title: status === 'approved' ? '请假已批准' : '请假已驳回', time: l.start_date, status: status === 'approved' ? '已批准' : '已驳回', remark: note || '请假审批结果' },
+      `packageTeam/pages/attendance/main?id=${ctx.team.id}`);
     logAudit(req, 'attendance-leave-review', ctx.team.name, { lid: l.id, status });
     res.json({ message: status === 'approved' ? '已批准' : '已驳回' });
   } catch (e) { return handle(res, e); }

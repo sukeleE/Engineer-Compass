@@ -318,6 +318,7 @@ import { ref, reactive, computed } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
+import { requestSubscribe } from '../../../utils/subscribe.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 
@@ -421,6 +422,7 @@ async function submitLeave() {
     if (!leaveForm.makeup_date || !leaveForm.makeup_time) return toast('请完整选择补签时间');
     card.makeup_at = leaveForm.makeup_date + ' ' + leaveForm.makeup_time;
   }
+  requestSubscribe(['team']); // 点击手势内同步触发订阅授权（请假审批结果通知）
   await api.attendanceLeaveCreate(id.value, card);
   leaveOpen.value = false;
   toast('请假已提交', 'success');

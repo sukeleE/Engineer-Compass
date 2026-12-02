@@ -16,6 +16,7 @@
       "urlCheck": false,
       "es6": true,
       "minified": true,
+      "debug": false,
       "postcss": true,
       "ignoreDevUnusedFiles": false,
       "ignoreUploadUnusedFiles": true

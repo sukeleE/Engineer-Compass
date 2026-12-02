@@ -47,9 +47,9 @@ CREATE TABLE IF NOT EXISTS competition_process (
 
 -- 表3 tech_stack 技术栈树状表（递归结构，支持无限层级）
 CREATE TABLE IF NOT EXISTS tech_stack (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
   keywords   TEXT DEFAULT '',
   sort_order INTEGER DEFAULT 0,
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
   comp_id    INTEGER NOT NULL REFERENCES competition(id) ON DELETE CASCADE,
   process_id INTEGER REFERENCES competition_process(id) ON DELETE CASCADE,  -- 所属子赛项（根节点=子赛项名）
   parent_id  INTEGER DEFAULT 0,               -- 父节点id，根节点=0
@@ -72,11 +72,11 @@ CREATE TABLE IF NOT EXISTS user_schedule (
 -- category: intro 竞赛介绍 / process 备赛流程 / knowledge 知识点（关联技术栈）
 -- platform: bilibili/zhihu/csdn/wechat/douyin/cnki/github/tencent/robomaster
 CREATE TABLE IF NOT EXISTS media_resource (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   resource_type TEXT DEFAULT 'article',
   provider      TEXT DEFAULT '',
   created_by    INTEGER,
   verified_at   DATETIME,
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   comp_id      INTEGER NOT NULL REFERENCES competition(id) ON DELETE CASCADE,
   category     TEXT NOT NULL,                 -- intro / process / knowledge
   platform     TEXT NOT NULL,                 -- 平台标识
@@ -782,6 +782,15 @@ CREATE TABLE IF NOT EXISTS personal_notice (
 );
 CREATE INDEX IF NOT EXISTS idx_personal_notice_user ON personal_notice(user_id, is_read);
 
+-- 表53 wechat_subscription 微信订阅消息授权额度（一次授权=一次下发；小程序 requestSubscribeMessage 成功后累加）
+CREATE TABLE IF NOT EXISTS wechat_subscription (
+  user_id      INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  template_key TEXT NOT NULL,                 -- booking | checkin | team（对应 lib/wechatPush.js 的 TPL）
+  remaining    INTEGER NOT NULL DEFAULT 0,
+  update_time  TEXT DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (user_id, template_key)
+);
+
 -- 表52 github_bind GitHub 账号 OAuth 绑定（仿 feishu_bind；token 仅展示身份用，失效解绑重绑即可）
 CREATE TABLE IF NOT EXISTS github_bind (
   user_id     INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
@@ -861,7 +870,8 @@ CREATE INDEX IF NOT EXISTS idx_bk_team_member_user ON booking_team_member(user_i
 
 -- 表57 预约主表（时间为北京时间朴素串 'YYYY-MM-DD HH:MM'，定宽可直接半开区间比较；勿走 toLocal 补 Z）
 -- 状态机：first_come 资源创建即 confirmed（冲突 409 不建单）；approval 资源 pending→confirmed/rejected；
---   pending 即占位（与 confirmed 一起参与冲突检测），驳回/取消释放；不提供编辑，改约=取消重约。
+--   pending 即占位（与 confirmed 一起参与冲突检测），confirmed→completed 表示已拍照登记归还；
+--   驳回/取消/完成均释放占用；不提供编辑，改约=取消重约。
 CREATE TABLE IF NOT EXISTS booking (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id     INTEGER NOT NULL REFERENCES booking_project(id) ON DELETE RESTRICT,
@@ -871,7 +881,7 @@ CREATE TABLE IF NOT EXISTS booking (
   qty            INTEGER NOT NULL DEFAULT 1,   -- 物品本次借用数量；空间恒 1
   headcount      INTEGER NOT NULL DEFAULT 1,   -- 参与总人数（含预约者；空间须 ≤ capacity）
   purpose        TEXT DEFAULT '',
-  status         TEXT NOT NULL DEFAULT 'pending', -- pending / confirmed / rejected / canceled
+  status         TEXT NOT NULL DEFAULT 'pending', -- pending / confirmed / completed / rejected / canceled
   source         TEXT NOT NULL DEFAULT 'solo',    -- solo / team / custom
   team_id        INTEGER REFERENCES booking_team(id) ON DELETE SET NULL,
   booker_id      INTEGER REFERENCES user(id) ON DELETE CASCADE,
@@ -881,6 +891,11 @@ CREATE TABLE IF NOT EXISTS booking (
   item_image     TEXT DEFAULT '',              -- 借用登记：实物/教室内环境照片 dataURL
   item_thumb     TEXT DEFAULT '',              -- 借用登记：照片缩略图 dataURL（管理端列表用，原图在 item_image）
   item_kind      TEXT DEFAULT '',              -- 借用登记类型：device / room
+  return_image   TEXT DEFAULT '',              -- 使用完成：归还/存放状态原图 dataURL
+  return_thumb   TEXT DEFAULT '',              -- 使用完成：归还照片缩略图 dataURL
+  return_time    TEXT,                         -- 使用完成时间
+  return_by_id   INTEGER,                      -- 提交使用完成的用户
+  return_by_name TEXT DEFAULT '',              -- 提交使用完成时的署名快照
   approver_id    INTEGER,
   approver_name  TEXT DEFAULT '',
   approve_time   TEXT,

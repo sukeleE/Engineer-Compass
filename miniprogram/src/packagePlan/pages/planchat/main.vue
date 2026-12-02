@@ -1,5 +1,5 @@
 <template>
-  <view class="chat-page">
+  <view v-if="AI_UI_ENABLED" class="chat-page">
     <scroll-view class="msg-list" scroll-y :scroll-into-view="anchor" :scroll-with-animation="true">
       <view id="top" class="welcome card">
         <view class="welcome-title">🧭 对话式 AI 计划</view>
@@ -25,12 +25,14 @@
       <button class="btn btn-primary send-btn" :disabled="sending || !draft.trim()" @click="send">发送</button>
     </view>
   </view>
+  <view v-else class="empty"><view class="empty-text">该功能暂未开放</view></view>
 </template>
 
 <script setup>
 import { ref, nextTick } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import Markdown from '../../../components/Markdown.vue';
 
 const mode = ref('study');
@@ -94,6 +96,7 @@ function goList() {
 }
 
 onLoad((o) => {
+  if (!AI_UI_ENABLED) return;
   mode.value = o.mode || 'study';
   hint.value = hintMap[mode.value] || hintMap.study;
   const c = {};

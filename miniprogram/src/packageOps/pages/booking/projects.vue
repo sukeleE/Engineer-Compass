@@ -45,7 +45,7 @@ import { ref, reactive, computed } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { toast, ensureLogin } from '../../../utils/guard.js';
-import { canAdmin } from '../../../utils/adminPerms.js';
+import { canAdmin } from '../../utils/adminPerms.js';
 import auth from '../../../utils/auth.js';
 import EmptyState from '../../../components/EmptyState.vue';
 

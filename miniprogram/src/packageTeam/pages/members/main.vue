@@ -204,7 +204,7 @@ import { ref, reactive, computed } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
-import { displayName } from '../../../utils/displayName.js';
+import { displayName } from '../../utils/displayName.js';
 
 const PERM_LABELS = {
   task: '任务管理', progress: '进度汇报', message: '发消息', file_upload: '上传资料',

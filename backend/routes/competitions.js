@@ -93,6 +93,7 @@ r.get('/', (req, res) => {
             competition_end_date, date_status, date_source_url, data_year, official_url
      FROM competition WHERE ${conds.join(' AND ')} ORDER BY start_month, id`
   ).all(...args);
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   res.json(rows);
 });
 

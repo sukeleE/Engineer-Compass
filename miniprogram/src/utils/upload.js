@@ -7,7 +7,7 @@ const TOKEN_KEY = 'ec_token';
 export function uploadFile(path, filePath, options) {
   const opts = options || {};
   const token = uni.getStorageSync(TOKEN_KEY);
-  const header = {};
+  const header = Object.assign({}, opts.header || {});
   if (token) header.Authorization = 'Bearer ' + token;
   return new Promise((resolve, reject) => {
     uni.uploadFile({

@@ -37,7 +37,7 @@ import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { previewFile, openExternal } from '../../../utils/preview.js';
 import EmptyState from '../../../components/EmptyState.vue';
-import { teamDisplayName } from '../../../utils/displayName.js';
+import { teamDisplayName } from '../../utils/displayName.js';
 
 const id = ref(null);
 const detail = ref(null);

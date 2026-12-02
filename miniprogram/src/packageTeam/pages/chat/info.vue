@@ -64,7 +64,7 @@ import { ref, computed } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { toast, confirm } from '../../../utils/guard.js';
-import { displayName } from '../../../utils/displayName.js';
+import { displayName } from '../../utils/displayName.js';
 import auth from '../../../utils/auth.js';
 
 const gid = ref(null);

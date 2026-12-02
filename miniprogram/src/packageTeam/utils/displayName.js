@@ -2,7 +2,7 @@
 // displayName：真名（昵称）；无真名回退昵称/用户名；昵称已含真名时不重复嵌套
 // teamDisplayName：按作者 user_id 在当前小组成员名单中解析，同组互见「真名（昵称）」；
 // 已退组成员的历史记录匹配不到名单时回退快照名（自己仍可补显实名）
-import auth from './auth.js';
+import auth from '../../utils/auth.js';
 
 export function displayName(u) {
   if (!u) return '';

@@ -27,7 +27,7 @@
       <button class="tabchip" :class="{ on: tab === 'week' }" @click="switchTab('week')">🗓 周视图</button>
       <button class="tabchip" :class="{ on: tab === 'resources' }" @click="switchTab('resources')">📦 可用资源</button>
       <button class="tabchip" :class="{ on: tab === 'teams' }" @click="switchTab('teams')">👥 固定组队</button>
-      <button class="tabchip" :class="{ on: tab === 'register' }" @click="switchTab('register')">📸 借用登记</button>
+      <button class="tabchip" :class="{ on: tab === 'register' }" @click="switchTab('register')">📸 临时借用</button>
       <button class="tabchip" :class="{ on: tab === 'approvals' }" @click="switchTab('approvals')">
         📑 预约与审批<i v-if="project.pending_count" class="tab-badge">{{ project.pending_count }}</i>
       </button>
@@ -51,7 +51,7 @@
       <TeamPanel v-if="tabLoaded.teams" ref="teamPanelRef" :project="project" />
     </div>
 
-    <!-- 借用登记（拍照快速登记，不进甘特） -->
+    <!-- 临时借用（即时使用，不预定时间段） -->
     <div v-show="tab === 'register'" class="card">
       <BorrowRegisterPanel v-if="tabLoaded.register" :project="project" @registered="onRegistered" />
     </div>
@@ -61,7 +61,8 @@
       <div class="filter-bar">
         <el-select v-model="listStatus" style="width: 130px" @change="loadBookings">
           <el-option label="待审批" value="pending" />
-          <el-option label="已确认" value="confirmed" />
+          <el-option label="使用中" value="confirmed" />
+          <el-option label="使用完成" value="completed" />
           <el-option label="已驳回" value="rejected" />
           <el-option label="已取消" value="canceled" />
         </el-select>
@@ -267,7 +268,7 @@ function switchTab(t) {
   if (t === 'register' && !tabLoaded.value.register) tabLoaded.value.register = true;
 }
 
-// 借用登记完成：刷新项目计数 / 甘特 / 审批表（登记行不进甘特，但计数与列表要更新）
+// 临时借用完成：刷新项目计数 / 甘特 / 审批表（借用行不进甘特，但计数与列表要更新）
 function onRegistered() {
   onDataChanged();
 }

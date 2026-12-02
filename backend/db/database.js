@@ -88,6 +88,11 @@ migCol('booking', 'item_name', "ALTER TABLE booking ADD COLUMN item_name TEXT DE
 migCol('booking', 'item_image', "ALTER TABLE booking ADD COLUMN item_image TEXT DEFAULT ''"); // 借用登记：照片 dataURL
 migCol('booking', 'item_thumb', "ALTER TABLE booking ADD COLUMN item_thumb TEXT DEFAULT ''"); // 借用登记：照片缩略图（列表用）
 migCol('booking', 'item_kind', "ALTER TABLE booking ADD COLUMN item_kind TEXT DEFAULT ''");   // 借用登记类型：device / room
+migCol('booking', 'return_image', "ALTER TABLE booking ADD COLUMN return_image TEXT DEFAULT ''");
+migCol('booking', 'return_thumb', "ALTER TABLE booking ADD COLUMN return_thumb TEXT DEFAULT ''");
+migCol('booking', 'return_time', 'ALTER TABLE booking ADD COLUMN return_time TEXT');
+migCol('booking', 'return_by_id', 'ALTER TABLE booking ADD COLUMN return_by_id INTEGER');
+migCol('booking', 'return_by_name', "ALTER TABLE booking ADD COLUMN return_by_name TEXT DEFAULT ''");
 migCol('booking_resource', 'is_carrier', "ALTER TABLE booking_resource ADD COLUMN is_carrier INTEGER NOT NULL DEFAULT 0"); // 借用登记占位资源
 db.exec("UPDATE booking_resource SET is_carrier = 1 WHERE name = '借用登记' AND is_carrier = 0"); // 老库按名占位资源一次性回填
 migCol('booking_resource', 'group_name', "ALTER TABLE booking_resource ADD COLUMN group_name TEXT NOT NULL DEFAULT ''"); // 表格导入分组（工作表名），空=未分组

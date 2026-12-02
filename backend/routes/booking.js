@@ -15,6 +15,7 @@ import {
   BOOKING_IMPORT_LIMIT_BYTES, BOOKING_IMPORT_MAX,
 } from '../lib/bookingImport.js';
 import { aiParseMixedBooking, autoParseMixedBooking } from '../lib/bookingAiImport.js';
+import { pushToUsers, templateKeyForNotice } from '../lib/wechatPush.js';
 
 const r = Router();
 r.use(authRequired);
@@ -358,28 +359,33 @@ function shrinkCheck(resource, newCap, newQty) {
 }
 
 // ==================== 通知（personal_notice；COMMIT 之后调用，失败不影响主流程） ====================
-function notify(userIds, type, title, content, link) {
+// push：可选微信订阅消息语义字段 { title, time, status, remark }；page：订阅消息点击跳转的小程序页面
+function notify(userIds, type, title, content, link, push, page) {
   const ids = [...new Set(userIds.filter((x) => x))];
   if (!ids.length) return;
+  const inserted = [];
   try {
     const exists = db.prepare('SELECT 1 FROM personal_notice WHERE user_id = ? AND type = ? AND is_read = 0');
     const ins = db.prepare('INSERT INTO personal_notice (user_id, type, title, content, link) VALUES (?,?,?,?,?)');
     for (const uid of ids) {
       if (exists.get(uid, type)) continue; // 同单同动作未读去重
       ins.run(uid, type, title, content, link);
+      inserted.push(uid);
     }
   } catch { /* 通知失败不影响预约主流程 */ }
+  const key = templateKeyForNotice(type);
+  if (key && push && inserted.length) pushToUsers(inserted, key, push, page);
 }
 const bookingLink = (pId, b) => `/booking/${pId}?bid=${b.id}&date=${b.start_time.slice(0, 10)}`;
 
-// ==================== 借用登记（任意预约项目通用：拍照快速登记设备 / 教室） ====================
+// ==================== 临时借用（任意预约项目通用：即时使用设备 / 教室，不预定时段） ====================
 // 没有台账的物品/教室只做一次性登记：拍照 + 名称（物品名 / 教室编号）+ 姓名 + 学号，时间按提交时刻记录。
 // 登记写 booking（item_kind/item_name/item_image，start=end=now，confirmed），由每项目一个的占位资源
 // 承载 resource_id 非空约束；占位资源 is_carrier=1，不进资源列表 / 甘特 / 统计，也不参与库存与冲突检测。
 const REGISTRATION_CARRIER_NAME = '借用登记';
 const REG_KINDS = {
-  device: { label: '设备', nameRequired: '请填写所借物品名称', nameOverflow: '物品名称过长（≤40 字）', imageRequired: '请拍摄或上传所借物品照片', action: '设备借用登记' },
-  room: { label: '教室', nameRequired: '请填写所借教室编号', nameOverflow: '教室编号过长（≤40 字）', imageRequired: '请拍摄或上传教室内环境照片', action: '教室借用登记' },
+  device: { label: '设备', nameRequired: '请填写所借物品名称', nameOverflow: '物品名称过长（≤40 字）', imageRequired: '请拍摄或上传所借物品照片', action: '设备临时借用' },
+  room: { label: '教室', nameRequired: '请填写所借教室编号', nameOverflow: '教室编号过长（≤40 字）', imageRequired: '请拍摄或上传教室内环境照片', action: '教室临时借用' },
 };
 
 // 幂等取得本项目的登记占位资源（老库按名兜底，并补打 is_carrier 标记）
@@ -437,12 +443,12 @@ r.post('/projects/:id/borrow-registrations', ah((req, res) => {
     return info.lastInsertRowid;
   });
   logAudit(req, 'booking-borrow-register', `${p.name}/${itemName}`, { booking_id: bId, kind });
-  res.status(201).json({ booking: bookingOut(getBooking(bId), req), message: `${meta.label}借用登记成功` });
+  res.status(201).json({ booking: bookingOut(getBooking(bId), req), message: `${meta.label}临时借用成功，使用完成后请拍照归还` });
 }));
 
 // ==================== 借用记录（借用记录管理员：跨项目全局查看 / 导出） ====================
 // 独立管理页用：跨全部项目、全部学生的设备/教室登记全局列表 + 统计 + Excel 导出；需「借用记录」权限。
-const REC_STATUS = { pending: '待审批', confirmed: '已确认', rejected: '已驳回', canceled: '已取消' };
+const REC_STATUS = { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' };
 const REC_KIND = { device: '设备', room: '教室' };
 
 // 不看 canManageProject —— 登记分散在学生自建的任意项目里，项目建档者不等于借用管理员
@@ -474,7 +480,8 @@ function borrowRecordsWhere(req) {
 // 列表只回缩略图（原图最大 40 万字符，几十条就传不动）；点开单条再取原图
 const borrowRecordOut = (b) => ({
   id: b.id, kind: b.item_kind, item_name: b.item_name || '', item_thumb: b.item_thumb || '',
-  has_image: !!b.item_image, project_id: b.project_id, project_name: b.project_name || '',
+  has_image: !!b.item_image, return_thumb: b.return_thumb || '', has_return_image: !!b.return_image,
+  return_time: b.return_time || '', project_id: b.project_id, project_name: b.project_name || '',
   booker_id: b.booker_id, booker_name: b.booker_name || '',
   booker_student_no: b.booker_student_no || '', start_time: b.start_time,
   status: b.status, purpose: b.purpose || '',
@@ -517,14 +524,14 @@ r.get('/borrow-records/export', ah((req, res) => {
       WHERE ${where} ORDER BY b.start_time DESC, b.id DESC LIMIT 5000`
   ).all(...vals);
 
-  const aoa = [['序号', '所属项目', '类型', '借用物品 / 教室', '姓名', '学号', '登记时间', '状态', '备注']];
+  const aoa = [['序号', '所属项目', '类型', '借用物品 / 教室', '姓名', '学号', '登记时间', '归还时间', '状态', '备注']];
   rows.forEach((b, i) => aoa.push([
     i + 1, b.project_name || '', REC_KIND[b.item_kind] || '', b.item_name || '', b.booker_name || '',
-    b.booker_student_no || '', b.start_time, REC_STATUS[b.status] || b.status, b.purpose || '',
+    b.booker_student_no || '', b.start_time, b.return_time || '', REC_STATUS[b.status] || b.status, b.purpose || '',
   ]));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 8 }, { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 24 }];
-  ws['!autofilter'] = { ref: `A1:I${aoa.length}` };
+  ws['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 8 }, { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 24 }];
+  ws['!autofilter'] = { ref: `A1:J${aoa.length}` };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '借用记录');
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -1159,6 +1166,7 @@ const bookingOut = (b, req, { fullImage = false } = {}) => {
   return {
     ...b,
     item_image: fullImage ? (b.item_image || '') : '',
+    return_image: fullImage ? (b.return_image || '') : '',
     is_space: !!rs?.is_space, kind: rs?.kind, resource_name: rs?.name || '',
     resource_status: rs?.status, approve_mode: rs?.approve_mode,
     project_name: p?.name || '',
@@ -1171,10 +1179,15 @@ const bookingOut = (b, req, { fullImage = false } = {}) => {
 function bookingPerm(b, req, p) {
   const manager = canManageProject(req, p || getProject(b.project_id));
   const active = b.status === 'pending' || b.status === 'confirmed';
+  const mine = b.booker_id === req.user.id || !!db.prepare(
+    'SELECT 1 FROM booking_participant WHERE booking_id = ? AND user_id = ?'
+  ).get(b.id, req.user.id);
   return {
     canApprove: manager && b.status === 'pending' && (!!isSuperAdmin(req.user) || b.booker_id !== req.user.id),
     canReject: manager && b.status === 'pending' && (!!isSuperAdmin(req.user) || b.booker_id !== req.user.id),
     canCancel: active && (b.booker_id === req.user.id || manager),
+    canComplete: b.status === 'confirmed' && (mine || manager) &&
+      (!!b.item_kind || nowSlot() >= b.start_time),
     isManager: manager,
   };
 }
@@ -1235,11 +1248,15 @@ function createBooking(req, p, body, { conflictsOnly = false, excludeId = 0 } = 
       .filter((uid) => uid && uid !== req.user.id);
     if (approverIds.length) {
       notify(approverIds, `bk_submit_${bId}`, `📋 新预约待审批：${rs.name}`,
-        `${b.booker_name} 申请预约 ${span}（${b.headcount} 人${rs.is_space ? '' : `，借 ${b.qty} ${rs.unit || '件'}`}）`, link);
+        `${b.booker_name} 申请预约 ${span}（${b.headcount} 人${rs.is_space ? '' : `，借 ${b.qty} ${rs.unit || '件'}`}）`, link,
+        { title: rs.name, time: b.start_time, status: '待审批', remark: `${b.booker_name} 申请预约` },
+        `packageOps/pages/booking/detail?id=${p.id}`);
     }
   } else {
     notify(part.users.filter((u) => u.id !== req.user.id).map((u) => u.id), `bk_confirm_${bId}`,
-      `📅 预约已确认：${rs.name}`, `${b.booker_name} 预约了 ${span}，你在参与人名单中`, link);
+      `📅 预约已确认：${rs.name}`, `${b.booker_name} 预约了 ${span}，你在参与人名单中`, link,
+      { title: rs.name, time: b.start_time, status: '已确认', remark: '你参与的预约已确认' },
+      `packageOps/pages/booking/detail?id=${p.id}`);
   }
   return { booking: bookingOut(b, req), message: status === 'confirmed' ? '预约成功，已确认' : '已提交，待项目负责人审批' };
 }
@@ -1267,7 +1284,7 @@ r.get('/projects/:id/bookings', ah((req, res) => {
   if (req.query.from) where.push('b.end_time > ?'), vals.push(String(req.query.from));
   if (req.query.to) where.push('b.start_time < ?'), vals.push(String(req.query.to));
   if (req.query.resource_id) where.push('b.resource_id = ?'), vals.push(Number(req.query.resource_id));
-  if (['pending', 'confirmed', 'rejected', 'canceled'].includes(String(req.query.status)))
+  if (['pending', 'confirmed', 'completed', 'rejected', 'canceled'].includes(String(req.query.status)))
     where.push('b.status = ?'), vals.push(String(req.query.status));
   if (String(req.query.mine) === '1')
     where.push('(b.booker_id = ? OR EXISTS (SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?))'),
@@ -1324,7 +1341,7 @@ r.get('/projects/:id/timeline', ah((req, res) => {
 
 // /bookings/mine 必须在 /bookings/:id 之前
 r.get('/bookings/mine', ah((req, res) => {
-  const status = ['pending', 'confirmed', 'rejected', 'canceled'].includes(String(req.query.status))
+  const status = ['pending', 'confirmed', 'completed', 'rejected', 'canceled'].includes(String(req.query.status))
     ? String(req.query.status) : null;
   const rows = db.prepare(
     `SELECT b.* FROM booking b
@@ -1347,7 +1364,7 @@ r.get('/bookings/:id', ah((req, res) => {
     `SELECT bl.* FROM booking_log bl
       WHERE bl.booking_id = ? ORDER BY bl.id`
   ).all(b.id);
-  res.json({ booking: bookingOut(b, req, { fullImage: !!b.item_kind }), logs });
+  res.json({ booking: bookingOut(b, req, { fullImage: true }), logs });
 }));
 
 // 审批通过：事务内复检冲突（pending 期间可能有管理员直插/资源变化）
@@ -1377,7 +1394,9 @@ r.post('/bookings/:id/approve', ah((req, res) => {
   const link = bookingLink(p.id, b);
   notify(participantRows(b.id).map((x) => x.user_id).filter((uid) => uid !== req.user.id),
     `bk_approve_${b.id}`, `✅ 预约已通过：${rs.name}`,
-    `${b.booker_name} 的预约 ${b.start_time} ~ ${b.end_time} 已通过审批`, link);
+    `${b.booker_name} 的预约 ${b.start_time} ~ ${b.end_time} 已通过审批`, link,
+    { title: rs.name, time: b.start_time, status: '已通过', remark: '预约审批已通过' },
+    `packageOps/pages/booking/detail?id=${p.id}`);
   res.json({ booking: bookingOut(fresh, req), message: '已通过' });
 }));
 
@@ -1405,8 +1424,58 @@ r.post('/bookings/:id/reject', ah((req, res) => {
   const link = bookingLink(p.id, b);
   notify(participantRows(b.id).map((x) => x.user_id).filter((uid) => uid !== req.user.id),
     `bk_reject_${b.id}`, `❌ 预约未通过：${rs.name}`,
-    `${b.booker_name} 的预约 ${b.start_time} ~ ${b.end_time} 未通过：${reason}`, link);
+    `${b.booker_name} 的预约 ${b.start_time} ~ ${b.end_time} 未通过：${reason}`, link,
+    { title: rs.name, time: b.start_time, status: '已驳回', remark: reason },
+    `packageOps/pages/booking/detail?id=${p.id}`);
   res.json({ booking: bookingOut(getBooking(b.id), req), message: '已驳回' });
+}));
+
+// 使用完成并拍照归还：临时借用与长期预约共用。
+// 完成后状态为 completed，立即退出冲突占用；归还照片留档，预约者/参与人/负责人均可提交。
+r.post('/bookings/:id/complete', ah((req, res) => {
+  const b = getBooking(req.params.id);
+  if (!b) throw new HttpError(404, '预约不存在');
+  const p = getProject(b.project_id);
+  if (!canViewProject(req, p)) throw new HttpError(404, '预约不存在');
+  if (b.status !== 'confirmed') throw new HttpError(400, '只有使用中的预约可以登记归还');
+  const manager = canManageProject(req, p);
+  const mine = b.booker_id === req.user.id || !!db.prepare(
+    'SELECT 1 FROM booking_participant WHERE booking_id = ? AND user_id = ?'
+  ).get(b.id, req.user.id);
+  if (!mine && !manager) throw new HttpError(403, '只有预约参与者或项目负责人可以登记归还');
+  if (!b.item_kind && nowSlot() < b.start_time) throw new HttpError(400, '预约尚未开始，不能登记使用完成');
+
+  const image = String(req.body?.return_image || '');
+  if (!image.startsWith('data:image/')) throw new HttpError(400, '请拍摄并上传归还照片');
+  if (image.length > 400000) throw new HttpError(400, '归还照片过大，请重新拍摄');
+  const thumb = String(req.body?.return_thumb || '');
+  const returnThumb = thumb.startsWith('data:image/') && thumb.length <= 60000 ? thumb : '';
+  const actorName = displayNameOf(req.user);
+  const rs = getResource(b.resource_id);
+
+  tx(() => {
+    db.prepare(
+      `UPDATE booking SET status = 'completed', return_image = ?, return_thumb = ?, return_time = datetime('now','localtime'),
+         return_by_id = ?, return_by_name = ?, update_time = datetime('now','localtime') WHERE id = ?`
+    ).run(image, returnThumb, req.user.id, actorName, b.id);
+    db.prepare('INSERT INTO booking_log (booking_id, action, actor_id, actor_name, comment) VALUES (?,?,?,?,?)')
+      .run(b.id, 'completed', req.user.id, actorName, '使用完成，已拍照登记归还');
+  });
+  logAudit(req, 'booking-complete', `${p.name}/${rs?.name || b.item_name || ''}`, {
+    booking_id: b.id, temporary: !!b.item_kind,
+  });
+
+  const link = bookingLink(p.id, b);
+  const managerIds = [...new Set([p.created_by, ...managerIdSet(req, p.id)])]
+    .filter((uid) => uid && uid !== req.user.id);
+  if (managerIds.length) {
+    notify(managerIds, `bk_complete_${b.id}`, `✅ 已登记归还：${rs?.name || b.item_name}`,
+      `${actorName} 已完成「${rs?.name || b.item_name}」的归还登记`,
+      link,
+      { title: rs?.name || b.item_name, time: nowSlot(), status: '使用完成', remark: '已上传归还照片' },
+      `packageOps/pages/booking/detail?id=${p.id}`);
+  }
+  res.json({ booking: bookingOut(getBooking(b.id), req, { fullImage: true }), message: '使用完成，归还登记成功' });
 }));
 
 r.post('/bookings/:id/cancel', ah((req, res) => {
@@ -1414,7 +1483,7 @@ r.post('/bookings/:id/cancel', ah((req, res) => {
   if (!b) throw new HttpError(404, '预约不存在');
   const p = getProject(b.project_id);
   if (!canViewProject(req, p)) throw new HttpError(404, '预约不存在');
-  if (b.status === 'rejected' || b.status === 'canceled') throw new HttpError(400, '该预约已结束，不能重复取消');
+  if (['completed', 'rejected', 'canceled'].includes(b.status)) throw new HttpError(400, '该预约已结束，不能取消');
   const manager = canManageProject(req, p);
   if (b.booker_id !== req.user.id && !manager) throw new HttpError(403, '只有预约者或项目负责人可以取消');
   const forced = b.booker_id !== req.user.id && manager;
@@ -1442,7 +1511,9 @@ r.post('/bookings/:id/cancel', ah((req, res) => {
     forced
       ? `${actorName} 取消了 ${b.booker_name} 的预约 ${b.start_time} ~ ${b.end_time}`
       : `${b.booker_name} 取消了预约 ${b.start_time} ~ ${b.end_time}`,
-    link);
+    link,
+    { title: rs.name, time: b.start_time, status: '已取消', remark: forced ? '负责人取消了预约' : '预约已取消' },
+    `packageOps/pages/booking/detail?id=${p.id}`);
   res.json({ booking: bookingOut(getBooking(b.id), req), message: forced ? '已强制取消' : '预约已取消' });
 }));
 

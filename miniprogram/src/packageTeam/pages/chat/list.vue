@@ -44,7 +44,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { toast, confirm } from '../../../utils/guard.js';
 import auth from '../../../utils/auth.js';
-import { teamDisplayName } from '../../../utils/displayName.js';
+import { teamDisplayName } from '../../utils/displayName.js';
 
 const teamId = ref(null);
 const groups = ref([]);

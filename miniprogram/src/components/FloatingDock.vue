@@ -54,7 +54,7 @@
               <text class="tool-card-name">学习统计</text>
               <text class="tool-card-desc">今日 {{ stats.today }} 分钟</text>
             </view>
-            <view class="tool-card tool-card-wide" @tap="openGalleryTool('ai')">
+            <view v-if="AI_UI_ENABLED" class="tool-card tool-card-wide" @tap="openGalleryTool('ai')">
               <text class="tool-card-icon">💬</text>
               <text class="tool-card-name">AI 对话</text>
               <text class="tool-card-desc">竞赛、备赛和学习问题都可以直接问</text>
@@ -155,6 +155,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import { AI_UI_ENABLED } from '../utils/features.js';
 import { api } from '../utils/api.js';
 import { isLoggedIn } from '../utils/auth.js';
 import { ensureLogin, toast } from '../utils/guard.js';
@@ -232,6 +233,7 @@ function closePanel() { panel.value = ''; }
 
 function openGalleryTool(key) {
   if (key === 'ai') {
+    if (!AI_UI_ENABLED) return;
     openAiChat();
     return;
   }

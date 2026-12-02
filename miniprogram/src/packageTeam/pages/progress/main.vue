@@ -69,8 +69,8 @@ import auth from '../../../utils/auth.js';
 import Markdown from '../../../components/Markdown.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import AttachmentList from '../../../components/AttachmentList.vue';
-import { teamDisplayName } from '../../../utils/displayName.js';
-import { readCache, writeCache } from '../../../utils/swrCache.js';
+import { teamDisplayName } from '../../utils/displayName.js';
+import { readCache, writeCache } from '../../utils/swrCache.js';
 
 const id = ref(null);
 const detail = ref(null);

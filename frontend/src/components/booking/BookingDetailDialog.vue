@@ -1,5 +1,5 @@
 <template>
-  <el-dialog model-value @close="emit('close')" :title="isReg ? `借用登记 #${id}` : `预约 #${id}`" width="560px" append-to-body destroy-on-close>
+  <el-dialog model-value @close="emit('close')" :title="isReg ? `临时借用 #${id}` : `预约 #${id}`" width="560px" append-to-body destroy-on-close>
     <div v-loading="loading">
       <template v-if="data">
         <div class="bd-head">
@@ -25,9 +25,11 @@
           <div v-if="b.approver_name"><dt>审批</dt><dd>{{ b.approver_name }} · {{ b.approve_time }}</dd></div>
           <div v-if="b.status === 'canceled' && b.cancel_by_name"><dt>取消人</dt>
             <dd>{{ b.cancel_by_name }} · {{ b.cancel_time }}</dd></div>
+          <div v-if="b.status === 'completed'"><dt>归还</dt>
+            <dd>{{ b.return_by_name || b.booker_name }} · {{ b.return_time }}</dd></div>
         </dl>
 
-        <!-- 借用登记：拍照快速记录，无时段/库存概念 -->
+        <!-- 临时借用：即时使用，无固定时段/库存概念 -->
         <dl v-else class="bd-dl">
           <div><dt>所属项目</dt><dd>{{ b.project_name }}</dd></div>
           <div><dt>类型</dt><dd>{{ REG_KIND_META[b.item_kind]?.icon }} {{ b.item_kind === 'room' ? '教室借用' : '设备借用' }}</dd></div>
@@ -37,9 +39,13 @@
           <div v-if="b.purpose"><dt>备注</dt><dd>{{ b.purpose }}</dd></div>
           <div v-if="b.status === 'canceled' && b.cancel_by_name"><dt>取消人</dt>
             <dd>{{ b.cancel_by_name }} · {{ b.cancel_time }}</dd></div>
+          <div v-if="b.status === 'completed'"><dt>归还</dt>
+            <dd>{{ b.return_by_name || b.booker_name }} · {{ b.return_time }}</dd></div>
         </dl>
         <img v-if="isReg && b.item_image" :src="b.item_image" class="bd-photo" alt="借用照片"
           @click="openImage(b.item_image, b.item_name || '借用照片')" />
+        <img v-if="b.return_image" :src="b.return_image" class="bd-photo return-photo" alt="归还照片"
+          @click="openImage(b.return_image, (isReg ? b.item_name : b.resource_name) + '归还照片')" />
 
         <!-- 参与人头像组 -->
         <div v-if="!isReg" class="bd-people">
@@ -66,9 +72,11 @@
       <template v-if="data">
         <el-button v-if="perm.canApprove && !isReg" type="success" :loading="acting" @click="doApprove">✅ 通过</el-button>
         <el-button v-if="perm.canReject && !isReg" type="danger" plain :loading="acting" @click="doReject">❌ 驳回</el-button>
+        <el-button v-if="perm.canComplete" type="success" :loading="returning" @click="pickReturn">✅ 使用完成</el-button>
         <el-button v-if="perm.canCancel" type="warning" plain :loading="acting" @click="doCancel">
-          🚫 {{ isReg ? '取消登记' : '取消预约' }}
+          🚫 {{ isReg ? '取消临时借用' : '取消预约' }}
         </el-button>
+        <input ref="returnInput" type="file" accept="image/*" hidden @change="onReturnFile" />
         <el-button @click="emit('close')">关闭</el-button>
       </template>
     </template>
@@ -81,6 +89,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { api } from '../../api.js';
 import { STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, durationLabel } from '../../utils/booking.js';
 import { openImage } from '../../utils/imageViewer.js';
+import { compressImage } from '../../utils/imageCompress.js';
 
 const props = defineProps({ id: { type: [Number, String], required: true } });
 const emit = defineEmits(['close', 'changed']);
@@ -88,6 +97,8 @@ const emit = defineEmits(['close', 'changed']);
 const data = ref(null);
 const loading = ref(false);
 const acting = ref(false);
+const returning = ref(false);
+const returnInput = ref(null);
 const b = computed(() => data.value?.booking);
 const logs = computed(() => data.value?.logs || []);
 const perm = computed(() => b.value?.perm || {});
@@ -98,6 +109,7 @@ const LOG_META = {
   created: { label: '提交预约', type: 'primary' },
   approved: { label: '审批通过', type: 'success' },
   rejected: { label: '驳回', type: 'danger' },
+  completed: { label: '使用完成并归还', type: 'success' },
   canceled: { label: '取消预约', type: 'info' },
 };
 
@@ -144,16 +156,52 @@ async function doReject() {
 async function doCancel() {
   try {
     await ElMessageBox.confirm(
-      isReg.value ? '确认取消这条借用登记？' : '确认取消该预约？取消后时段立即释放。',
-      isReg.value ? '取消登记' : '取消预约', { type: 'warning' });
+      isReg.value ? '确认取消这条临时借用？' : '确认取消该预约？取消后时段立即释放。',
+      isReg.value ? '取消临时借用' : '取消预约', { type: 'warning' });
   } catch { return; }
   acting.value = true;
   try {
     await api.bookingCancel(b.value.id);
-    ElMessage.success(isReg.value ? '登记已取消' : '预约已取消');
+    ElMessage.success(isReg.value ? '临时借用已取消' : '预约已取消');
     await load();
     emit('changed');
   } catch (e) { ElMessage.error(e.message); } finally { acting.value = false; }
+}
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('照片读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+function pickReturn() {
+  if (!returning.value) returnInput.value?.click();
+}
+async function onReturnFile(e) {
+  const raw = e.target.files?.[0];
+  e.target.value = '';
+  if (!raw) return;
+  if (!String(raw.type || '').startsWith('image/')) return ElMessage.error('请选择照片');
+  returning.value = true;
+  try {
+    let file = await compressImage(raw, { maxEdge: 1200, quality: 0.72 });
+    let image = await readAsDataUrl(file);
+    if (image.length > 380000) {
+      file = await compressImage(raw, { maxEdge: 900, quality: 0.55 });
+      image = await readAsDataUrl(file);
+    }
+    if (image.length > 400000) throw new Error('归还照片过大，请重新拍摄');
+    await ElMessageBox.confirm('确认已完成使用，并以上述照片登记归还？', '使用完成', { type: 'success' });
+    await api.bookingComplete(b.value.id, { return_image: image });
+    ElMessage.success('使用完成，归还登记成功');
+    await load();
+    emit('changed');
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '登记失败');
+  } finally {
+    returning.value = false;
+  }
 }
 onMounted(load);
 defineExpose({ reload: load });
@@ -183,4 +231,5 @@ defineExpose({ reload: load });
   display: block; margin-top: 12px; width: 100%; max-height: 320px; object-fit: contain;
   border-radius: 10px; border: 1px solid var(--border); cursor: zoom-in; background: var(--surface-2);
 }
+.bd-photo.return-photo { border-color: #86efac; }
 </style>

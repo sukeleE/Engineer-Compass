@@ -44,9 +44,10 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { absoluteUrl, previewImages } from '../../../utils/preview.js';
+import { enableShareMenu, shareApp, shareTimeline } from '../../../utils/share.js';
 import EmptyState from '../../../components/EmptyState.vue';
 
 const list = ref([]);
@@ -73,7 +74,12 @@ async function load() {
 function openDetail(h) { current.value = h; }
 function previewHonor(h) { previewImages([absoluteUrl(h.image_url)]); }
 
-onShow(load);
+onShow(() => {
+  enableShareMenu();
+  load();
+});
+onShareAppMessage(() => shareApp({ title: '荣誉墙｜工科竞赛助手', path: '/packageShare/pages/honor/main' }));
+onShareTimeline(() => shareTimeline({ title: '荣誉墙｜工科竞赛助手' }));
 </script>
 
 <style lang="scss" scoped>

@@ -83,10 +83,18 @@ async function submit() {
   }
 }
 
-onLoad(async () => {
+onLoad(async (options) => {
   try {
     const rows = await api.competitions();
     comps.value = [{ id: null, name: '不关联竞赛（自编计划）' }].concat(Array.isArray(rows) ? rows : []);
+    const wanted = Number(options?.comp_id);
+    if (wanted) {
+      const idx = comps.value.findIndex((c) => Number(c.id) === wanted);
+      if (idx > 0) {
+        compIndex.value = idx;
+        form.comp_id = wanted;
+      }
+    }
   } catch (e) {
     comps.value = [{ id: null, name: '不关联竞赛（自编计划）' }];
   }

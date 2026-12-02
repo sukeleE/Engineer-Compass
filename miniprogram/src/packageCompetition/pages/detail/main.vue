@@ -4,7 +4,7 @@
     <block v-else-if="comp">
       <!-- 待核实提示（AI/用户收录未转正）-->
       <view v-if="comp.status === 'pending'" class="verify-banner">
-        ⚠️ 该竞赛为 AI/用户收录，信息待管理员核实，请以官网为准
+        ⚠️ 该竞赛由用户提交，信息待管理员核实，请以官网为准
       </view>
 
       <!-- 基础信息 -->
@@ -113,18 +113,21 @@
 
     <!-- 底部操作栏 -->
     <view v-if="comp" class="action-bar">
-      <button class="btn btn-ghost" @click="openChat">AI 问答</button>
-      <button class="btn btn-primary" :disabled="adding" @click="addSchedule">{{ adding ? '生成中…' : '加入备赛日程' }}</button>
+      <button v-if="AI_UI_ENABLED" class="btn btn-ghost" @click="openChat">AI 问答</button>
+      <button v-if="AI_UI_ENABLED" class="btn btn-primary" :disabled="adding" @click="addSchedule">{{ adding ? '生成中…' : '加入备赛日程' }}</button>
+      <button v-else class="btn btn-primary" @click="writeManualPlan">手动编写备赛计划</button>
     </view>
   </view>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { buildTree, typeColor, difficultyStars } from '../../../utils/format.js';
 import { isLoggedIn } from '../../../utils/auth.js';
+import { enableShareMenu, shareContent, shareTimelineContent } from '../../../utils/share.js';
 import TechTree from '../../../components/TechTree.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 
@@ -143,7 +146,6 @@ const tree = computed(() => {
   const rows = (comp.value?.process || []).flatMap((p) => p.tech_stack || []);
   return buildTree(rows);
 });
-
 const techResources = computed(() => {
   const map = {};
   for (const item of comp.value?.media || []) {
@@ -186,12 +188,27 @@ function copyLink(url) {
 }
 
 function openChat() {
+  if (!AI_UI_ENABLED) return;
   const compName = comp.value?.name || '';
   const url = `/packageCompetition/pages/chat/main?id=${compId.value}&name=${encodeURIComponent(compName)}`;
   uni.navigateTo({ url });
 }
 
+function writeManualPlan() {
+  if (!isLoggedIn()) {
+    uni.showModal({
+      title: '需要登录',
+      content: '备赛日程需登录后保存到你的账号，是否前往登录？',
+      confirmText: '去登录',
+      success: (m) => { if (m.confirm) uni.navigateTo({ url: '/pages/login/main' }); },
+    });
+    return;
+  }
+  uni.navigateTo({ url: `/packagePlan/pages/schedule/edit?comp_id=${compId.value}` });
+}
+
 async function addSchedule() {
+  if (!AI_UI_ENABLED) return;
   if (!isLoggedIn()) {
     uni.showModal({
       title: '需要登录',
@@ -221,11 +238,20 @@ async function addSchedule() {
 }
 
 onLoad((options) => {
+  enableShareMenu();
   compId.value = Number(options.id);
   api.competition(compId.value)
     .then((data) => { comp.value = data; })
     .finally(() => { loading.value = false; });
 });
+onShareAppMessage(() => shareContent({
+  title: comp.value?.name || '竞赛详情',
+  path: `/packageCompetition/pages/detail/main?id=${compId.value}`,
+}));
+onShareTimeline(() => shareTimelineContent({
+  title: comp.value?.name || '竞赛详情',
+  query: `id=${compId.value}`,
+}));
 </script>
 
 <style lang="scss" scoped>

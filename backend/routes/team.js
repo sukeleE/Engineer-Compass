@@ -6,6 +6,7 @@ import { callDeepSeek } from './ai.js';
 import { findPhases } from './schedule.js';
 import { sanitizeStars, sanitizeLinks, sanitizeTarget, sanitizeCompletions, deriveMultiDone } from './taskMeta.js';
 import { ensureDefaultGroup, addUserToDefaultGroup, removeUserFromTeamGroups } from '../lib/teamChat.js';
+import { pushToUsers } from '../lib/wechatPush.js';
 
 const r = Router();
 r.use(authRequired); // 以下接口全部需要登录
@@ -435,10 +436,15 @@ r.post('/:id/member/add', (req, res) => {
   try {
     const exists = db.prepare('SELECT 1 FROM personal_notice WHERE user_id = ? AND type = ? AND link = ? AND is_read = 0');
     const ins = db.prepare('INSERT INTO personal_notice (user_id, type, title, content, link) VALUES (?,?,?,?,?)');
+    const inserted = [];
     for (const uid of targets) {
       if (exists.get(uid, 'team_add', link)) continue;
       ins.run(uid, 'team_add', '你被加入小组', `${actor} 将你加入了小组「${ctx.team.name}」`, link);
+      inserted.push(uid);
     }
+    if (inserted.length) pushToUsers(inserted, 'team', {
+      title: ctx.team.name, status: '已加入', remark: `${actor} 将你加入了小组`,
+    }, 'pages/team/main');
   } catch { /* 通知失败静默 */ }
   logAudit(req, 'team-member-add', ctx.team.name, { added: targets });
   res.status(201).json({

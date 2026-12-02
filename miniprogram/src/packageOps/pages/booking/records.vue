@@ -39,9 +39,12 @@
         <view class="stat-cell"><text class="stat-num">{{ stats.people }}</text><text class="stat-lbl">借用人数</text></view>
       </view>
 
-      <EmptyState v-if="!loading && !records.length" icon="🗂️" text="当前筛选下没有借用登记" />
+      <EmptyState v-if="!loading && !records.length" icon="🗂️" text="当前筛选下没有临时借用记录" />
       <view v-for="b in records" :key="b.id" class="card rec-card">
-        <image v-if="b.item_thumb" :src="b.item_thumb" class="rec-thumb" mode="aspectFill" @click="viewImage(b)" />
+        <view v-if="b.item_thumb || b.return_thumb" class="rec-photos">
+          <image v-if="b.item_thumb" :src="b.item_thumb" class="rec-thumb" mode="aspectFill" @click="viewImage(b)" />
+          <image v-if="b.return_thumb" :src="b.return_thumb" class="rec-thumb return-thumb" mode="aspectFill" @click="viewImage(b, 'return')" />
+        </view>
         <view class="rec-main">
           <view class="rec-head">
             <text class="rec-name">{{ b.item_name }}</text>
@@ -53,8 +56,10 @@
           <view class="rec-line">登记人：{{ b.booker_name }}<text v-if="b.booker_student_no">（{{ b.booker_student_no }}）</text></view>
           <view class="rec-line">项目：{{ b.project_name }}</view>
           <view class="rec-line">登记于：{{ b.start_time }}</view>
+          <view v-if="b.return_time" class="rec-line return-time">归还于：{{ b.return_time }}</view>
           <view v-if="b.purpose" class="rec-line remark">备注：{{ b.purpose }}</view>
           <view v-if="b.has_image && !b.item_thumb" class="rec-line photo-link" @click="viewImage(b)">📷 查看现场照片</view>
+          <view v-if="b.has_return_image && !b.return_thumb" class="rec-line photo-link" @click="viewImage(b, 'return')">📷 查看归还照片</view>
         </view>
       </view>
     </template>
@@ -67,8 +72,8 @@ import { onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { qs } from '../../../utils/request.js';
 import { toast } from '../../../utils/guard.js';
-import { downloadAndOpen } from '../../../utils/download.js';
-import { canAdmin } from '../../../utils/adminPerms.js';
+import { downloadAndOpen } from '../../utils/download.js';
+import { canAdmin } from '../../utils/adminPerms.js';
 import auth from '../../../utils/auth.js';
 import EmptyState from '../../../components/EmptyState.vue';
 
@@ -79,15 +84,15 @@ const loading = ref(false);
 const exporting = ref(false);
 const keyword = ref('');
 const filter = reactive({ kind: '', status: '', from: '', to: '' });
-const statusLabels = ['全部状态', '待审批', '已确认', '已驳回', '已取消'];
-const statusKeys = ['', 'pending', 'confirmed', 'rejected', 'canceled'];
+const statusLabels = ['全部状态', '待审批', '使用中', '使用完成', '已驳回', '已取消'];
+const statusKeys = ['', 'pending', 'confirmed', 'completed', 'rejected', 'canceled'];
 const statusIndex = ref(0);
 
 function statusLabel(s) {
-  return { pending: '待审批', confirmed: '已确认', rejected: '已驳回', canceled: '已取消' }[s] || s;
+  return { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' }[s] || s;
 }
 function statusCls(s) {
-  return { pending: 'tag-amber', confirmed: 'tag-green', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray';
+  return { pending: 'tag-amber', confirmed: 'tag-green', completed: 'tag-gray', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray';
 }
 function buildParams() {
   const p = {};
@@ -127,19 +132,22 @@ function resetDate() {
   load();
 }
 function onSearch() { load(); }
-async function viewImage(b) {
-  if (b.item_thumb && !b.has_image) {
-    uni.previewImage({ urls: [b.item_thumb] });
+async function viewImage(b, type = 'borrow') {
+  const isReturn = type === 'return';
+  const thumb = isReturn ? b.return_thumb : b.item_thumb;
+  const hasFull = isReturn ? b.has_return_image : b.has_image;
+  if (thumb && !hasFull) {
+    uni.previewImage({ urls: [thumb] });
     return;
   }
   uni.showLoading({ title: '加载原图…', mask: true });
   try {
     const r = await api.bookingOne(b.id);
-    const url = r.booking && r.booking.item_image;
+    const url = r.booking && (isReturn ? r.booking.return_image : r.booking.item_image);
     uni.hideLoading();
     if (url) uni.previewImage({ urls: [url] });
-    else if (b.item_thumb) uni.previewImage({ urls: [b.item_thumb] });
-    else toast('该记录没有现场照片');
+    else if (thumb) uni.previewImage({ urls: [thumb] });
+    else toast(isReturn ? '该记录没有归还照片' : '该记录没有现场照片');
   } catch (e) {
     uni.hideLoading();
   }
@@ -173,12 +181,15 @@ onShow(load);
 .stat-num { font-size: 34rpx; font-weight: 800; color: #2563eb; }
 .stat-lbl { font-size: 21rpx; color: #94a3b8; margin-top: 4rpx; }
 .rec-card { display: flex; gap: 18rpx; }
+.rec-photos { width: 160rpx; display: flex; flex-direction: column; gap: 10rpx; flex-shrink: 0; }
 .rec-thumb { width: 160rpx; height: 160rpx; border-radius: 12rpx; background: #f1f5f9; flex-shrink: 0; }
+.rec-thumb.return-thumb { border: 2rpx solid #bbf7d0; }
 .rec-main { flex: 1; min-width: 0; }
 .rec-head { display: flex; justify-content: space-between; align-items: center; gap: 10rpx; }
 .rec-name { font-size: 28rpx; font-weight: 700; color: #1e293b; flex: 1; }
 .rec-tags { display: flex; gap: 8rpx; flex-shrink: 0; }
 .rec-line { font-size: 23rpx; color: #64748b; margin-top: 6rpx; }
 .rec-line.remark { color: #475569; }
+.rec-line.return-time { color: #15803d; }
 .photo-link { color: #2563eb; }
 </style>

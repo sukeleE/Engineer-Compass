@@ -16,6 +16,22 @@
       </view>
     </block>
 
+    <!-- 公告归档（已读公告可随时回看） -->
+    <block v-else-if="tab === 'announcement'">
+      <EmptyState v-if="!announcements.length" icon="📢" text="暂无公告" />
+      <view v-for="a in announcements" :key="a.id" class="card notice" :class="{ unread: !a.read }" @click="openAnnouncement(a)">
+        <view class="n-head">
+          <text class="n-title">{{ a.pinned ? '【置顶】' : '' }}{{ a.title }}</text>
+          <text v-if="!a.read" class="dot"></text>
+        </view>
+        <view class="n-content ellipsis-2">{{ a.content }}</view>
+        <view class="n-time">
+          {{ fmt(a.create_time) }}
+          <text v-if="a.read" class="read-tag">已读</text>
+        </view>
+      </view>
+    </block>
+
     <!-- 互动通知 -->
     <block v-else>
       <view v-if="currentList.length" class="read-all" @click="readGroup(tab)">本组全部已读</view>
@@ -30,6 +46,16 @@
         <view class="n-time">{{ n.actor.nickname || n.actor.id }} · {{ fmt(n.create_time) }}</view>
       </view>
     </block>
+
+    <view v-if="announcementOpen && currentAnnouncement" class="modal-mask" @click="closeAnnouncement">
+      <view class="modal" @click.stop>
+        <view class="modal-title">{{ currentAnnouncement.title }}</view>
+        <scroll-view scroll-y class="modal-scroll">
+          <view class="announce-content">{{ currentAnnouncement.content }}</view>
+        </scroll-view>
+        <button class="btn btn-primary modal-btn" @click="closeAnnouncement">我知道了</button>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -38,6 +64,7 @@ import { ref, computed } from 'vue';
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { toast } from '../../../utils/guard.js';
+import { isAnnouncementRead, markAnnouncementRead } from '../../../utils/announcements.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 
@@ -45,8 +72,14 @@ const tab = ref('personal');
 const personal = ref([]);
 const groups = ref({ comment: [], like: [], favs: [] });
 const unread = ref({ comments: 0, likes: 0, favs: 0, notices: 0 });
+const announcements = ref([]);
+const announcementOpen = ref(false);
+const currentAnnouncement = ref(null);
+
+const unreadAnnouncements = computed(() => announcements.value.filter((a) => !a.read).length);
 
 const tabList = computed(() => [
+  { key: 'announcement', label: '公告', badge: unreadAnnouncements.value || '' },
   { key: 'personal', label: '系统', badge: unread.value.notices || '' },
   { key: 'comment', label: '评论', badge: unread.value.comments || '' },
   { key: 'like', label: '点赞', badge: unread.value.likes || '' },
@@ -65,22 +98,36 @@ function interactTitle(n) {
 }
 
 async function load() {
-  const [cnt, list, notices] = await Promise.all([
+  const [cnt, list, notices, anns] = await Promise.all([
     api.unreadCount(),
     api.notifications(),
     api.personalNotices(),
+    api.announcementList().catch(() => []),
   ]);
   unread.value = cnt;
   groups.value = { comment: list.comments || [], like: list.likes || [], favs: list.favs || [] };
   personal.value = notices.rows || [];
+  announcements.value = (Array.isArray(anns) ? anns : []).map((a) => ({
+    ...a,
+    read: isAnnouncementRead(a.id),
+  }));
 }
 async function openPersonal(n) {
   if (!n.is_read) {
     await api.personalRead(n.id);
     n.is_read = 1;
   }
-  const m = /team=(d+)/.exec(n.link || '');
+  const m = /team=(\d+)/.exec(n.link || '');
   if (m) uni.navigateTo({ url: '/packageTeam/pages/detail/main?id=' + m[1] });
+}
+function openAnnouncement(a) {
+  a.read = true;
+  markAnnouncementRead(a.id);
+  currentAnnouncement.value = a;
+  announcementOpen.value = true;
+}
+function closeAnnouncement() {
+  announcementOpen.value = false;
 }
 async function openPost(n) {
   uni.navigateTo({ url: '/packageShare/pages/post/detail?id=' + n.post.id });
@@ -114,4 +161,11 @@ onPullDownRefresh(async () => {
 .n-content { font-size: 26rpx; color: #334155; margin-top: 10rpx; }
 .n-quote { font-size: 24rpx; color: #64748b; background: #f8fafc; border-radius: 10rpx; padding: 12rpx 16rpx; margin-top: 10rpx; }
 .n-time { font-size: 22rpx; color: #94a3b8; margin-top: 12rpx; }
+.read-tag { margin-left: 10rpx; font-size: 20rpx; color: #94a3b8; }
+.modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 48rpx; }
+.modal { width: 100%; background: #fff; border-radius: 24rpx; padding: 32rpx; max-height: 76vh; display: flex; flex-direction: column; }
+.modal-title { font-size: 32rpx; font-weight: 800; text-align: center; margin-bottom: 18rpx; }
+.modal-scroll { max-height: 50vh; }
+.announce-content { font-size: 27rpx; color: #334155; line-height: 1.8; white-space: pre-wrap; }
+.modal-btn { margin-top: 20rpx; }
 </style>

@@ -79,7 +79,7 @@
 import { ref, computed } from 'vue';
 import { api } from '../../../../utils/api.js';
 import { toast } from '../../../../utils/guard.js';
-import { downloadAndOpen } from '../../../../utils/download.js';
+import { downloadAndOpen } from '../../../utils/download.js';
 import EmptyState from '../../../../components/EmptyState.vue';
 
 const props = defineProps({ projectId: { type: Number, required: true } });

@@ -1,6 +1,6 @@
 <template>
   <view class="page-wrap">
-    <view v-if="!fixedMode" class="seg">
+    <view v-if="AI_UI_ENABLED && !fixedMode" class="seg">
       <view class="seg-item" :class="{ on: mode === 'ai' }" @click="mode = 'ai'">AI 一键编写</view>
       <view class="seg-item" :class="{ on: mode === 'manual' }" @click="mode = 'manual'">手动编写</view>
     </view>
@@ -9,7 +9,7 @@
       <view class="field-label">学习主题 <text class="req">*</text></view>
       <input v-model="form.topic" class="field" placeholder="如：STM32 嵌入式开发、Python 数据分析" maxlength="40" />
 
-      <block v-if="mode === 'ai'">
+    <block v-if="AI_UI_ENABLED && mode === 'ai'">
         <view class="field-label">当前水平</view>
         <view class="chip-row">
           <view v-for="lv in levels" :key="lv" class="chip" :class="{ active: form.level === lv }" @click="form.level = lv">{{ lv }}</view>
@@ -44,9 +44,9 @@
     </block>
 
     <button class="btn btn-primary btn-block" :disabled="submitting" @click="submit">
-      {{ submitting ? '提交中…' : (mode === 'ai' ? '生成学习计划（可能等待约 1 分钟）' : '保存自编学习计划') }}
+      {{ submitting ? '提交中…' : (AI_UI_ENABLED && mode === 'ai' ? '生成学习计划（可能等待约 1 分钟）' : '保存自编学习计划') }}
     </button>
-    <view v-if="mode === 'ai'" class="tip text-muted">AI 不可用时系统自动降级为通用学习路径模板，不影响使用。</view>
+    <view v-if="AI_UI_ENABLED && mode === 'ai'" class="tip text-muted">AI 不可用时系统自动降级为通用学习路径模板，不影响使用。</view>
   </view>
 </template>
 
@@ -54,10 +54,11 @@
 import { reactive, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { toast } from '../../../utils/guard.js';
 
 const levels = ['零基础', '入门', '进阶'];
-const mode = ref('ai');
+const mode = ref(AI_UI_ENABLED ? 'ai' : 'manual');
 const fixedMode = ref(false);
 const form = reactive({ topic: '', level: '零基础', goal: '', hours: 10 });
 const phases = reactive([{ phase: '', date: '', tasksText: '', check_standard: '' }]);
@@ -72,11 +73,14 @@ function addPhase() {
 function removePhase(pi) { phases.splice(pi, 1); }
 
 onLoad((options) => {
-  if (!['ai', 'manual'].includes(options?.mode)) return;
-  mode.value = options.mode;
+  if (!['ai', 'manual'].includes(options?.mode)) {
+    if (!AI_UI_ENABLED) mode.value = 'manual';
+    return;
+  }
+  mode.value = AI_UI_ENABLED ? options.mode : 'manual';
   fixedMode.value = true;
   uni.setNavigationBarTitle({
-    title: mode.value === 'ai' ? 'AI 一键编写学习计划' : '手动编写学习计划',
+    title: AI_UI_ENABLED && mode.value === 'ai' ? 'AI 一键编写学习计划' : '手动编写学习计划',
   });
 });
 
@@ -85,7 +89,7 @@ async function submit() {
   submitting.value = true;
   try {
     let res;
-    if (mode.value === 'ai') {
+    if (AI_UI_ENABLED && mode.value === 'ai') {
       uni.showLoading({ title: 'AI 规划中…', mask: true });
       try {
         res = await api.studyPlan({ topic: form.topic.trim(), level: form.level, goal: form.goal, hours: form.hours });

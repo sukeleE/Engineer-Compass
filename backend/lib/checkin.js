@@ -1,5 +1,7 @@
 // 周期打卡引擎：周期键 / 应交期计算 / 迟到判定 / 富文本白名单净化 / 定时提醒扫描
 // 时间口径统一 Asia/Shanghai（Intl 取当日日期，不依赖服务器 TZ）。
+import { pushToUsers } from './wechatPush.js';
+
 const TZ = 'Asia/Shanghai';
 
 const dtfDate = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -327,6 +329,11 @@ export function runCheckinReminders(db, now = new Date()) {
       try {
         insNotice.run(m.user_id, 'checkin_remind', title, `「${s.team_name}」${s.title} ${when}，${tail}`, link);
         sent++;
+        pushToUsers([m.user_id], 'checkin', {
+          title: s.title,
+          time: due.dueAt,
+          remark: phase === 'soon' ? `「${s.team_name}」即将截止` : `「${s.team_name}」已截止`,
+        }, `packageTeam/pages/checkin/main?id=${s.team_id}`);
       } catch { /* 单条失败不影响其它提醒 */ }
     }
   }

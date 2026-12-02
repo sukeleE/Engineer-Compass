@@ -88,10 +88,11 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { toast, ensureLogin, confirm } from '../../../utils/guard.js';
 import auth from '../../../utils/auth.js';
+import { enableShareMenu, shareContent, shareTimelineContent } from '../../../utils/share.js';
 import EmptyState from '../../../components/EmptyState.vue';
 
 const id = ref(null);
@@ -217,7 +218,25 @@ async function deleteComment(c) {
   toast('已删除', 'success');
 }
 
-onLoad((o) => { id.value = Number(o.id); load(); });
+onLoad((o) => {
+  enableShareMenu();
+  id.value = Number(o.id);
+  load();
+});
+onShareAppMessage(() => {
+  const u = data.value?.user;
+  return shareContent({
+    title: u ? `${u.nickname || u.username}的主页` : '用户主页',
+    path: `/packageShare/pages/user/main?id=${id.value}`,
+  });
+});
+onShareTimeline(() => {
+  const u = data.value?.user;
+  return shareTimelineContent({
+    title: u ? `${u.nickname || u.username}的主页` : '用户主页',
+    query: `id=${id.value}`,
+  });
+});
 </script>
 
 <style lang="scss" scoped>

@@ -9,7 +9,7 @@
       <view class="f-label row-title">
         <text>物料明细</text>
         <view class="title-ops">
-          <text class="add-row bom-btn" @click="recognizeBom">{{ bomBusy ? '识别中…' : '🤖 BOM 识别' }}</text>
+          <text v-if="AI_UI_ENABLED" class="add-row bom-btn" @click="recognizeBom">{{ bomBusy ? '识别中…' : '🤖 BOM 识别' }}</text>
           <text class="add-row" @click="addItem">＋ 添加一行</text>
         </view>
       </view>
@@ -44,6 +44,7 @@
 import { reactive, ref, computed } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { toast } from '../../../utils/guard.js';
 
 const events = ref([]);
@@ -67,6 +68,7 @@ function removeItem(i) { form.items.splice(i, 1); }
 
 // BOM 表识别填表：支持图片（拍照/相册，走视觉识别）与聊天文件（xlsx/xls/csv/pdf）
 function recognizeBom() {
+  if (!AI_UI_ENABLED) return;
   uni.showActionSheet({
     itemList: ['拍照 / 相册图片', '从聊天记录选表格或 PDF'],
     success: (m) => {

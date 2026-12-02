@@ -54,7 +54,7 @@ import { chooseImageAsBase64, isImage } from '../../../utils/fileBase64.js';
 import Markdown from '../../../components/Markdown.vue';
 import AttachmentList from '../../../components/AttachmentList.vue';
 import auth from '../../../utils/auth.js';
-import { teamDisplayName } from '../../../utils/displayName.js';
+import { teamDisplayName } from '../../utils/displayName.js';
 import { toast, confirm } from '../../../utils/guard.js';
 
 const teamId = ref(null);

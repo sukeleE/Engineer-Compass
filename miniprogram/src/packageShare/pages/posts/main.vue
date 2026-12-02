@@ -39,9 +39,10 @@
 
 <script setup>
 import { ref } from 'vue';
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
+import { onShow, onPullDownRefresh, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { ensureLogin } from '../../../utils/guard.js';
+import { enableShareMenu, shareApp, shareTimeline } from '../../../utils/share.js';
 import EmptyState from '../../../components/EmptyState.vue';
 import LoadMore from '../../../components/LoadMore.vue';
 
@@ -94,6 +95,7 @@ function goPublish() {
 }
 
 onShow(() => {
+  enableShareMenu();
   loadTags();
   // 首次由下拉/分页驱动；从发布页返回时刷新首屏
   if (firstShow) { firstShow = false; load(true); } else load(true);
@@ -102,6 +104,8 @@ onPullDownRefresh(async () => {
   await load(true);
   uni.stopPullDownRefresh();
 });
+onShareAppMessage(() => shareApp({ title: '资源分享｜工科竞赛助手', path: '/packageShare/pages/posts/main' }));
+onShareTimeline(() => shareTimeline({ title: '资源分享｜工科竞赛助手' }));
 </script>
 
 <style lang="scss" scoped>

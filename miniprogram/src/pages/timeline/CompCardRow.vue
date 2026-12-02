@@ -7,7 +7,7 @@
     <view class="row-2">
       <text v-if="c.short_name" class="short ellipsis">{{ c.short_name }}</text>
       <text class="tag" :style="{ background: typeColor(c.type) + '1a', color: typeColor(c.type) }">{{ c.type || '未分类' }}</text>
-      <text v-if="c.source_type && c.source_type !== 'official'" class="tag tag-purple">AI 收录</text>
+      <text v-if="c.source_type && c.source_type !== 'official'" class="tag tag-purple">待核实</text>
     </view>
     <view class="row-3">
       <text class="stars">{{ difficultyStars(c.difficulty) }}</text>

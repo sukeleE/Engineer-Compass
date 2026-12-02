@@ -2,8 +2,17 @@
 // 挂载前缀：/api；wx.request 60s 硬上限，AI/识别类统一 60s
 import { request, qs } from './request.js';
 import { uploadFile } from './upload.js';
+import { AI_UI_ENABLED, aiUnavailableError } from './features.js';
 
 const AI = 60000;
+const aiRequest = (path, options) => {
+  if (!AI_UI_ENABLED) return Promise.reject(aiUnavailableError());
+  return request(path, options);
+};
+const expenseAuth = (code) => {
+  const token = code ? uni.getStorageSync('expense_claim_' + code) : '';
+  return token ? { 'X-Claim-Token': token } : {};
+};
 
 export const api = {
   // ============ 竞赛 ============
@@ -16,21 +25,21 @@ export const api = {
   deleteCompetition: (id) => request('/competition/' + id, { method: 'DELETE' }),
 
   // ============ AI ============
-  aiChat: (question, compId, compName) => request('/ai/chat', { method: 'POST', data: { question, comp_id: compId || undefined, comp_name: compName || undefined }, timeout: AI }),
-  aiExtract: (material) => request('/ai/extract', { method: 'POST', data: { material }, timeout: AI }),
-  taskAssist: (card) => request('/ai/task-assist', { method: 'POST', data: card, timeout: AI }),
+  aiChat: (question, compId, compName) => aiRequest('/ai/chat', { method: 'POST', data: { question, comp_id: compId || undefined, comp_name: compName || undefined }, timeout: AI }),
+  aiExtract: (material) => aiRequest('/ai/extract', { method: 'POST', data: { material }, timeout: AI }),
+  taskAssist: (card) => aiRequest('/ai/task-assist', { method: 'POST', data: card, timeout: AI }),
 
   // ============ 备赛日程 ============
   scheduleList: () => request('/schedule/list'),
-  scheduleAdd: (compId) => request('/schedule/add', { method: 'POST', data: { comp_id: compId }, timeout: AI }),
+  scheduleAdd: (compId) => aiRequest('/schedule/add', { method: 'POST', data: { comp_id: compId }, timeout: AI }),
   scheduleManual: (card) => request('/schedule/manual', { method: 'POST', data: card }),
   scheduleEdit: (id, planJson) => request('/schedule/' + id + '/edit', { method: 'POST', data: { plan_json: planJson } }),
   scheduleDelete: (id) => request('/schedule/' + id, { method: 'DELETE' }),
-  scheduleOptimize: (id) => request('/schedule/' + id + '/optimize', { method: 'POST', timeout: AI }),
+  scheduleOptimize: (id) => aiRequest('/schedule/' + id + '/optimize', { method: 'POST', timeout: AI }),
   scheduleCalendar: (month) => request('/schedule/calendar' + qs({ month })),
 
   // ============ 学习日程 ============
-  studyPlan: (input) => request('/study/plan', { method: 'POST', data: input, timeout: AI }),
+  studyPlan: (input) => aiRequest('/study/plan', { method: 'POST', data: input, timeout: AI }),
   studyManual: (card) => request('/study/manual', { method: 'POST', data: card }),
   studyList: () => request('/study/list'),
   studyDetail: (id) => request('/study/' + id),
@@ -38,7 +47,7 @@ export const api = {
   studyDelete: (id) => request('/study/' + id, { method: 'DELETE' }),
 
   // ============ 对话式 AI 计划 ============
-  planChat: (cfg, messages) => request('/plan-chat', { method: 'POST', data: Object.assign({}, cfg, { messages }), timeout: AI }),
+  planChat: (cfg, messages) => aiRequest('/plan-chat', { method: 'POST', data: Object.assign({}, cfg, { messages }), timeout: AI }),
 
   // ============ 笔记 ============
   notesMonth: (month) => request('/notes' + qs({ month })),
@@ -60,9 +69,12 @@ export const api = {
   setRealName: (realName) => request('/auth/real-name', { method: 'PUT', data: { real_name: realName } }),
   setStudentNo: (studentNo) => request('/auth/student-no', { method: 'PUT', data: { student_no: studentNo } }),
   logout: () => request('/auth/logout', { method: 'POST', showError: false }),
-  wechatStatus: () => request('/auth/wechat-status', { showError: false }),
-  wechatLogin: (code) => request('/auth/wechat-login', { method: 'POST', data: { code } }),
+  wechatStatus: () => request('/auth/wechat-status', { showError: false, timeout: 8000 }),
+  wechatLogin: (code) => request('/auth/wechat-login', { method: 'POST', data: { code }, showError: false }),
   wechatBind: (card) => request('/auth/wechat-bind', { method: 'POST', data: card }),
+  wechatSubscribeConfig: () => request('/auth/wechat-subscribe-config', { showError: false }),
+  wechatSubscribeGrant: (card) => request('/auth/wechat-subscribe-grant', { method: 'POST', data: card, showError: false }),
+  wechatSubscribeStatus: () => request('/auth/wechat-subscribe-status', { showError: false }),
   ghostEnter: (phrase) => request('/ghost/enter', { method: 'POST', data: { phrase } }),
   ghostExit: () => request('/ghost/exit', { method: 'POST' }),
 
@@ -85,13 +97,13 @@ export const api = {
   teamMemberRemove: (id, uid) => request('/team/' + id + '/member/' + uid, { method: 'DELETE' }),
   // 小组计划
   teamPlan: (id) => request('/team/' + id + '/plan'),
-  teamPlanGenerate: (id, card) => request('/team/' + id + '/plan/generate', { method: 'POST', data: card, timeout: AI }),
+  teamPlanGenerate: (id, card) => aiRequest('/team/' + id + '/plan/generate', { method: 'POST', data: card, timeout: AI }),
   teamPlanSave: (id, card) => request('/team/' + id + '/plan', { method: 'POST', data: card }),
   teamPlanTask: (id, pid, card) => request('/team/' + id + '/plan/' + pid + '/task', { method: 'POST', data: card }),
   teamPlanTaskSplit: (id, pid, card) => request('/team/' + id + '/plan/' + pid + '/task/split', { method: 'POST', data: card }),
   teamPlanTaskComplete: (id, pid, card) => request('/team/' + id + '/plan/' + pid + '/task/complete', { method: 'POST', data: card }),
   teamPlanDelete: (id, pid) => request('/team/' + id + '/plan/' + pid, { method: 'DELETE' }),
-  teamAiGrouping: (id, card) => request('/team/' + id + '/ai-grouping', { method: 'POST', data: card, timeout: AI }),
+  teamAiGrouping: (id, card) => aiRequest('/team/' + id + '/ai-grouping', { method: 'POST', data: card, timeout: AI }),
   // 协作：任务/日志/评论/消息/文件/设备
   collabTaskCreate: (id, card) => request('/team/' + id + '/task', { method: 'POST', data: card }),
   collabTaskUpdate: (id, tid, card) => request('/team/' + id + '/task/' + tid, { method: 'PUT', data: card }),
@@ -220,10 +232,60 @@ export const api = {
   expenseList: (p) => request('/expense' + qs(p)),
   expenseCreate: (card) => request('/expense', { method: 'POST', data: card }),
   expenseDetail: (id) => request('/expense/' + id),
+  expenseOpen: (code) => request('/expense/o/' + encodeURIComponent(code), { header: expenseAuth(code) }),
+  expensePatch: (id, card) => request('/expense/' + id, { method: 'PATCH', data: card }),
+  expenseClaim: (code, name) => request('/expense/o/' + encodeURIComponent(code) + '/claim', {
+    method: 'POST', data: { name }, header: expenseAuth(code),
+  }),
+  expenseRelease: (code) => request('/expense/o/' + encodeURIComponent(code) + '/release', {
+    method: 'POST', header: expenseAuth(code),
+  }),
+  expenseClaimTok: (code) => uni.getStorageSync('expense_claim_' + code) || '',
+  expenseSaveClaim: (code, token) => uni.setStorageSync('expense_claim_' + code, token),
+  expenseClearClaim: (code) => uni.removeStorageSync('expense_claim_' + code),
+  expenseRowCreate: (code, teamId, category, data, ownerName) => request('/expense/o/' + encodeURIComponent(code) + '/row', {
+    method: 'POST', data: { team_id: teamId, category, data, owner_name: ownerName }, header: expenseAuth(code),
+  }),
+  expenseRowProjCreate: (code, category, data, ownerName) => request('/expense/o/' + encodeURIComponent(code) + '/row', {
+    method: 'POST', data: { project_pay: true, category, data, owner_name: ownerName }, header: expenseAuth(code),
+  }),
+  expenseRowUpdate: (code, rid, card) => request('/expense/o/' + encodeURIComponent(code) + '/row/' + rid, {
+    method: 'PUT', data: card, header: expenseAuth(code),
+  }),
+  expenseRowDelete: (code, rid) => request('/expense/o/' + encodeURIComponent(code) + '/row/' + rid, {
+    method: 'DELETE', header: expenseAuth(code),
+  }),
+  expenseAttUpload: (code, rid, slot, filePath) => uploadFile(
+    '/expense/o/' + encodeURIComponent(code) + '/row/' + rid + '/file?slot=' + encodeURIComponent(slot),
+    filePath,
+    { name: 'file', header: expenseAuth(code), timeout: 300000 },
+  ),
+  expenseAttDelete: (code, rid, fid) => request('/expense/o/' + encodeURIComponent(code) + '/row/' + rid + '/file/' + fid, {
+    method: 'DELETE', header: expenseAuth(code),
+  }),
+  expenseVisionUpload: (code, category, filePath) => AI_UI_ENABLED
+    ? uploadFile(
+      '/expense/o/' + encodeURIComponent(code) + '/vision/upload',
+      filePath,
+      { name: 'file', formData: { category }, header: expenseAuth(code), timeout: 60000 },
+    )
+    : Promise.reject(aiUnavailableError()),
+  expenseVisionAtt: (code, rid, fid) => AI_UI_ENABLED
+    ? request(
+      '/expense/o/' + encodeURIComponent(code) + '/row/' + rid + '/file/' + fid + '/recognize',
+      { method: 'POST', header: expenseAuth(code), timeout: 60000 },
+    )
+    : Promise.reject(aiUnavailableError()),
+  expenseFileUrl: (code, fid, dl) => '/api/expense/o/' + encodeURIComponent(code) + '/file/' + fid + '/download' + (dl ? '?dl=1' : ''),
+  expenseZipUrl: (code, teamId) => '/api/expense/o/' + encodeURIComponent(code) + '/export/zip?team_id=' + teamId,
+  expenseXlsxUrl: (code) => '/api/expense/o/' + encodeURIComponent(code) + '/export/xlsx',
   expenseDelete: (id) => request('/expense/' + id, { method: 'DELETE' }),
   expenseTeamAdd: (id, card) => request('/expense/' + id + '/team', { method: 'POST', data: card }),
+  expenseTeamRename: (tid, card) => request('/expense/team/' + tid, { method: 'PATCH', data: card }),
   expenseTeamRemove: (tid) => request('/expense/team/' + tid, { method: 'DELETE' }),
   expenseMemberAdd: (id, tid, card) => request('/expense/' + id + '/team/' + tid + '/member', { method: 'POST', data: card }),
+  expenseMemberPatch: (mid, card) => request('/expense/member/' + mid, { method: 'PATCH', data: card }),
+  expenseMemberRemove: (mid) => request('/expense/member/' + mid, { method: 'DELETE' }),
   expenseMemberReset: (mid) => request('/expense/member/' + mid + '/reset-claim', { method: 'POST' }),
 
   // ============ 物料采购 ============
@@ -247,7 +309,9 @@ export const api = {
   purchaseInvoice: (id, filePath) => uploadFile('/purchase/requests/' + id + '/invoices', filePath, { name: 'file' }),
   purchaseFileDelete: (fid) => request('/purchase/files/' + fid, { method: 'DELETE' }),
   purchaseStats: (p) => request('/purchase/stats' + qs(p)),
-  purchaseRecognizeBom: (filePath) => uploadFile('/purchase/recognize-bom', filePath, { name: 'file' }),
+  purchaseRecognizeBom: (filePath) => AI_UI_ENABLED
+    ? uploadFile('/purchase/recognize-bom', filePath, { name: 'file' })
+    : Promise.reject(aiUnavailableError()),
 
   // ============ 资源预约 ============
   bookingProjects: () => request('/booking/projects'),
@@ -270,6 +334,7 @@ export const api = {
   bookingOne: (id) => request('/booking/bookings/' + id),
   bookingApprove: (id) => request('/booking/bookings/' + id + '/approve', { method: 'POST' }),
   bookingReject: (id, card) => request('/booking/bookings/' + id + '/reject', { method: 'POST', data: card }),
+  bookingComplete: (id, card) => request('/booking/bookings/' + id + '/complete', { method: 'POST', data: card }),
   bookingCancel: (id) => request('/booking/bookings/' + id + '/cancel', { method: 'POST' }),
   bookingUserSearch: (q) => request('/booking/users/search' + qs({ q })),
   bookingBorrowRegister: (pid, card) => request('/booking/projects/' + pid + '/borrow-registrations', { method: 'POST', data: card }),
@@ -279,7 +344,9 @@ export const api = {
   bookingTeamDelete: (tid) => request('/booking/teams/' + tid, { method: 'DELETE' }),
   bookingResourceBulk: (pid, items) => request('/booking/projects/' + pid + '/resources/bulk', { method: 'POST', data: { items: items } }),
   bookingResourceGroupRename: (pid, from, to) => request('/booking/projects/' + pid + '/resource-groups/rename', { method: 'POST', data: { from: from, to: to } }),
-  bookingResourceAutoParse: (pid, filePath) => uploadFile('/booking/projects/' + pid + '/resources/auto-parse', filePath, { name: 'file' }),
+  bookingResourceAutoParse: (pid, filePath) => AI_UI_ENABLED
+    ? uploadFile('/booking/projects/' + pid + '/resources/auto-parse', filePath, { name: 'file' })
+    : Promise.reject(aiUnavailableError()),
   bookingBorrowRecords: (p) => request('/booking/borrow-records' + qs(p)),
 
   // ============ 管理端（轻量审核） ============

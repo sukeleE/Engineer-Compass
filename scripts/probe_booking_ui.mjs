@@ -11,6 +11,7 @@
 //   → 表格导入：模板下载 + 选 CSV 解析回填（告警/warnings）→ bulk 落库新卡
 //   → 整组排除含重名红行的「总表」：排除前拦截、排除后红点红标消失并放行
 //   → 周视图分组标签：分组切换过滤资源行、类型筛选联动与分组失效兜底
+//   → 资源关键字搜索（7j）：周视图名称/规格/分组名命中、分组徽标联动、空态；可用资源面板过滤与匹配计数
 //   全程无 pageerror、无意外 4xx/5xx
 //   → 位置记忆下拉：首次手输建档、下次候选可点选并随卡回显
 //   → 暗夜黑主题：--bg-2 等补齐变量换肤、浅底浅字消失、甘特文字对比度/蓝块白字回归
@@ -112,7 +113,8 @@ try {
   const C = await mk('c', `丙${stamp}`, '王约丙');
   const cNick = C.user.nickname;
 
-  browser = await chromium.launch({ headless: true });
+  // PW_CHANNEL=msedge/chrome 时复用系统浏览器，免下载 Playwright 自带 Chromium（默认行为不变）
+  browser = await chromium.launch({ headless: true, ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}) });
   const ctxA = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const ctxB = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const ctxC = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -629,6 +631,53 @@ try {
   ok('恢复物品筛选后标签栏回来、选中回落「全部」且 9 行恢复',
     (await pageA.locator('.wg-grp.on .wg-grp-name').innerText()) === '全部' &&
     (await pageA.locator('.wg-track').count()) === 9);
+
+  // ===== 7j. 资源关键字搜索：周视图行过滤 + 分组徽标联动 + 可用资源面板过滤 =====
+  await pageA.locator('.tabchip', { hasText: '周视图' }).click();
+  const wgSearch = pageA.locator('.wg-search input');
+  await wgSearch.waitFor({ timeout: 5000 });
+  await wgSearch.fill('示波器');
+  await pageA.waitForFunction(() => document.querySelectorAll('.wg-track').length === 3, undefined, { timeout: 5000 });
+  const scopeNames = await pageA.locator('.wg-name .wg-ntext').allInnerTexts();
+  const scopeBadges = await pageA.locator('.wg-grp .wg-grp-badge').allInnerTexts();
+  ok('周视图搜「示波器」：甘特只剩 3 行且名称均命中，全部徽标联动为 3',
+    scopeNames.length === 3 && scopeNames.every((t) => t.includes('示波器')) && scopeBadges[0] === '3',
+    `${scopeNames.join('|')} / ${scopeBadges.join('|')}`);
+  // 分组名也可被搜索（该数据里分组名与存放位置同值）：N2-201 命中该组两台仪器；
+  // 只剩 1 个真实分组时分组标签栏按既有规则（≥2 个真实分组才显示）自动隐藏
+  await wgSearch.fill('N2-201');
+  await pageA.waitForFunction(() => document.querySelectorAll('.wg-track').length === 2, undefined, { timeout: 5000 });
+  const n201KwNames = await pageA.locator('.wg-name .wg-ntext').allInnerTexts();
+  ok('周视图按分组名搜索命中 2 行且单组下分组标签栏隐藏',
+    n201KwNames.length === 2 && n201KwNames.every((t) => t.includes('示波器') || t.includes('万用表')) &&
+    (await pageA.locator('.wg-groups').count()) === 0, n201KwNames.join('|'));
+  // 规格型号搜索：DS1054Z 只命中 N2-201 的跨组示波器
+  await wgSearch.fill('DS1054Z');
+  await pageA.waitForFunction(() => document.querySelectorAll('.wg-track').length === 1, undefined, { timeout: 5000 });
+  ok('周视图按规格搜索命中 1 行', (await pageA.locator('.wg-name .wg-ntext').innerText()).includes('UI跨组示波器'));
+  // 无命中：空态出现且行数 0
+  await wgSearch.fill('zzz不存在的资源');
+  await pageA.locator('.wg-scroll .el-empty').waitFor({ timeout: 5000 });
+  ok('周视图无命中时展示空态且 0 资源行', (await pageA.locator('.wg-track').count()) === 0);
+  await wgSearch.fill('');
+  await pageA.waitForFunction(() => document.querySelectorAll('.wg-track').length === 9, undefined, { timeout: 5000 });
+
+  // 可用资源面板搜索（搜索框对非管理者也可见，这里用管理者 A 验证过滤/计数/空态）
+  await pageA.locator('.tabchip', { hasText: '可用资源' }).click();
+  const rpSearch = pageA.locator('.rp-search input');
+  await rpSearch.waitFor({ timeout: 5000 });
+  await rpSearch.fill('电池盒');
+  await pageA.waitForFunction(() => document.querySelectorAll('.rs-card').length === 1, undefined, { timeout: 5000 });
+  const hitText = await pageA.locator('.rp-hit').innerText();
+  const cardHits = await pageA.locator('.rs-card .rs-name').allInnerTexts();
+  ok('资源面板搜「电池盒」：只剩 1 张卡且显示匹配 1 项',
+    cardHits.length === 1 && cardHits[0].includes('UI导入电池盒') && hitText.includes('匹配 1 项'),
+    `${cardHits.join('|')} / ${hitText}`);
+  await rpSearch.fill('zzz不存在的资源');
+  await pageA.locator('.rp-wrap .el-empty').waitFor({ timeout: 5000 });
+  ok('资源面板无命中时展示空态且 0 卡片', (await pageA.locator('.rs-card').count()) === 0);
+  await rpSearch.fill('');
+  await pageA.waitForFunction(() => document.querySelectorAll('.rs-card').length === 9, undefined, { timeout: 5000 });
 
   // ===== 7f. 过去时段灰色遮罩替代当前时刻红线 + 表格内滚轮横滚 =====
   await pageA.locator('.tabchip', { hasText: '周视图' }).click();

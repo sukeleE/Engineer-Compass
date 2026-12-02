@@ -9,15 +9,27 @@
       <view v-if="project.description" class="h-desc">{{ project.description }}</view>
     </view>
 
-    <Tabs v-model="tab" :tabs="[{ key: 'resources', label: '资源', badge: resources.length }, { key: 'bookings', label: '预约记录', badge: bookings.length }, { key: 'timeline', label: '时段总览' }, { key: 'register', label: '借用登记' }, { key: 'teams', label: '组队' }]" />
+    <Tabs v-model="tab" :tabs="[{ key: 'resources', label: '资源', badge: resources.length }, { key: 'bookings', label: '预约记录', badge: bookings.length }, { key: 'timeline', label: '时段总览' }, { key: 'register', label: '临时借用' }, { key: 'teams', label: '组队' }]" />
 
     <block v-if="tab === 'resources'">
       <view v-if="canManage" class="res-admin-row">
           <button class="btn btn-ghost half" @click="openResForm()">＋ 添加资源</button>
-          <button class="btn btn-outline half" @click="importOpen = true">📥 批量导入</button>
+          <button v-if="AI_UI_ENABLED" class="btn btn-outline half" @click="importOpen = true">📥 批量导入</button>
         </view>
-      <EmptyState v-if="!resources.length" icon="📦" text="暂无可预约资源" />
-      <view v-for="grp in resourceGroups" :key="grp.name || 'ungrouped'" class="res-group">
+      <view class="res-filter">
+        <view class="res-search">
+          <text class="rs-icon">🔍</text>
+          <input v-model="resKw" class="rs-input" placeholder-class="rs-ph" placeholder="搜索资源名 / 位置 / 规格 / 分组" confirm-type="search" />
+          <text v-if="resKw" class="rs-clear" @click="resKw = ''">✕</text>
+        </view>
+        <scroll-view v-if="showGroupTabs" scroll-x :show-scrollbar="false" class="grp-bar">
+          <text v-for="g in groupTabs" :key="g.key" class="grp-chip" :class="{ on: groupFilter === g.key }" @click="pickGroup(g.key)">
+            {{ g.label }} <text class="gc-num">{{ g.count }}</text>
+          </text>
+        </scroll-view>
+      </view>
+      <EmptyState v-if="!visibleResCount" icon="🔍" :text="resKw.trim() ? '没有匹配「' + resKw.trim() + '」的资源' : '暂无可预约资源'" />
+      <view v-for="grp in visibleGroups" :key="grp.name || 'ungrouped'" class="res-group">
         <view class="rg-head">
           <text class="rg-name">🗂️ {{ grp.label }}</text>
           <text class="rg-count">{{ grp.list.length }} 项</text>
@@ -60,15 +72,18 @@
           </view>
         </view>
         <image v-if="isReg(b) && b.item_thumb" :src="b.item_thumb" class="reg-thumb" mode="aspectFill" @click.stop="previewImg(b.item_thumb)" />
+        <image v-if="b.return_thumb" :src="b.return_thumb" class="return-thumb" mode="aspectFill" @click.stop="previewImg(b.return_thumb)" />
         <view class="b-line">预约人：{{ b.booker_name }}<text v-if="b.booker_student_no">（{{ b.booker_student_no }}）</text></view>
         <view class="b-line">{{ isReg(b) ? '登记于' : '时间' }}：{{ b.start_time }}<template v-if="!isReg(b)"> ~ {{ b.end_time }}</template></view>
         <view v-if="!isReg(b) && b.headcount > 1" class="b-line">人数：{{ b.headcount }} 人</view>
         <view v-if="!isReg(b) && b.qty > 1" class="b-line">数量：{{ b.qty }}{{ b.unit ? ' ' + b.unit : ' 件' }}</view>
         <view v-if="b.purpose" class="b-line">用途：{{ b.purpose }}</view>
+        <view v-if="b.status === 'completed' && b.return_time" class="b-line done-line">使用完成：{{ b.return_time }}</view>
         <view v-if="b.status === 'rejected' && b.reject_reason" class="b-reject">驳回：{{ b.reject_reason }}</view>
-        <view v-if="b.perm && (b.perm.canApprove || b.perm.canReject || b.perm.canCancel)" class="b-ops" @click.stop>
+        <view v-if="b.perm && (b.perm.canApprove || b.perm.canReject || b.perm.canComplete || b.perm.canCancel)" class="b-ops" @click.stop>
           <view v-if="b.perm.canApprove" class="mini-btn" @click="approve(b)">批准</view>
           <view v-if="b.perm.canReject" class="mini-btn danger" @click="openReject(b)">驳回</view>
+          <view v-if="b.perm.canComplete" class="mini-btn success" @click="openReturn(b)">使用完成</view>
           <view v-if="b.perm.canCancel" class="mini-btn danger" @click="cancel(b)">取消</view>
         </view>
       </view>
@@ -81,8 +96,21 @@
         </picker>
         <text class="tl-tip">展示起 7 天内待审批/已确认预约</text>
       </view>
+      <view class="res-filter">
+        <view class="res-search">
+          <text class="rs-icon">🔍</text>
+          <input v-model="resKw" class="rs-input" placeholder-class="rs-ph" placeholder="搜索资源名 / 位置 / 规格 / 分组" confirm-type="search" />
+          <text v-if="resKw" class="rs-clear" @click="resKw = ''">✕</text>
+        </view>
+        <scroll-view v-if="showGroupTabs" scroll-x :show-scrollbar="false" class="grp-bar">
+          <text v-for="g in groupTabs" :key="g.key" class="grp-chip" :class="{ on: groupFilter === g.key }" @click="pickGroup(g.key)">
+            {{ g.label }} <text class="gc-num">{{ g.count }}</text>
+          </text>
+        </scroll-view>
+      </view>
       <view v-if="!tlData" class="empty"><view class="empty-text">加载中…</view></view>
-      <EmptyState v-else-if="!tlData.bookings.length" icon="🗓" text="该时段窗口内没有预约" />
+      <EmptyState v-if="tlData && !tlData.bookings.length" icon="🗓" text="该时段窗口内没有预约" />
+      <EmptyState v-if="tlData && tlData.bookings.length && !tlGroups.length" icon="🔍" :text="resKw.trim() ? '没有匹配「' + resKw.trim() + '」的资源' : '该分组下没有资源'" />
       <view v-for="g in tlGroups" :key="g.resource.id" class="card tl-group">
         <view class="tlg-head">
           <text class="tlg-name">{{ g.resource.icon }} {{ g.resource.name }}</text>
@@ -97,9 +125,10 @@
       </view>
     </block>
 
-    <!-- 借用登记：未入台账的设备/教室拍照速登，不进时段总览 -->
+    <!-- 临时借用：未入台账的设备/教室即时使用，不预定时间 -->
     <block v-else-if="tab === 'register'">
       <view class="card reg-card">
+        <view class="temporary-tip">临时借用立即生效，不占用预约时段；使用结束后请在预约记录中点击「使用完成」并拍照归还。</view>
         <view class="seg">
           <view class="seg-item" :class="{ on: reg.kind === 'device' }" @click="switchRegKind('device')">📦 借设备</view>
           <view class="seg-item" :class="{ on: reg.kind === 'room' }" @click="switchRegKind('room')">🏫 借教室</view>
@@ -115,8 +144,8 @@
         </view>
         <view class="f-label">备注（选填，≤200 字）</view>
         <textarea v-model="reg.purpose" class="modal-textarea" maxlength="200" placeholder="补充说明" />
-        <button class="btn btn-primary btn-block reg-submit" :disabled="regBusy" @click="submitReg">{{ regBusy ? '提交中…' : '提交借用登记' }}</button>
-        <view class="reg-tip">登记不进时段总览，可在「预约记录」和「我的预约」里查看</view>
+        <button class="btn btn-primary btn-block reg-submit" :disabled="regBusy" @click="submitReg">{{ regBusy ? '提交中…' : '确认临时借用' }}</button>
+        <view class="reg-tip">临时借用不进入时段总览，可在「预约记录」和「我的预约」里完成归还</view>
       </view>
     </block>
 
@@ -304,6 +333,7 @@
             </view>
           </view>
           <image v-if="isReg(bkDetail.booking) && bkDetail.booking.item_image" :src="bkDetail.booking.item_image" class="reg-photo" mode="widthFix" @click="previewImg(bkDetail.booking.item_image)" />
+          <image v-if="bkDetail.booking.return_image" :src="bkDetail.booking.return_image" class="reg-photo return-photo" mode="widthFix" @click="previewImg(bkDetail.booking.return_image)" />
           <view class="b-line">预约人：{{ bkDetail.booking.booker_name }}<text v-if="bkDetail.booking.booker_student_no">（{{ bkDetail.booking.booker_student_no }}）</text></view>
           <view class="b-line">{{ isReg(bkDetail.booking) ? '登记于' : '时间' }}：{{ bkDetail.booking.start_time }}<template v-if="!isReg(bkDetail.booking)"> ~ {{ bkDetail.booking.end_time }}</template></view>
           <template v-if="!isReg(bkDetail.booking)">
@@ -315,6 +345,9 @@
           </template>
           <view v-if="bkDetail.booking.purpose" class="b-line">用途：{{ bkDetail.booking.purpose }}</view>
           <view v-if="bkDetail.booking.reject_reason" class="b-reject">驳回：{{ bkDetail.booking.reject_reason }}</view>
+          <view v-if="bkDetail.booking.status === 'completed'" class="b-line done-line">
+            使用完成：{{ bkDetail.booking.return_time }} · {{ bkDetail.booking.return_by_name || bkDetail.booking.booker_name }}
+          </view>
           <view class="f-label">操作轨迹</view>
           <view v-for="l in bkDetail.logs" :key="l.id" class="log-row">
             <text class="log-action">{{ logLabel(l.action) }}</text>
@@ -323,25 +356,39 @@
           </view>
         </scroll-view>
         <view v-else class="loading-text">加载中…</view>
-        <button class="btn btn-primary modal-btn" @click="bkOpen = false">关闭</button>
+        <view v-if="bkDetail && bkDetail.booking && bkDetail.booking.perm && bkDetail.booking.perm.canComplete" class="modal-complete">
+          <button class="btn btn-primary modal-btn" @click="openReturn(bkDetail.booking)">使用完成 · 拍照归还</button>
+        </view>
+        <button class="btn btn-ghost modal-btn" @click="bkOpen = false">关闭</button>
       </view>
     </view>
+
+    <ReturnDialog
+      v-if="returnOpen"
+      :title="returnTarget ? (isReg(returnTarget) ? returnTarget.item_name : returnTarget.resource_name) : ''"
+      :busy="returnBusy"
+      @close="returnOpen = false"
+      @confirm="submitReturn"
+    />
     <!-- 资源批量导入 -->
-    <ResourceImport v-if="importOpen" :project-id="id" @close="importOpen = false" @imported="onImported" />
+    <ResourceImport v-if="AI_UI_ENABLED && importOpen" :project-id="id" @close="importOpen = false" @imported="onImported" />
   </view>
   <view v-else class="empty"><view class="empty-text">加载中…</view></view>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
+import { requestSubscribe } from '../../../utils/subscribe.js';
 import auth, { patchUser } from '../../../utils/auth.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import BookingTeamPanel from './components/BookingTeamPanel.vue';
 import ResourceImport from './components/ResourceImport.vue';
+import ReturnDialog from './components/ReturnDialog.vue';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 
 const id = ref(null);
 const project = ref(null);
@@ -349,24 +396,56 @@ const resources = ref([]);
 const bookings = ref([]);
 const tab = ref('resources');
 const canManage = computed(() => !!project.value && project.value.canManage);
-// 多工作表导入后按 group_name 分组展示，结构与原 Excel 工作表一致
-const resourceGroups = computed(() => {
+// 资源搜索 + 分组切换：关键字匹配名称/规格/位置/分组，规则与网页端周视图一致（≥2 个真实分组才显示标签栏）
+const resKw = ref('');
+const groupFilter = ref('__all__'); // __all__=全部分组；否则为资源 group_name（空串即「未分组」）
+const kwNorm = computed(() => resKw.value.trim().toLowerCase());
+function matchRes(r) {
+  const kw = kwNorm.value;
+  if (!kw) return true;
+  return [r.name, r.spec, r.location, r.group_name].some((v) => v && String(v).toLowerCase().includes(kw));
+}
+const groupTabs = computed(() => {
+  const list = resources.value.filter(matchRes);
+  const map = new Map();
+  for (const r of list) {
+    const key = r.group_name || '';
+    if (!map.has(key)) map.set(key, { key, label: key || '未分组', count: 0 });
+    map.get(key).count += 1;
+  }
+  return [{ key: '__all__', label: '全部', count: list.length }, ...map.values()];
+});
+const showGroupTabs = computed(() => groupTabs.value.length > 2);
+function pickGroup(key) { groupFilter.value = key; }
+// 多工作表导入后按 group_name 分组展示，结构与原 Excel 工作表一致；搜索词与分组标签联动过滤
+const visibleGroups = computed(() => {
   const map = new Map();
   for (const r of resources.value) {
+    if (!matchRes(r)) continue;
+    if (groupFilter.value !== '__all__' && (r.group_name || '') !== groupFilter.value) continue;
     const key = r.group_name || '';
     if (!map.has(key)) map.set(key, { name: key, label: key || '未分组', list: [] });
     map.get(key).list.push(r);
   }
   return [...map.values()];
 });
+const visibleResCount = computed(() => visibleGroups.value.reduce((n, g) => n + g.list.length, 0));
+// 搜索词或数据变化后当前分组可能消失（与网页端周视图同口径兜底），回落「全部」
+watch(groupTabs, (tabs) => {
+  if (groupFilter.value !== '__all__' && !tabs.some((t) => t.key === groupFilter.value)) groupFilter.value = '__all__';
+});
+// 切入「时段总览」即拉取（页面无 tab 切换生命周期，watch 兜底；每次切入都刷新，避免在其他 tab 下单/审批后看到旧时段数据）
+watch(tab, (v) => {
+  if (v === 'timeline') loadTimeline();
+});
 const groupOptions = computed(() => [...new Set(resources.value.map((r) => r.group_name).filter(Boolean))]);
 // 存放位置记忆：项目内已保存过的位置去重，输入框下方快捷点选；首次无候选时手动输入，保存后即进入候选
 const locationOptions = computed(() => [...new Set(resources.value.map((r) => r.location).filter(Boolean))]);
 const today = new Date().toISOString().slice(0, 10);
 
-function bkLabel(s) { return { pending: '待审批', confirmed: '已确认', rejected: '已驳回', canceled: '已取消' }[s] || s; }
-function bkCls(s) { return { pending: 'tag-amber', confirmed: 'tag-green', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray'; }
-function logLabel(a) { return { created: '提交预约', approved: '审批通过', rejected: '驳回', canceled: '取消', restored: '恢复', archived: '归档' }[a] || a; }
+function bkLabel(s) { return { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' }[s] || s; }
+function bkCls(s) { return { pending: 'tag-amber', confirmed: 'tag-green', completed: 'tag-gray', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray'; }
+function logLabel(a) { return { created: '提交预约', approved: '审批通过', completed: '使用完成并归还', rejected: '驳回', canceled: '取消', restored: '恢复', archived: '归档' }[a] || a; }
 function isReg(b) { return !!b && (b.item_kind === 'device' || b.item_kind === 'room'); }
 function regLabel(b) { return b && b.item_kind === 'room' ? '教室登记' : '设备登记'; }
 function previewImg(url) { uni.previewImage({ urls: [url] }); }
@@ -515,6 +594,7 @@ async function submitBook() {
   if (win.start_time < nowSlotText()) return toast('开始时间不能早于当前时间');
   const card = buildBookingCard(win);
   card.purpose = form.purpose.trim();
+  requestSubscribe(['booking']); // 点击手势内同步触发订阅授权（已配置模板才弹），不阻塞提交
   try {
     await api.bookingCreate(id.value, card);
     bookOpen.value = false;
@@ -578,7 +658,7 @@ async function submitReg() {
     await api.bookingBorrowRegister(id.value, {
       kind: reg.kind, item_name: name, item_image: reg.image, item_thumb: reg.thumb, purpose: reg.purpose.trim(),
     });
-    toast('借用登记成功', 'success');
+    toast('临时借用成功，使用完成后请拍照归还', 'success');
     reg.item_name = ''; reg.image = ''; reg.thumb = ''; reg.purpose = '';
     tab.value = 'bookings';
     load();
@@ -754,6 +834,26 @@ async function cancel(b) {
   toast('已取消', 'success');
   load();
 }
+const returnOpen = ref(false);
+const returnBusy = ref(false);
+const returnTarget = ref(null);
+function openReturn(b) {
+  returnTarget.value = b;
+  returnOpen.value = true;
+}
+async function submitReturn(payload) {
+  if (!returnTarget.value || returnBusy.value) return;
+  returnBusy.value = true;
+  try {
+    await api.bookingComplete(returnTarget.value.id, payload);
+    returnOpen.value = false;
+    bkOpen.value = false;
+    toast('使用完成，归还登记成功', 'success');
+    load();
+  } finally {
+    returnBusy.value = false;
+  }
+}
 
 // ============ 预约详情（含操作轨迹） ============
 const bkOpen = ref(false);
@@ -775,7 +875,10 @@ const tlGroups = computed(() => {
     if (!map[b.resource_id]) map[b.resource_id] = [];
     map[b.resource_id].push(b);
   }
-  return tlData.value.resources.map((r) => ({ resource: r, bookings: map[r.id] || [] }));
+  return tlData.value.resources
+    .filter(matchRes)
+    .filter((r) => groupFilter.value === '__all__' || (r.group_name || '') === groupFilter.value)
+    .map((r) => ({ resource: r, bookings: map[r.id] || [] }));
 });
 function onTlDate(e) { tlFrom.value = e.detail.value; loadTimeline(); }
 async function loadTimeline() {
@@ -807,6 +910,16 @@ onShow(() => {
 .r-meta .mode { color: #2563eb; }
 .r-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 12rpx; }
 .res-group { margin-bottom: 18rpx; }
+.res-filter { margin-bottom: 16rpx; }
+.res-search { display: flex; align-items: center; gap: 12rpx; background: #fff; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 0 22rpx; }
+.rs-icon { font-size: 26rpx; color: #94a3b8; flex: none; }
+.rs-input { flex: 1; height: 72rpx; font-size: 26rpx; color: #1e293b; min-width: 0; }
+.rs-ph { color: #94a3b8; }
+.rs-clear { font-size: 24rpx; color: #94a3b8; padding: 8rpx 4rpx; flex: none; }
+.grp-bar { white-space: nowrap; margin-top: 14rpx; }
+.grp-chip { display: inline-flex; align-items: center; gap: 8rpx; background: #f1f5f9; color: #475569; font-size: 24rpx; border-radius: 26rpx; padding: 10rpx 24rpx; margin-right: 12rpx; }
+.grp-chip.on { background: #eff6ff; color: #2563eb; font-weight: 700; }
+.grp-chip .gc-num { font-size: 21rpx; opacity: .75; }
 .rg-head { display: flex; align-items: center; gap: 14rpx; padding: 8rpx 6rpx; }
 .rg-name { font-size: 27rpx; font-weight: 800; color: #1e293b; }
 .rg-count { font-size: 22rpx; color: #94a3b8; flex: 1; }
@@ -816,11 +929,13 @@ onShow(() => {
 .btn-sm { height: 72rpx; font-size: 26rpx; }
 .mini-btn { background: #eff6ff; color: #2563eb; font-size: 24rpx; border-radius: 26rpx; padding: 10rpx 28rpx; }
 .mini-btn.danger { background: #fee2e2; color: #ef4444; }
+.mini-btn.success { background: #dcfce7; color: #15803d; }
 .booking .b-head { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; }
 .b-res { font-size: 29rpx; font-weight: 700; color: #1e293b; flex: 1; }
 .b-line { font-size: 24rpx; color: #64748b; margin-top: 8rpx; }
 .b-reject { font-size: 23rpx; color: #b91c1c; background: #fef2f2; border-radius: 10rpx; padding: 10rpx 14rpx; margin-top: 10rpx; }
 .b-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 14rpx; }
+.done-line { color: #15803d; }
 .tl-head { display: flex; align-items: center; gap: 16rpx; margin-bottom: 14rpx; }
 .tl-date { background: #fff; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 14rpx 24rpx; font-size: 25rpx; color: #2563eb; font-weight: 700; }
 .tl-tip { font-size: 22rpx; color: #94a3b8; flex: 1; }
@@ -856,19 +971,24 @@ onShow(() => {
 .switch-row { display: flex; justify-content: space-between; align-items: center; margin: 14rpx 0; font-size: 27rpx; color: #334155; }
 .modal-actions { display: flex; gap: 18rpx; margin-top: 18rpx; }
 .modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
+.modal-complete { margin-top: 16rpx; }
+.modal-complete .modal-btn { width: 100%; }
 
 /* ===== 借用登记 / 参与人 / 登记单展示 ===== */
 .seg { display: flex; gap: 12rpx; margin-bottom: 14rpx; }
 .seg-item { flex: 1; text-align: center; background: #f1f5f9; color: #64748b; border-radius: 26rpx; padding: 16rpx 0; font-size: 25rpx; }
 .seg-item.on { background: #eff6ff; color: #2563eb; font-weight: 700; }
 .reg-card { padding: 26rpx 28rpx; }
+.temporary-tip { margin-bottom: 18rpx; padding: 14rpx 18rpx; border-radius: 12rpx; background: #eff6ff; color: #1d4ed8; font-size: 23rpx; line-height: 1.6; }
 .reg-shot { height: 300rpx; border: 2rpx dashed #cbd5e1; border-radius: 16rpx; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f8fafc; margin-bottom: 14rpx; }
 .reg-shot-img { width: 100%; height: 100%; }
 .reg-shot-tip { color: #94a3b8; font-size: 26rpx; }
 .reg-submit { margin-top: 20rpx; }
 .reg-tip { font-size: 22rpx; color: #94a3b8; margin-top: 14rpx; line-height: 1.6; }
 .reg-thumb { width: 200rpx; height: 150rpx; border-radius: 12rpx; margin: 12rpx 0; background: #f1f5f9; }
+.return-thumb { width: 200rpx; height: 150rpx; border-radius: 12rpx; margin: 12rpx 0 0 12rpx; background: #f0fdf4; border: 2rpx solid #bbf7d0; }
 .reg-photo { width: 100%; border-radius: 12rpx; margin: 12rpx 0; }
+.return-photo { border: 2rpx solid #bbf7d0; }
 .b-tags { display: flex; gap: 8rpx; flex-shrink: 0; }
 .part-row { display: flex; gap: 12rpx; align-items: center; }
 .part-input { flex: 1; margin-bottom: 0; }

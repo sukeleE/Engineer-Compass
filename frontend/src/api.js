@@ -661,6 +661,7 @@ bookingManagerRemove: (id, userId) => req(`/booking/projects/${id}/managers/${us
   bookingDetail: (bid) => req(`/booking/bookings/${bid}`),
   bookingApprove: (bid, comment = '') => req(`/booking/bookings/${bid}/approve`, { method: 'POST', body: JSON.stringify({ comment }) }),
   bookingReject: (bid, reason) => req(`/booking/bookings/${bid}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  bookingComplete: (bid, card) => req(`/booking/bookings/${bid}/complete`, { method: 'POST', body: JSON.stringify(card) }),
   bookingCancel: (bid, comment = '') => req(`/booking/bookings/${bid}/cancel`, { method: 'POST', body: JSON.stringify({ comment }) }),
   // 借用登记：任意项目通用，设备/教室都没有台账，只记「照片 + 名称（物品名/教室编号）+ 姓名 + 学号」，时间由服务端记录
   bookingBorrowRegister: (projectId, b) => req(`/booking/projects/${projectId}/borrow-registrations`, { method: 'POST', body: JSON.stringify(b) }),

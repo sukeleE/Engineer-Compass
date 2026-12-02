@@ -4,6 +4,7 @@
 
     <!-- ============ 待办 ============ -->
     <view v-if="tab === 'due'">
+      <view class="sub-tip" @click="enableRemind">🔔 开启微信打卡提醒，截止前主动通知你</view>
       <EmptyState v-if="!dues.length" icon="✅" text="当前没有待办打卡任务" />
       <view v-for="d in visibleDues" :key="d.schedule.id + '-' + d.period_key" class="card due-card">
         <view class="due-head">
@@ -360,13 +361,14 @@ import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import auth from '../../../utils/auth.js';
 import { confirm, toast } from '../../../utils/guard.js';
+import { requestSubscribe } from '../../../utils/subscribe.js';
 import { chooseImageAsBase64, isImage } from '../../../utils/fileBase64.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import AttachmentList from '../../../components/AttachmentList.vue';
 import { previewAttachment } from '../../../utils/preview.js';
-import { displayName, teamDisplayName } from '../../../utils/displayName.js';
-import { readCache, writeCache } from '../../../utils/swrCache.js';
+import { displayName, teamDisplayName } from '../../utils/displayName.js';
+import { readCache, writeCache } from '../../utils/swrCache.js';
 
 const WD = ['一', '二', '三', '四', '五', '六', '日'];
 const tabs = [
@@ -934,6 +936,10 @@ onLoad((o) => {
 onShow(() => {
   if (id.value && detail.value && Date.now() - lastLoadedAt >= 15000) loadAll();
 });
+
+function enableRemind() {
+  requestSubscribe(['checkin'], { silent: false });
+}
 </script>
 
 <style lang="scss" scoped>
@@ -946,6 +952,10 @@ onShow(() => {
   text-align: center; font-size: 24rpx;
 }
 .due-card { padding: 24rpx 28rpx; }
+.sub-tip {
+  background: #eff6ff; color: #2563eb; border-radius: 14rpx;
+  padding: 18rpx 24rpx; font-size: 24rpx; margin-bottom: 18rpx;
+}
 .due-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }
 .due-title { font-size: 30rpx; font-weight: 700; color: #1e293b; flex: 1; }
 .due-meta { font-size: 24rpx; color: #64748b; margin-top: 10rpx; }

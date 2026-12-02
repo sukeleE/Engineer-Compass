@@ -9,18 +9,19 @@ export const SPACE_KINDS = new Set(KINDS.filter((k) => k.space).map((k) => k.key
 export const MODE_ZH = { approval: '需审批', first_come: '先到先得' };
 export const STATUS_META = {
   pending: { label: '待审批', type: 'warning' },
-  confirmed: { label: '已确认', type: 'success' },
+  confirmed: { label: '使用中', type: 'success' },
+  completed: { label: '使用完成', type: 'info' },
   rejected: { label: '已驳回', type: 'info' },
   canceled: { label: '已取消', type: 'info' },
 };
 
-// 拍照快速借用登记（写在预约模块里的零时长记录，不进甘特）：item_kind=device / room
+// 拍照临时借用（写在预约模块里的零时长记录，不进甘特）：item_kind=device / room
 export const REG_KIND_META = {
-  device: { label: '设备登记', icon: '📦' },
-  room: { label: '教室登记', icon: '🏫' },
+  device: { label: '设备临时借用', icon: '📦' },
+  room: { label: '教室临时借用', icon: '🏫' },
 };
 export const isRegBooking = (b) => !!b && (b.item_kind === 'device' || b.item_kind === 'room');
-export const regTitle = (b) => (b && (b.item_name || b.resource_name)) || '借用登记';
+export const regTitle = (b) => (b && (b.item_name || b.resource_name)) || '临时借用';
 
 export const OPEN_HH = 7;
 export const CLOSE_HH = 22;

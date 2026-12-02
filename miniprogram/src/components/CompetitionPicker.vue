@@ -4,7 +4,7 @@
       <view class="picker-head">
         <view class="picker-heading">
           <text class="picker-title">{{ title || '选择竞赛' }}</text>
-          <text class="picker-sub">选择一个竞赛后继续使用 AI 功能</text>
+          <text class="picker-sub">选择一个竞赛后继续</text>
         </view>
         <text class="picker-close" @click="emit('close')">×</text>
       </view>

@@ -1,8 +1,10 @@
 <template>
   <view class="page-wrap">
+    <AnnouncementBanner ref="announcementRef" />
     <FloatingDock />
+
     <!-- 未登录 -->
-    <EmptyState v-if="!loggedIn" icon="🔐" text="登录后查看和管理你的 AI 备赛计划" btn-text="去登录" @action="goLogin" />
+    <EmptyState v-if="!loggedIn" icon="🔐" text="登录后查看和管理你的备赛计划" btn-text="去登录" @action="goLogin" />
 
     <block v-else>
       <view v-if="loading" class="empty"><view class="empty-text">加载中…</view></view>
@@ -47,8 +49,8 @@
             </view>
 
             <view class="card-actions">
-              <button class="btn btn-ghost mini" @click.stop="openAiModify(s)">💬 AI 修改</button>
-              <button class="btn btn-ghost mini" :disabled="optimizingId === s.id" @click.stop="optimize(s)">{{ optimizingId === s.id ? 'AI 优化中…' : 'AI 优化' }}</button>
+              <button v-if="AI_UI_ENABLED" class="btn btn-ghost mini" @click.stop="openAiModify(s)">💬 AI 修改</button>
+              <button v-if="AI_UI_ENABLED" class="btn btn-ghost mini" :disabled="optimizingId === s.id" @click.stop="optimize(s)">{{ optimizingId === s.id ? 'AI 优化中…' : 'AI 优化' }}</button>
               <button class="btn btn-danger mini" @click.stop="remove(s)">删除计划</button>
             </view>
           </view>
@@ -99,18 +101,22 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue';
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
+import { onShow, onPullDownRefresh, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../utils/api.js';
-import FloatingDock from '../../components/FloatingDock.vue';
+import { AI_UI_ENABLED } from '../../utils/features.js';
 import { isLoggedIn, auth } from '../../utils/auth.js';
 import { planProgress } from '../../utils/format.js';
+import { enableShareMenu, shareApp, shareTimeline } from '../../utils/share.js';
 import EmptyState from '../../components/EmptyState.vue';
+import AnnouncementBanner from '../../components/AnnouncementBanner.vue';
+import FloatingDock from '../../components/FloatingDock.vue';
 import Tabs from '../../components/Tabs.vue';
 
 const list = ref([]);
 const studies = ref([]);
 const viewTab = ref('study');
 const loading = ref(true);
+const announcementRef = ref(null);
 const expanded = reactive({});
 const saveTimers = {};
 const rollbackSnap = {};
@@ -150,7 +156,6 @@ function openStudy(study) {
   uni.navigateTo({ url: `/packagePlan/pages/study/detail?id=${study.id}` });
 }
 
-
 function toggleTask(s, pi, ti) {
   const task = s.plan.phases[pi].tasks[ti];
   if (!rollbackSnap[s.id]) rollbackSnap[s.id] = JSON.stringify(s.plan);
@@ -188,14 +193,16 @@ function remove(s) {
 const optimizingId = ref(null);
 function openPlanWriter() {
   const url = viewTab.value === 'study'
-    ? '/packagePlan/pages/study/write'
-    : '/packagePlan/pages/schedule/write';
+    ? '/packagePlan/pages/study/create?mode=manual'
+    : '/packagePlan/pages/schedule/edit';
   uni.navigateTo({ url });
 }
 function openAiModify(s) {
+  if (!AI_UI_ENABLED) return;
   uni.navigateTo({ url: `/packagePlan/pages/planchat/main?mode=schedule-edit&schedule_id=${s.id}` });
 }
 async function optimize(s) {
+  if (!AI_UI_ENABLED) return;
   uni.showModal({
     title: 'AI 优化计划',
     content: 'AI 将依据当前完成进度重排「' + (s.comp_name || '该计划') + '」，已勾选的任务会保留，确认继续？',
@@ -268,11 +275,17 @@ function goTimeline() {
   uni.switchTab({ url: '/pages/timeline/main' });
 }
 
-onShow(load);
+onShow(() => {
+  enableShareMenu();
+  announcementRef.value?.reload();
+  load();
+});
 onPullDownRefresh(async () => {
   await load();
   uni.stopPullDownRefresh();
 });
+onShareAppMessage(() => shareApp());
+onShareTimeline(() => shareTimeline());
 </script>
 
 <style lang="scss" scoped>
@@ -315,7 +328,6 @@ onPullDownRefresh(async () => {
 .btn.mini { width: 180rpx; height: 64rpx; font-size: 25rpx; }
 .top-ops { display: flex; gap: 16rpx; margin-bottom: 18rpx; }
 .half { flex: 1; height: 80rpx; font-size: 27rpx; }
-
 .study-card { padding: 24rpx 28rpx; }
 .study-head-row { display: flex; align-items: center; gap: 14rpx; }
 .study-name { flex: 1; min-width: 0; font-size: 28rpx; font-weight: 700; color: #1e293b; }

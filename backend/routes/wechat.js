@@ -3,8 +3,9 @@
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import db from '../db/database.js';
-import { hashPassword, verifyPassword, logAudit } from './middleware.js';
+import { hashPassword, verifyPassword, logAudit, authRequired } from './middleware.js';
 import { userCard, uniqueUsername } from './auth.js';
+import { publicConfig, grantSubscriptions, getQuotas } from '../lib/wechatPush.js';
 
 const r = Router();
 
@@ -42,13 +43,50 @@ async function code2session(code) {
     return { openid: `mock_${code.slice(5)}`, session_key: '', mock: true };
   }
   if (!appid || !secret) {
-    return { error: '后端未配置 WECHAT_APPID/WECHAT_SECRET，开发联调请传 mock:自定义标识 形式的 code' };
+    return {
+      error: '后端未配置 WECHAT_APPID/WECHAT_SECRET，开发联调请传 mock:自定义标识 形式的 code',
+      hint: '请在 backend/.env 同时配置 AppID 和 AppSecret 后重启后端',
+    };
   }
   const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(appid)}&secret=${encodeURIComponent(secret)}&js_code=${encodeURIComponent(code)}&grant_type=authorization_code`;
-  const resp = await fetch(url);
+  let resp;
+  try {
+    resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  } catch (e) {
+    return {
+      error: '连接微信登录服务超时或失败',
+      hint: '请检查服务器外网连接后重试',
+    };
+  }
   const data = await resp.json().catch(() => ({}));
-  if (data.errcode) return { error: `微信登录失败（${data.errcode}）：${data.errmsg || '未知错误'}` };
-  if (!data.openid) return { error: '微信未返回 openid，请重试' };
+  if (data.errcode) {
+    const known = {
+      40029: {
+        error: '微信登录 code 已失效，或它不属于后端配置的小程序 AppID',
+        hint: '请重新点击微信一键登录；若仍失败，请核对 backend/.env 的 WECHAT_APPID 与小程序 manifest 中的 AppID 是否完全一致',
+      },
+      40013: {
+        error: '后端配置的微信 AppID 无效',
+        hint: '请核对 backend/.env 的 WECHAT_APPID',
+      },
+      40125: {
+        error: '后端配置的微信 AppSecret 无效',
+        hint: '请在微信公众平台重置 AppSecret，并同步更新 backend/.env 后重启后端',
+      },
+      45011: {
+        error: '微信登录请求过于频繁',
+        hint: '请稍等一分钟后再试',
+      },
+    };
+    return {
+      ...(known[data.errcode] || {
+        error: `微信登录失败（${data.errcode}）：${data.errmsg || '未知错误'}`,
+        hint: '请重新点击登录；持续失败时检查小程序与后端微信配置',
+      }),
+      errcode: data.errcode,
+    };
+  }
+  if (!data.openid) return { error: '微信未返回 openid，请重试', hint: '请重新点击微信一键登录' };
   return { openid: data.openid, session_key: data.session_key || '', mock: false };
 }
 
@@ -62,8 +100,32 @@ function issueSession(req, user, via, extra = {}) {
 
 // GET /api/auth/wechat-status — 小程序启动探测：是否已配置微信凭证（未配置时前端展示 mock 联调提示）
 r.get('/wechat-status', (req, res) => {
-  const { appid } = cfg();
-  res.json({ configured: !!appid, mock_enabled: process.env.NODE_ENV !== 'production' });
+  const { appid, secret } = cfg();
+  res.json({
+    configured: !!(appid && secret),
+    appid,
+    mock_enabled: process.env.NODE_ENV !== 'production',
+  });
+});
+
+// GET /api/auth/wechat-subscribe-config — 订阅消息模板 ID（非机密，小程序启动时缓存）
+// 模板未配置时 templates 各项为空串，小程序自动跳过订阅弹窗
+r.get('/wechat-subscribe-config', (req, res) => {
+  res.json(publicConfig());
+});
+
+// POST /api/auth/wechat-subscribe-grant — 小程序 requestSubscribeMessage 成功后上报授权，按模板累计可下发次数
+// body: { accepted: ['booking','checkin','team'] }（一次弹窗最多 3 个模板）
+r.post('/wechat-subscribe-grant', authRequired, (req, res) => {
+  const accepted = Array.isArray(req.body?.accepted) ? req.body.accepted : [];
+  const keys = grantSubscriptions(req.user.id, accepted);
+  if (keys.length) logAudit(req, 'wechat-subscribe-grant', req.user.username || '', { keys });
+  res.json({ granted: keys, quota: getQuotas(req.user.id) });
+});
+
+// GET /api/auth/wechat-subscribe-status — 当前各模板剩余可下发次数（「我的→消息通知」展示用）
+r.get('/wechat-subscribe-status', authRequired, (req, res) => {
+  res.json({ ...publicConfig(), quota: getQuotas(req.user.id) });
 });
 
 // POST /api/auth/wechat-login — 入参 { code }（uni.login 拿到）
@@ -73,7 +135,11 @@ r.post('/wechat-login', async (req, res) => {
   if (!code) return res.status(400).json({ error: '缺少 code' });
   const s = await code2session(code);
   if (s.error) {
-    return res.status(502).json({ error: s.error, hint: '检查后端 WECHAT_APPID/WECHAT_SECRET 配置或小程序 AppID' });
+    return res.status(502).json({
+      error: s.error,
+      hint: s.hint || '检查后端 WECHAT_APPID/WECHAT_SECRET 配置或小程序 AppID',
+      wx_errcode: s.errcode || undefined,
+    });
   }
   const user = db.prepare('SELECT * FROM user WHERE wechat_openid = ?').get(s.openid);
   if (user) {

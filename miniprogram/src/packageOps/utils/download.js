@@ -1,5 +1,5 @@
 // 受 token 保护的文件下载并就地打开（Excel/PDF 等）。uni.downloadFile 需要在微信后台配置 downloadFile 合法域名
-import { BASE_URL } from '../env.js';
+import { BASE_URL } from '../../env.js';
 
 const TOKEN_KEY = 'ec_token';
 

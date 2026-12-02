@@ -4,14 +4,41 @@ import { setAuth, clearAuth } from './auth.js';
 
 const MOCK_CODE_KEY = 'ec_mock_wechat_code';
 
+function wechatLoginErrorMessage(e) {
+  const raw = String((e && (e.errMsg || e.errmsg || e.message)) || '');
+  if (/access_token\s*missing|需要重新登录/i.test(raw)) {
+    return '微信开发者工具登录态已失效。请退出开发者工具，重新微信扫码登录，并确认该微信号已加入当前小程序的开发者成员，然后重新编译。';
+  }
+  if (/invalid\s+appid|appid.*(?:invalid|错误|不匹配)/i.test(raw)) {
+    return '当前小程序的 AppID 无效或与所用微信账号不匹配，请检查项目 AppID 和开发者成员权限。';
+  }
+  return '微信登录调用失败：' + (raw || '请确认已登录微信开发者工具，并使用有该小程序权限的微信号');
+}
+
 export function uniLogin() {
   return new Promise((resolve, reject) => {
+    // #ifdef MP-WEIXIN
+    wx.login({
+      success: (r) => (r.code ? resolve(r.code) : reject(new Error('微信登录未返回 code，请重试'))),
+      fail: (e) => reject(new Error(wechatLoginErrorMessage(e))),
+    });
+    // #endif
+    // #ifndef MP-WEIXIN
     uni.login({
       provider: 'weixin',
-      success: (r) => (r.code ? resolve(r.code) : reject(new Error('微信登录未返回 code'))),
-      fail: () => reject(new Error('微信登录调用失败，请在微信开发者工具或手机微信中打开')),
+      success: (r) => (r.code ? resolve(r.code) : reject(new Error('微信登录未返回 code，请重试'))),
+      fail: (e) => reject(new Error('当前页面不是微信小程序环境，无法一键登录：' + ((e && (e.errMsg || e.errmsg)) || '请用微信打开'))),
     });
+    // #endif
   });
+}
+
+function miniProgramAppId() {
+  // #ifdef MP-WEIXIN
+  try { return String(wx.getAccountInfoSync().miniProgram.appId || ''); }
+  catch { return ''; }
+  // #endif
+  return '';
 }
 
 // 未配置微信凭证的本地/测试环境：生成并持久化稳定 mock code，保证同设备多次登录映射到同一个 openid
@@ -28,13 +55,19 @@ function devMockCode() {
 // opts.mock=true 可强制 mock；默认先查后端 wechat-status，未配置凭证且允许 mock 时自动切换
 export async function loginWithWechat(opts = {}) {
   let useMock = opts.mock === true;
+  let status = null;
   if (opts.mock === undefined) {
     try {
-      const st = await api.wechatStatus();
-      useMock = !st.configured && st.mock_enabled;
+      status = await api.wechatStatus();
     } catch {
-      useMock = false;
+      // 状态探测只是辅助；网络失败时仍继续真实 wx.login，避免因预检把登录彻底卡死。
+      status = null;
     }
+    const runtimeAppId = miniProgramAppId();
+    if (status && status.appid && runtimeAppId && String(status.appid) !== String(runtimeAppId)) {
+      throw new Error('后端微信 AppID 与当前小程序不一致：当前小程序 ' + runtimeAppId + '，后端 ' + status.appid + '。请把两端配置为同一个 AppID 后重启后端');
+    }
+    useMock = !!(status && !status.configured && status.mock_enabled);
   }
   const code = useMock ? devMockCode() : await uniLogin();
   const res = await api.wechatLogin(code);

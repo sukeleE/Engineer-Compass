@@ -1,12 +1,12 @@
 <template>
-  <!-- 借用登记（设备 / 教室同一套表单）：拍照 + 名称 + 学号，时间由服务端记录。挂在项目页第 5 个 tab。 -->
+  <!-- 临时借用（设备 / 教室同一套表单）：即时使用，不预定时间段。 -->
   <div class="reg-card">
     <div class="exp-tabbar">
       <button class="tabchip" :class="{ on: kind === 'device' }" @click="switchKind('device')">📦 借设备</button>
       <button class="tabchip" :class="{ on: kind === 'room' }" @click="switchKind('room')">🏫 借教室</button>
     </div>
 
-    <h3 class="reg-title">{{ isRoom ? '🏫 借教室登记' : '📦 借设备登记' }}</h3>
+    <h3 class="reg-title">{{ isRoom ? '🏫 临时借教室' : '📦 临时借设备' }}</h3>
     <p class="reg-sub">
       {{ isRoom ? '对着教室内环境拍一张照片，再填写教室编号、姓名、学号。' : '对着所借物品拍一张照片，再填写物品名称、姓名、学号。' }}
     </p>
@@ -35,8 +35,8 @@
       </el-form-item>
     </el-form>
 
-    <el-button type="primary" class="reg-submit" :loading="submitting" @click="submitReg">提交借用登记</el-button>
-    <p class="reg-tip">登记不进周视图甘特，可在本页「预约与审批」表和「我的预约」里查看记录。</p>
+    <el-button type="primary" class="reg-submit" :loading="submitting" @click="submitReg">确认临时借用</el-button>
+    <p class="reg-tip">临时借用立即生效，不进入周视图；使用结束后在记录详情中点击「使用完成」拍照归还。</p>
   </div>
 </template>
 
@@ -119,7 +119,7 @@ async function submitReg() {
       item_image: reg.image,
       item_thumb: reg.thumb,
     });
-    ElMessage.success(d.message || '登记成功');
+    ElMessage.success(d.message || '临时借用成功，使用完成后请拍照归还');
     reg.item_name = '';
     reg.image = '';
     reg.thumb = '';

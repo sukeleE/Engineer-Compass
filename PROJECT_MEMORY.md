@@ -662,3 +662,134 @@ YOLOv8 训练识别 16 类物品：青椒、白菜、黄瓜、豆腐、茄子、
 - **根因**：`backend/lib/themes.js` 的 `parseTheme`（所有 userCard 读回主题的必经函数）只认 THEME_PRESETS 表内的 9 个 key：`THEME_PRESETS[o.preset] ? o.preset : 'ocean'`，而 `custom` 不在表内（写入侧 normalizeThemeInput 却允许 custom），导致 DB 里存的 `{preset:'custom'}` 每次读回都被改写成 ocean；前端 applyTheme 仅在 preset==='custom' 时注入内联 CSS 变量，收到 ocean 就移除内联变量回到默认蓝。且原代码在 custom 分支还会因 THEME_PRESETS['custom'] 为 undefined 触发 TypeError，被 try/catch 吞成整体默认主题。首轮 e2e 只断言了 primary 未断言 preset，漏掉此 bug。
 - **修复**：parseTheme 显式放行 `o.preset === 'custom'`，fallbackPrimary 对表外 preset 用 DEFAULT_THEME.primary 防崩；写入侧 normalizeThemeInput 不变。DB 存量数据本就正确存储 custom，修复后无需数据迁移。
 - **验证**：本地 19 项单测（custom 往返/坏色/未知 preset/坏 JSON/9 预设往返）；线上 e2e 9/9（PUT custom 响应与 /auth/me 读回均保留 custom+主色、DB 原始 JSON、预设与 custom 互切、大写归一、非法色 400），测试后账号原 teal+壁纸配置原样回滚。仅部署后端 lib/themes.js + pm2 restart，H5 前端无改动。
+
+## 2026-11-17 🔍 资源预约搜索（H5+小程序双端）与小程序分组标签补齐
+
+- **需求**：小程序资源预约页缺网页端已有的分组切换体验；两端资源多时难找，需要资源搜索。
+- **方案**：纯前端过滤，后端零改动（资源全量随 timeline/resources 接口下发，与既有分组标签同口径），匹配字段统一为名称/规格/位置/分组名（H5 周视图额外匹配资源类型 label），大小写不敏感。
+- **小程序 `packageOps/pages/booking/detail.vue`**：资源 tab 与时段总览 tab 共用一套 `resKw`+`groupFilter` 状态；新增搜索框（🔍 + 一键清空）和横向分组胶囊（全部+各分组计数，规则同 H5：≥2 个真实分组才显示）；`resourceGroups` 重构为 `groupTabs`/`visibleGroups`，`tlGroups` 同样接过滤；分组在搜索后消失时 watch 兜底回落「全部」；无命中显示 EmptyState。
+- **H5 `WeekGantt.vue`**：工具条加 `.wg-search`（clearable），`groupTabs`/`rows` 串接 `matchKeyword`，空态文案收敛为 `emptyText` 计算属性（搜索/类型/分组/默认四种），窄屏手风琴自动受益。
+- **H5 `ResourcePanel.vue`**：工具条改为常驻（原仅 canManage 渲染），普通成员也能搜索；管理者的添加/导入/归档开关收进 `v-if="project.canManage"`；搜索时显示「匹配 N 项」、隐藏空分组、无命中 el-empty。
+- **探针**：`probe_booking_ui.mjs` 新增 7j 段 7 条断言（名称/分组名/规格命中、徽标联动、单组时标签栏隐藏、无命中空态、面板匹配计数），并加 `PW_CHANNEL` 环境变量开关（复用系统 Edge/Chrome，免下载浏览器，默认行为不变）；本地用工作区内 `PLAYWRIGHT_BROWSERS_PATH=.tmp/pw-browsers` 装标准 Chromium 跑通 **74/74**。注意系统 Edge headless 在 7. 窄屏建约时段校验处稳定超时，对照实验确认 HEAD 代码同样失败，属环境差异而非回归，标准 Chromium 无此问题。
+- **验证**：frontend `vite build`、miniprogram `build:mp-weixin` 均通过；WXML 产物确认含 res-search/grp-chip；探针 74 通过 0 失败、无 pageerror/意外 4xx5xx。
+
+## 2026-11-17 🐛 修复小程序时段总览 TypeError: Cannot read properties of null (reading 'bookings')
+
+- **现象**：进入预约项目详情切「时段总览」tab 即崩（detail.js 渲染期报错），该 tab 数据也一直不加载。
+- **根因（基线入库即存在的潜伏 bug，与同日搜索功能无关）**：① 模板用 `v-if="!tlData"` + 两个 `v-else-if` 邻接 `v-for` 兄弟节点，mp-weixin 编译器把 else-if 链条件提升为渲染数据对象上的**无条件求值属性** `C: !tlData.value.bookings.length`，而 `tlData` 初始为 null（loadTimeline 首行还会先置 null），三元守卫只包住组件 props 没包住提升属性 → 切 tab 渲染即 TypeError。② 全文件无 `watch(tab)`，时段总览只在 onShow/load 且当前已在该 tab 时才拉取，默认 resources 进页后首次切入永远不会触发加载。
+- **修复**（`packageOps/pages/booking/detail.vue`）：模板改为三个**独立且显式空值守卫**的 v-if（`tlData && !tlData.bookings.length`、`tlData && tlData.bookings.length && !tlGroups.length`），v-for 依赖的 tlGroups 本就有 `if(!tlData.value)return[]` 兜底；新增 `watch(tab)`，切入 timeline 即调 loadTimeline（每次切入刷新，避免其他 tab 下单/审批后时段数据陈旧）。
+- **验证**：build/dev 双产物检查，编译后全部 `tlData.value.bookings` 渲染期访问均在 `tlData.value &&` 短路内（dev 792/799 行、build 同名压缩变量 O/Q 属性），watch(tab) 双产物均在；`build:mp-weixin` 通过。注意用户微信开发者工具当时指向的是 11/7 旧 `dist/dev` 产物，本次已重新生成 dev 与 build 两套产物。
+
+## 2026-11-18 🔔 微信小程序订阅消息推送（预约 / 打卡 / 团队通知）
+
+- **需求**：设置好小程序消息推送配置（微信服务通知）。
+- **方案**：微信「订阅消息」，一次授权=一次下发。3 个模板合并覆盖全部通知场景：`booking`（预约待审批/确认/通过/驳回/取消）、`checkin`（打卡即将截止/未提交）、`team`（入组 + 请假审批）。四类通知合并为 3 个模板，正好满足 `requestSubscribeMessage` 单次最多 3 个模板的限制。
+- **后端**：新增 `lib/wechatPush.js`（stable_token 内存缓存+40001/42001 强制刷新重试、模板字段默认映射 thing/time/phrase、下发成功扣额度、43101 清额度、`pushToUsers` 异步不阻塞业务）；`schema.sql` 新增 `wechat_subscription` 额度表（user_id+template_key 主键，上限 10）；`wechat.js` 新增 config/grant/status 三接口；`booking.js`/`attendance.js`/`team.js` 的 notify 助手扩展 push 参数（仅对实际插入未读通知的用户下发，保持去重语义）；`checkin.js` 定时提醒插入成功后同步触发下发。
+- **小程序**：新增 `utils/subscribe.js`（启动预取模板 ID 缓存 6h（未配置时 10 分钟短缓存）、`requestSubscribe` 在点击手势内同步调用、accepted 上报记账、H5 条件编译剔除）；`App.vue` 启动预取；「我的→消息通知」一键授权全模板；提交预约自动请求 booking、提交请假自动请求 team、打卡页新增「开启微信打卡提醒」入口、创建小组自动请求 team。
+- **配置**：`.env.example` 新增 `WECHAT_TPL_BOOKING/CHECKIN/TEAM`；新增 `docs/wechat-subscribe-messages.md`（公众平台选模板步骤、字段映射、验证 SQL、错误码）。
+- **验证**：语法检查全过；临时服务 API 9/9（配置下发/未登录 401/去重/累加/封顶 10/status）；smoke_booking 161/0、smoke_attendance 41/0、smoke_checkin 59/0、smoke_teamchat 25/0；`build:mp-weixin` 与 dev 产物均通过，产物含 requestSubscribeMessage、消息通知入口与打卡提醒条。
+- **待用户操作**：微信公众平台选用 3 个公共模板 → 把模板 ID 填进 `backend/.env` → 重启后端。字段与所选模板不一致时改 `lib/wechatPush.js` 的 `TPL.data()`。
+
+## 2026-11-18 🔗 小程序全站分享能力（好友 + 朋友圈）
+
+- **需求**：允许小程序被分享。
+- **方案**：新增 `utils/share.js` 统一标题/路径/封面口径与 `enableShareMenu`/`hideTimelineShare`；微信没有全局“允许分享”开关，页面实现 `onShareAppMessage`/`onShareTimeline` 即可。
+- **覆盖页面**：5 个 tab（竞赛/日程/小组/资源/我的）、竞赛详情（带 id）、小组详情（好友分享，链接带 `invite_code` 落到 `/pages/team/main?code=` 自动拉起加入弹窗并预览）、帖子详情（公开帖带 id，私密帖回落整站并隐藏朋友圈分享）、用户主页（带 id）、荣誉墙、资源分享列表。
+- **邀请链路**：`pages/team/main` 新增 `onLoad` 读取 `code` + storage 暂存 `ec_pending_invite`；未登录时保留邀请码，登录返回后 `onShow` 自动弹出加入弹窗并预览小组，不再重复弹登录框。
+- **验证**：`build:mp-weixin` 与 dev 产物均通过；产物中 10 个页面均检出 `onShareAppMessage`，`utils/share.js` 含 `showShareMenu({menus:[shareAppMessage,shareTimeline]})` 与 `hideShareMenu`。
+- **注意**：分享到朋友圈需基础库 2.11.3+；小程序需重新上传版本后生效。
+
+## 2026-11-18 🔎 小程序搜索不到的原因排查
+
+- **现象**：用户反馈微信里搜不到小程序。
+- **实测**：用生产 WECHAT_APPID/SECRET 调 `getwxacodeunlimit(env_version=release, page=pages/timeline/main)` 成功返回图片 → 已有线上发布版本且首页在发布版内；`getaccountbasicinfo` 显示账号公开名称为 **“INNOX导航”**（个人主体、已实名、qualification/naming verify 均 true），简介已写“工科竞赛导航小程序…”。
+- **根因**：微信注册名称与项目名“工科竞赛助手”不一致，搜项目名自然搜不到；`nickname_info` 显示改名额度 2 次已用 1 次（还剩 1 次），`signature` 修改额度 5 已用 1。
+- **建议**：后台把小程序名称改为“工科竞赛助手”或含该词的唯一名称（还剩 1 次改名机会）；如后台有「推广→搜索关键词」入口再补“工科竞赛/备赛规划/竞赛日历”等词；改名后搜索索引需 1–3 天。`/wxa/getwxasearchstatus` 仅第三方平台可调（86000），自查用后台即可。
+
+## 2026-11-18 🔑 小程序微信登录流程重构（去掉重复登录界面）
+
+- **问题**：未绑定微信时，从「我的」点微信一键登录 → `need_bind` 跳到登录页 → 登录页又显示一个「微信一键登录」+ 密码/验证码/注册三套表单，重复且选择困难。
+- **新流程**（`pages/login/main.vue` 重写为单页分步）：
+  1. `welcome`：只保留一个「微信一键登录」按钮；
+  2. 微信返回 `need_bind`（或带 `bind_ticket` 进入）→ `choose`：询问“你之前用邮箱注册过吗？”两个选项；
+  3. `bind`：已有账号 → 邮箱密码 / 邮箱验证码二选一绑定；
+  4. `register`：新账号 → 邮箱、昵称、密码（选填，不填用初始密码）+ 真实姓名、学号（必填）+ 手机号（选填），提交后依次调 `wechat-bind(register)` → `setRealName` → `setStudentNo` → `setPhone`，完成即登录。
+- **关键点**：带 `bind_ticket` 进入时 `step='choose'`，不再渲染第二个微信登录按钮；实名/学号/手机校验与后端规则一致（2-20 字姓名、4-20 位学号、11 位手机号）；注册成功后若资料更新失败不回滚账号，提示到「我的」补充。
+- **验证**：build/dev 双产物通过，WXML/JS 均含新步骤与「有/没有邮箱账号」分支；临时后端端到端 6/6：mock 微信登录→need_bind→注册绑定→实名→学号→手机→/auth/me 资料完整。
+
+## 2026-11-18 📢 公告从资源页扩展到首页（复用组件 + 弹窗公告）
+
+- **问题**：前台公告只在「资源」tab 显示，首页看不到。
+- **方案**：新增 `components/AnnouncementBanner.vue` 统一封装公告横幅 + 详情弹窗；`pages/resource/main.vue` 改为复用组件（删除原内联 notice 状态/样式），`pages/timeline/main.vue` 首页顶部挂载并在 `onShow` 时 reload。
+- **增强**：`popup=1` 的公告在首次进入时自动弹窗（按 `ec_announcement_dismissed_<id>` 记录已读，避免每次重复打扰）；置顶公告仍随时可点横幅查看；接口仍走 public `/api/announcements/latest`（只下发置顶/弹窗公告）。
+- **验证**：build/dev 双产物通过；首页与资源页 WXML 均含 `announcement-banner`，组件产物含 latestAnnouncement/popup/已读存储逻辑。
+
+## 2026-11-18 📢 公告扩展到全部 5 个 tab
+
+- **反馈**：首页仍看不到公告。
+- **排查**：线上 `/api/announcements/latest` 返回 id=7「小程序即将上线」置顶公告；本地 build/dev 产物 20:23/20:24 已含组件。判断用户测试的是旧客户端版本（线上/旧预览二维码），但为兜底已把公告挂到全部 tab。
+- **改动**：`pages/timeline|schedule|team|resource|me` 五个 tab 顶部统一挂 `AnnouncementBanner`，`onShow` 时 reload；资源页删除内联实现。无论从哪个 tab 进入都能看到置顶公告。
+- **验证**：build/dev 双产物中 5 个 tab 的 json 均注册 `announcement-banner`、wxml 均引用；组件含 popup 自动弹窗与已读存储。
+- **注意**：小程序客户端改动必须重新上传/发布（或重新生成预览/体验版二维码）才会生效；仅部署后端不会更新已安装的小程序界面。
+
+## 2026-11-18 🧰 小程序学习浮标（番茄钟 + 倒数日）
+
+- **需求**：做一个可展开的小圆浮标，放番茄钟、倒数日等学习小工具，部分仿网页版 ToolDock。
+- **实现**：新增 `components/FloatingDock.vue`（深色半透明主浮标 + 向上纵向展开 4 个工具，左侧名称标签，仿网页版）；5 个 tab（竞赛/日程/小组/资源/我的）全部挂载。
+- **工具**：🍅 番茄钟（25/45/60 专注、5/10/15 休息、开始/暂停/重置、今日完成数、完成后 toast+震动、运行中主浮标直接显示倒计时）；📅 倒数日（标题+日期、D-天数/今天/已过 N 天、添加/删除、本地 storage）；📝 学习笔记、🔔 消息中心跳现有页面，展开时拉未读数显示红点。
+- **状态**：新增 `utils/studyTools.js` 模块级单例，番茄钟跨 tab 共享；按 `endAt` 时间戳校准，切后台/切页面不丢计时；倒数日持久化 `ec_countdowns`。
+- **验证**：`build:mp-weixin`/dev/H5 三套产物通过；H5 390×844 截图确认浮标位于 tabBar 上方、展开 4 工具、番茄钟 25:00→24:59、倒数日面板正常；studyTools 单测 13/13（计时递减、暂停、时长切换、重置、D-计算、增删/持久化）；无页面 JS 错误。
+
+## 2026-11-18 🖐️ 学习浮标支持自由拖动
+
+- **需求**：悬浮窗可自由拖动。
+- **实现**：`FloatingDock` 改为 `position: fixed` 锚点 + `left/top` 动态坐标；`touchstart/move/end` 拖动，超过 4px 才判定为拖动（不触发展开），点击仍展开；位置存 `ec_dock_pos`，5 个 tab 通过 `studyTools` 的 `dock` 单例共享，切 tab 不跳回默认位置。
+- **边界与方向**：按 `getWindowInfo` 的 windowWidth/Height 限制在屏幕内；H5 预览额外留顶部 70px/底部 60px 安全边距；浮标在右半屏时工具列表在左侧堆叠，左半屏自动改为图标在左/文字在右；靠近顶部时工具列表自动翻到浮标下方。
+- **验证**：mp build/dev 均含 touch 事件与 `ec_dock_pos`/`getWindowInfo`/`dockBounds`；H5 390×844 触摸模拟拖动 (322,626)→(154,458)→(172,70)→(330,690)，localStorage 写入 `ec_dock_pos`，左侧/顶部方向类正确，0 页面错误；build:h5 通过。
+
+## 2026-11-18 📢 已读公告归档到悬浮窗消息中心
+
+- **需求**：用户已读的公告收在悬浮窗的「消息中心」里。
+- **后端**：`publicAnnounce` 新增 `GET /api/announcements`，只返回置顶/弹窗公告（前台展示过的），按置顶+时间倒序最多 50 条；`/latest` 保持原行为。
+- **状态**：新增 `utils/announcements.js` 统一公告已读（storage `ec_announcement_reads`，兼容旧 `ec_announcement_dismissed_<id>`）；横幅点击/弹窗展示/关闭时标记已读；最多保留 300 条。
+- **消息中心**：`packageSocial/pages/notifications/main` 新增「公告」tab（未读角标、已读标签），点击公告查看全文并标记已读；修复原 `/team=(d+)/` 正则漏反斜杠的跳转 bug。
+- **悬浮窗**：消息中心未读数 = 原有未读 + 未读公告数；点击消息中心进入带公告归档的消息页。
+- **验证**：临时后端公告列表 3/3（只含置顶/弹窗、置顶优先、latest 不变）；已读工具 5/5（读写、计数、旧 key 兼容）；mp build/dev 均含 announcementList/markAnnouncementRead/公告 tab；生产 admin.js 已部署（备份 admin.js.20261118-213356），线上 `/api/announcements` 返回公告 id 7。
+
+## 2026-11-18 ✅ 公告横幅已读后自动撤掉
+
+- **需求**：页面顶部公告在用户已读后不再显示（但仍归档在消息中心）。
+- **实现**：`AnnouncementBanner` 改为只展示**未读**公告：启动时拉 `/api/announcements` 列表并取第一条 `!isAnnouncementRead(id)`；点击横幅/关闭弹窗立即标记已读并撤掉顶部横幅；popup 公告首次自动弹窗并立即视为已读；全部已读后所有 tab 顶部不再占位。
+- **跨 tab**：`markAnnouncementRead` 额外 `uni.$emit('announcement:read', id)`，各 tab 常驻的 AnnouncementBanner 监听后立即隐藏对应横幅，避免切换 tab 时闪一下；组件卸载时 `uni.$off`。
+- **归档不变**：消息中心「公告」tab 仍列出全部置顶/弹窗公告并显示已读/未读，已读公告可继续回看。
+- **验证**：已读事件单测通过；mp build/dev 产物中公告横幅与弹窗条件独立（横幅 `bannerVisible`、弹窗 `noticeOpen`），含 `announcement:read` 与 `announcementList`。
+
+## 2026-11-18 ✅ 公告“已读撤横幅”逻辑验证 + 一键关闭
+
+- **用户反馈**：改为已读撤掉后仍看到公告。
+- **验证**：H5 拦截公告接口做完整链路测试，6/6 通过：未读显示横幅 → 点击后横幅立即消失并弹详情 → 关闭后完全消失 → localStorage 写入 `ec_announcement_reads` 含 id 7 → 刷新不再显示 → 切到其他 tab 也不显示。说明代码逻辑正常，用户侧大概率仍在跑旧包，或只是看到横幅但未打开/关闭。
+- **增强**：公告横幅右侧新增「✕」直接关闭（`@click.stop`），不打开详情也能标记已读并撤掉横幅并归档到消息中心。
+- **重构建**：mp build/dev 均通过，WXML 含 ✕，JS 含 markAnnouncementRead；需重新上传/发布小程序客户端才生效。
+
+## 2026-11-20 🧰 网页版悬浮窗学习工具库
+
+- **需求**：网页版悬浮窗扩充学习小工具，交互改为 悬浮窗 → 工具 → 分类工具列表。
+- **一级菜单**：主浮标 🧰 展开后新增「工具」入口，保留日程笔记 / AI 对话 / 消息中心 / 怪奇小队；点击「工具」打开工具库；Esc 可逐层关闭面板。
+- **工具库**：新增 `components/tools/ToolGallery.vue`，按「专注时间 / 目标提醒 / 学习记录 / 学习助手」分组，共 7 个工具卡片（番茄钟、学习统计、倒数日、今日待办、日程笔记、AI 对话、消息中心），番茄钟运行时卡片显示剩余时间，消息卡片显示未读角标。
+- **新增工具**：
+  - `PomodoroPanel.vue`：25/45/60 专注、5/10/15 休息、开始/暂停/重置、任务名、今日完成数；关闭面板后浮标直接显示倒计时。
+  - `CountdownPanel.vue`：目标名+日期、D-天数/今天/已过、删除。
+  - `TodoPanel.vue`：今日待办、往期未完成、勾选/删除/清除已完成。
+  - `StatsPanel.vue`：今日/本周专注分钟、连续天数、今日番茄数、最近 7 天柱状图、最近 10 条专注记录。
+- **状态层**：新增 `utils/studyTools.js` 单例，localStorage 键 `ec_pomodoro` / `ec_countdowns` / `ec_study_todos` / `ec_study_sessions`；番茄钟用 endAt 时间戳校准，刷新/后台不丢；跨标签页 storage 事件同步；番茄完成后写入专注 session 并弹出完成提示。
+- **UI**：新增 `components/tools/ToolPanel.vue` 统一 420×640 浮窗（移动端全屏、主题变量适配、头部右留白避免「收起」遮挡副标题）。
+- **验证**：frontend `vite build` 通过；临时后端+Playwright 真实登录态 UI 15/15（菜单入口/工具库 7 卡/番茄倒计时/浮标时间/倒数日/待办勾选/统计/Esc/无 pageerror）；移动端 390×844 面板全屏无横向溢出；状态层单测 10/10（番茄完成写入统计、倒数日 D-、待办增删勾选、持久化）。
+- **说明**：本期仅网页版本地存储，未改后端、未做多端同步；小程序已有相同口径的本地学习工具。
+
+## 2026-11-20 🖐️ 网页版悬浮窗改为可拖动锚定浮窗
+
+- **反馈**：工具库不应像固定页面，应贴着悬浮球位置展开，并随球移动。
+- **主浮标**：ToolDock 改为可拖动锚点（pointer 事件，拖动 >4px 才算移动，点击仍展开）；位置存 `ec_web_dock_pos`，刷新/切页保持；番茄钟运行时球内显示倒计时。
+- **一级菜单**：贴着球左/右、上/下自动展开；左半屏时图标在左、文字在右，右半屏反之；靠近顶部自动向下展开。
+- **工具面板**：ToolGallery / 番茄钟 / 倒数日 / 待办 / 统计，以及原日程笔记 / AI / 消息中心 / 怪奇小队全部支持 `panelStyle` 动态定位；桌面端贴近球体一侧展开并限制在视口内，移动端仍全屏。
+- **验证**：frontend build 通过；临时后端+Playwright：默认右下球 → 面板在左侧、拖动到左中 → 面板在右侧、顶部 → 菜单向下、位置保存、刷新后位置保持，5/5 通过；此前的工具交互 15/15 仍有效；无页面 JS 错误。本地 5173 已 HMR 更新。

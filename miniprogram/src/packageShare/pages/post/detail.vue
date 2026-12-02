@@ -99,10 +99,11 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { onLoad, onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast, ensureLogin } from '../../../utils/guard.js';
 import { previewAttachment, inlineImageUrl, previewFile, openExternal } from '../../../utils/preview.js';
+import { enableShareMenu, hideTimelineShare, shareApp, shareContent, shareTimeline, shareTimelineContent } from '../../../utils/share.js';
 import auth from '../../../utils/auth.js';
 import Markdown from '../../../components/Markdown.vue';
 import EmptyState from '../../../components/EmptyState.vue';
@@ -127,7 +128,10 @@ function sizeText(n) {
   return v + ' B';
 }
 
-async function load() { post.value = await api.sharePost(id.value); }
+async function load() {
+  post.value = await api.sharePost(id.value);
+  if (post.value && !post.value.is_public) hideTimelineShare(); // 私密帖不提供朋友圈分享
+}
 function openUser() { uni.navigateTo({ url: '/packageShare/pages/user/main?id=' + post.value.author_id }); }
 function openEdit() { uni.navigateTo({ url: '/packageShare/pages/post/publish?id=' + post.value.id }); }
 async function toggleVisibility() {
@@ -201,8 +205,20 @@ async function removePost() {
   setTimeout(() => uni.navigateBack(), 600);
 }
 
-onLoad((o) => { id.value = Number(o.id); load(); });
+onLoad((o) => {
+  enableShareMenu();
+  id.value = Number(o.id);
+  load();
+});
 onShow(() => { if (id.value && post.value) load(); });
+onShareAppMessage(() => {
+  if (!post.value || !post.value.is_public) return shareApp();
+  return shareContent({ title: post.value.title || '开源项目分享', path: `/packageShare/pages/post/detail?id=${id.value}` });
+});
+onShareTimeline(() => {
+  if (!post.value || !post.value.is_public) return shareTimeline();
+  return shareTimelineContent({ title: post.value.title || '开源项目分享', query: `id=${id.value}` });
+});
 </script>
 
 <style lang="scss" scoped>

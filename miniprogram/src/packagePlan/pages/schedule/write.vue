@@ -6,7 +6,7 @@
     </view>
 
     <view v-if="!importPlan && !converting" class="mode-list">
-      <view class="mode-item" @click="openCompetitionPicker('dialog')">
+      <view v-if="AI_UI_ENABLED" class="mode-item" @click="openCompetitionPicker('dialog')">
         <view class="mode-icon ai">💬</view>
         <view class="mode-main">
           <text class="mode-title">AI 对话编写</text>
@@ -14,7 +14,7 @@
         </view>
         <text class="mode-arrow">›</text>
       </view>
-      <view class="mode-item" @click="openCompetitionPicker('one')">
+      <view v-if="AI_UI_ENABLED" class="mode-item" @click="openCompetitionPicker('one')">
         <view class="mode-icon ai">⚡</view>
         <view class="mode-main">
           <text class="mode-title">AI 一键编写</text>
@@ -30,7 +30,7 @@
         </view>
         <text class="mode-arrow">›</text>
       </view>
-      <view class="mode-item" @click="chooseImportFile">
+      <view v-if="AI_UI_ENABLED" class="mode-item" @click="chooseImportFile">
         <view class="mode-icon import">📄</view>
         <view class="mode-main">
           <text class="mode-title">导入计划文档</text>
@@ -73,6 +73,7 @@
     </view>
 
     <CompetitionPicker
+      v-if="AI_UI_ENABLED"
       :visible="competitionPickerOpen"
       title="选择备赛竞赛"
       @close="competitionPickerOpen = false"
@@ -84,6 +85,7 @@
 <script setup>
 import { ref } from 'vue';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { toast } from '../../../utils/guard.js';
 import { uploadFile } from '../../../utils/upload.js';
 import CompetitionPicker from '../../../components/CompetitionPicker.vue';
@@ -95,6 +97,7 @@ const competitionPickerOpen = ref(false);
 const aiKind = ref('dialog');
 
 function openCompetitionPicker(kind) {
+  if (!AI_UI_ENABLED) return;
   aiKind.value = kind;
   competitionPickerOpen.value = true;
 }
@@ -126,6 +129,7 @@ function openManual() {
   uni.navigateTo({ url: '/packagePlan/pages/schedule/edit' });
 }
 function chooseImportFile() {
+  if (!AI_UI_ENABLED) return;
   uni.chooseMessageFile({
     count: 1,
     type: 'file',

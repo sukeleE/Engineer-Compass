@@ -1,6 +1,8 @@
 <template>
   <view class="page-wrap">
+    <AnnouncementBanner ref="announcementRef" />
     <FloatingDock />
+
     <view class="top-actions">
       <button class="btn btn-primary flex1" @click="goCreate">＋ 创建小组</button>
       <button class="btn btn-outline flex1" @click="openJoin">邀请码加入</button>
@@ -45,14 +47,18 @@
 
 <script setup>
 import { ref } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../utils/api.js';
-import FloatingDock from '../../components/FloatingDock.vue';
 import { ensureLogin, toast } from '../../utils/guard.js';
+import { isLoggedIn } from '../../utils/auth.js';
+import { enableShareMenu, shareApp, shareTimeline } from '../../utils/share.js';
 import EmptyState from '../../components/EmptyState.vue';
+import AnnouncementBanner from '../../components/AnnouncementBanner.vue';
+import FloatingDock from '../../components/FloatingDock.vue';
 
 const teams = ref([]);
 const loading = ref(true);
+const announcementRef = ref(null);
 const joinOpen = ref(false);
 const code = ref('');
 const peek = ref(null);
@@ -91,7 +97,28 @@ async function doJoin() {
     joining.value = false;
   }
 }
-onShow(load);
+const PENDING_INVITE = 'ec_pending_invite';
+function resumeInvite() {
+  const c = uni.getStorageSync(PENDING_INVITE);
+  if (!c || !isLoggedIn()) return;
+  uni.removeStorageSync(PENDING_INVITE);
+  code.value = String(c).trim();
+  peek.value = null;
+  joinOpen.value = true;
+  doPeek().catch(() => {});
+}
+onLoad((o) => {
+  if (o && o.code) uni.setStorageSync(PENDING_INVITE, String(o.code).trim());
+  if (isLoggedIn()) resumeInvite();
+});
+onShow(() => {
+  enableShareMenu();
+  announcementRef.value?.reload();
+  load();
+  resumeInvite();
+});
+onShareAppMessage(() => shareApp());
+onShareTimeline(() => shareTimeline());
 </script>
 
 <style lang="scss" scoped>

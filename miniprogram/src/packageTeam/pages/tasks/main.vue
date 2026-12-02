@@ -28,11 +28,11 @@
 
     <!-- 备赛计划 -->
     <block v-else>
-      <view v-if="canEditPlan" class="plan-actions">
+      <view v-if="AI_UI_ENABLED && canEditPlan" class="plan-actions">
         <button class="btn btn-primary plan-btn" @click="openPlanMenu">✨ AI 编写计划</button>
         <button class="btn btn-ghost plan-btn" @click="aiGrouping">AI 智能分组</button>
       </view>
-      <EmptyState v-if="!plans.length" icon="🗺️" text="暂无备赛计划，可让 AI 按部门生成" />
+      <EmptyState v-if="!plans.length" icon="🗺️" text="暂无备赛计划" />
       <view v-for="p in plans" :key="p.id" class="card plan-card">
         <view class="plan-head">
           <text class="plan-title ellipsis">{{ p.title }} <text v-if="p.plan && p.plan.comp_name" class="text-small text-muted">· {{ p.plan.comp_name }}</text></text>
@@ -55,7 +55,7 @@
               </view>
             </view>
             <view v-if="task.mode === 'multi' && !task.done" class="mini-btn" @click.stop="completeOnce(p, pi, ti)">+1</view>
-            <view class="mini-btn ai-entry" @click.stop="openAiAssist(p, pi, ti, task)">✨ AI</view>
+            <view v-if="AI_UI_ENABLED" class="mini-btn ai-entry" @click.stop="openAiAssist(p, pi, ti, task)">✨ AI</view>
             <view v-if="canEditPlan" class="mini-btn" @click.stop="openSplit(p, pi, ti)">拆分</view>
           </view>
         </view>
@@ -86,7 +86,7 @@
       <view class="modal" @click.stop>
         <view class="modal-title">拆分子任务</view>
         <view class="modal-desc text-muted">每行一个子任务，提交后原位替换当前任务（继承部门）</view>
-        <button class="btn btn-ghost btn-sm ai-split-btn" :disabled="aiAssistBusy" @click="aiAssist">{{ aiAssistBusy ? 'AI 拆解中…' : '✨ AI 智能拆解' }}</button>
+        <button v-if="AI_UI_ENABLED" class="btn btn-ghost btn-sm ai-split-btn" :disabled="aiAssistBusy" @click="aiAssist">{{ aiAssistBusy ? 'AI 拆解中…' : '✨ AI 智能拆解' }}</button>
         <textarea v-model="splitText" class="modal-textarea tall" :placeholder="splitPlaceholder" />
         <view class="modal-actions">
           <button class="btn btn-ghost modal-btn" @click="splitOpen = false">取消</button>
@@ -96,7 +96,7 @@
     </view>
 
     <!-- AI 任务协助弹窗 -->
-    <view v-if="aiOpen" class="modal-mask" @click="aiOpen = false">
+    <view v-if="AI_UI_ENABLED && aiOpen" class="modal-mask" @click="aiOpen = false">
       <view class="modal modal-lg ai-modal" @click.stop>
         <view class="modal-title">✨ AI 任务协助</view>
         <view class="ai-task-text">{{ aiCtx && aiCtx.task ? aiCtx.task.text : '' }}</view>
@@ -154,7 +154,7 @@
     </view>
 
     <!-- AI 分组建议弹窗 -->
-    <view v-if="groupOpen" class="modal-mask" @click="groupOpen = false">
+    <view v-if="AI_UI_ENABLED && groupOpen" class="modal-mask" @click="groupOpen = false">
       <view class="modal modal-lg" @click.stop>
         <view class="modal-title">AI 智能分组建议</view>
         <scroll-view scroll-y class="group-list">
@@ -172,6 +172,7 @@
     </view>
 
     <CompetitionPicker
+      v-if="AI_UI_ENABLED"
       :visible="planPickerOpen"
       title="选择小组备赛竞赛"
       @close="planPickerOpen = false"
@@ -185,11 +186,12 @@
 import { ref, computed } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
+import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import CompetitionPicker from '../../../components/CompetitionPicker.vue';
-import { displayName, teamDisplayName } from '../../../utils/displayName.js';
+import { displayName, teamDisplayName } from '../../utils/displayName.js';
 
 const id = ref(null);
 const data = ref(null);
@@ -255,6 +257,7 @@ async function completeOnce(p, pi, ti) {
 
 // ---------- AI 编写计划：对话编写 / 一键编写 ----------
 function openPlanMenu() {
+  if (!AI_UI_ENABLED) return;
   uni.showActionSheet({
     itemList: ['💬 对话编写', '⚡ 一键编写'],
     success: (res) => {
@@ -264,6 +267,7 @@ function openPlanMenu() {
   });
 }
 function selectPlanCompetition(comp) {
+  if (!AI_UI_ENABLED) return;
   planPickerOpen.value = false;
   if (!comp) return;
   if (planPickerMode.value === 'dialog') {
@@ -276,6 +280,7 @@ function selectPlanCompetition(comp) {
   generate(comp);
 }
 async function generate(comp) {
+  if (!AI_UI_ENABLED) return;
   uni.showLoading({ title: 'AI 编写中…', mask: true });
   try {
     const r = await api.teamPlanGenerate(id.value, { comp_id: comp.id });
@@ -322,6 +327,7 @@ function openSplit(p, pi, ti) {
 }
 const aiAssistBusy = ref(false);
 async function aiAssist() {
+  if (!AI_UI_ENABLED) return;
   const phase = splitCtx.p.plan.phases[splitCtx.pi];
   const t = phase && phase.tasks ? phase.tasks[splitCtx.ti] : null;
   const taskText = t ? t.text : '';
@@ -379,6 +385,7 @@ function platformName(key) {
   return PLATFORM_NAMES[key] || key || '学习平台';
 }
 async function openAiAssist(p, pi, ti, task) {
+  if (!AI_UI_ENABLED) return;
   aiCtx.value = { p, pi, ti, task };
   aiOpen.value = true;
   aiPanelResult.value = null;
@@ -404,6 +411,7 @@ function copyResource(resource) {
   });
 }
 async function applyAiSplit() {
+  if (!AI_UI_ENABLED) return;
   const ctx = aiCtx.value;
   const subtasks = aiPanelResult.value?.subtasks || [];
   if (!ctx || !subtasks.length) return;
@@ -429,6 +437,7 @@ const groupOpen = ref(false);
 const groupRows = ref([]);
 const groupMsg = ref('');
 async function aiGrouping() {
+  if (!AI_UI_ENABLED) return;
   if (!canMember.value) return;
   uni.showLoading({ title: 'AI 分析中…', mask: true });
   try {

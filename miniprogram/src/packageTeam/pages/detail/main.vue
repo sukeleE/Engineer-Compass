@@ -36,9 +36,10 @@
 
 <script setup>
 import { ref } from 'vue';
-import { onLoad, onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow, onShareAppMessage } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
+import { enableShareMenu, shareContent } from '../../../utils/share.js';
 
 const id = ref(null);
 const data = ref(null);
@@ -81,8 +82,19 @@ async function removeTeam() {
   uni.switchTab({ url: '/pages/team/main' });
 }
 
-onLoad((o) => { id.value = Number(o.id); load(); });
+onLoad((o) => {
+  enableShareMenu(false); // 小组详情仅分享给好友（带邀请码），非成员可直接进入加入流程
+  id.value = Number(o.id);
+  load();
+});
 onShow(() => { if (id.value) load(); });
+onShareAppMessage(() => {
+  const t = data.value?.team;
+  return shareContent({
+    title: t ? `加入小组「${t.name}」` : '项目小组',
+    path: t?.invite_code ? `/pages/team/main?code=${t.invite_code}` : '/pages/team/main',
+  });
+});
 </script>
 
 <style lang="scss" scoped>
