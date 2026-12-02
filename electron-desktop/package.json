@@ -1,0 +1,16 @@
+{
+  "name": "engineer-compass-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Engineer-Compass complete desktop client",
+  "main": "src/main.js",
+  "author": "Engineer-Compass",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build": "powershell -ExecutionPolicy Bypass -File .\\build.ps1"
+  },
+  "devDependencies": {
+    "electron": "31.7.7"
+  }
+}

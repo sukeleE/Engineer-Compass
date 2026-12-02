@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineer-Compass</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="toolbar" aria-label="桌面端工具栏">
+      <a class="brand" href="#" data-path="/" title="竞赛时间轴">
+        <img class="brand-mark" src="../assets/app-icon.png" alt="">
+        <span class="brand-copy">
+          <strong>工科竞赛导航</strong>
+          <small>ENGINEER-COMPASS</small>
+        </span>
+      </a>
+
+      <div class="history" aria-label="页面历史">
+        <button class="icon-button" id="back" type="button" title="后退（Alt + ←）" aria-label="后退">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="icon-button" id="forward" type="button" title="前进（Alt + →）" aria-label="前进">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+        <button class="icon-button" id="reload" type="button" title="刷新（F5）" aria-label="刷新">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+        </button>
+      </div>
+
+      <nav class="quick-nav" aria-label="快捷导航">
+        <button type="button" data-path="/" title="竞赛时间轴">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 22v-4"/><path d="M16 22v-4"/><path d="M6 18h12"/><path d="M7 4h10"/><path d="M12 8v8"/><path d="m9 5 3 3 3-3"/></svg>
+          <span>竞赛</span>
+        </button>
+        <button type="button" data-path="/schedule" title="备赛与学习日程">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/><path d="M8 15h.01M12 15h.01M16 15h.01"/></svg>
+          <span>日程</span>
+        </button>
+        <button type="button" data-path="/team" title="项目小组">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>小组</span>
+        </button>
+        <button type="button" data-path="/share" title="资源分享">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+          <span>资源</span>
+        </button>
+        <button type="button" data-path="/booking" title="资源预约">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 13v.01M9 17v.01"/></svg>
+          <span>预约</span>
+        </button>
+        <button type="button" data-path="/purchase" title="物料采购">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+          <span>采购</span>
+        </button>
+        <button type="button" data-path="/expense" title="费用报销">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 6v12"/></svg>
+          <span>报销</span>
+        </button>
+        <button type="button" data-path="/manual" title="完整使用说明书">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2Z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7Z"/></svg>
+          <span>说明</span>
+        </button>
+      </nav>
+
+      <div class="toolbar-actions">
+        <label class="zoom-control" title="页面缩放">
+          <span class="sr-only">页面缩放</span>
+          <select id="zoom" aria-label="页面缩放">
+            <option value="0.8">80%</option>
+            <option value="0.9">90%</option>
+            <option value="1" selected>100%</option>
+            <option value="1.1">110%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+          </select>
+        </label>
+        <button class="icon-button browser-button" id="openBrowser" type="button" title="在默认浏览器中打开" aria-label="在默认浏览器中打开">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        </button>
+      </div>
+
+      <div class="activity-track" aria-hidden="true"><span id="activityBar"></span></div>
+    </header>
+
+    <main class="stage" aria-hidden="true">
+      <div class="stage-mark">EC</div>
+    </main>
+
+    <footer class="statusbar">
+      <span class="status-dot" id="statusDot"></span>
+      <span class="status-text" id="statusText">正在连接 Engineer-Compass</span>
+      <span class="status-address" id="statusAddress">gkjsdh.xyz</span>
+    </footer>
+  </div>
+  <script src="shell.js"></script>
+</body>
+</html>

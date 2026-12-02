@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.profile/
+smoke/
+*.log
+EngineerCompass-Desktop-Windows-x64-v1.zip
