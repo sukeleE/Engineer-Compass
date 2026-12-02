@@ -598,24 +598,25 @@ try {
   g = await expect(`/booking/bookings/${b6.id}/cancel`, 400, { method: 'POST', token: tB });
   ok('强取消后再取消 400', g.ok);
 
-  // ---------- 8.1 临时借用 / 长期预约：拍照归还并释放 ----------
+  // ---------- 8.1 临时借用 / 长期预约：登记归还并释放（照片可选） ----------
   const IMG = 'data:image/png;base64,iVBORw0KGgo=';
   const tempB = (await api(`/booking/projects/${P.id}/borrow-registrations`, { method: 'POST', token: tB, body: {
     kind: 'device', item_name: '归还测试设备', item_image: IMG, item_thumb: IMG, purpose: '临时借用',
   } })).booking;
   ok('临时借用即时生效且可直接使用完成',
     tempB.status === 'confirmed' && tempB.item_kind === 'device' && tempB.perm.canComplete === true, tempB);
-  g = await expect(`/booking/bookings/${tempB.id}/complete`, 400, { method: 'POST', token: tB, body: {} });
-  ok('使用完成必须上传归还照片 400', g.ok, g.data);
   g = await expect(`/booking/bookings/${tempB.id}/complete`, 403, { method: 'POST', token: tC, body: {
     return_image: IMG,
   } });
   ok('非参与人不能登记他人临时借用归还 403', g.ok, g.data);
-  g = await expect(`/booking/bookings/${tempB.id}/complete`, 200, { method: 'POST', token: tB, body: {
-    return_image: IMG, return_thumb: IMG,
+  g = await expect(`/booking/bookings/${tempB.id}/complete`, 400, { method: 'POST', token: tB, body: {
+    return_image: 'not-an-image',
   } });
-  ok('临时借用拍照归还成功', g.ok && g.data.booking.status === 'completed' &&
-    !!g.data.booking.return_image && !!g.data.booking.return_time, g.data);
+  ok('归还照片如上传则校验格式 400', g.ok, g.data);
+  g = await expect(`/booking/bookings/${tempB.id}/complete`, 200, { method: 'POST', token: tB, body: {} });
+  ok('临时借用可不上传照片直接完成',
+    g.ok && g.data.booking.status === 'completed' && !g.data.booking.return_image &&
+    !!g.data.booking.return_time, g.data);
   g = await expect(`/booking/bookings/${tempB.id}/complete`, 400, { method: 'POST', token: tB, body: {
     return_image: IMG,
   } });
@@ -695,7 +696,7 @@ try {
   g = await expect(`/booking/bookings/${longB.id}/complete`, 200, { method: 'POST', token: tB, body: {
     return_image: IMG, return_thumb: IMG,
   } });
-  ok('长期预约使用结束可拍照登记归还', g.ok && g.data.booking.status === 'completed' &&
+  ok('长期预约使用结束可上传照片登记归还', g.ok && g.data.booking.status === 'completed' &&
     !!g.data.booking.return_time, g.data);
 
   // ---------- 9. 多人：组队/临时选人/封禁/搜索/我的 ----------

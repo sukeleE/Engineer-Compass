@@ -504,7 +504,7 @@ r.post('/projects/:id/borrow-registrations', ah((req, res) => {
     return info.lastInsertRowid;
   });
   logAudit(req, 'booking-borrow-register', `${p.name}/${itemName}`, { booking_id: bId, kind });
-  res.status(201).json({ booking: bookingOut(getBooking(bId), req), message: `${meta.label}临时借用成功，使用完成后请拍照归还` });
+  res.status(201).json({ booking: bookingOut(getBooking(bId), req), message: `${meta.label}临时借用成功，使用完成后请登记归还` });
 }));
 
 // ==================== 借用记录（借用记录管理员：跨项目全局查看 / 导出） ====================
@@ -1423,7 +1423,7 @@ r.post('/projects/:id/temporary-borrow', ah((req, res) => {
   logAudit(req, 'booking-temporary-borrow', `${p.name}/${rs.name}`, { booking_id: bId, qty });
   res.status(201).json({
     booking: bookingOut(getBooking(bId), req),
-    message: '临时借用成功，使用完成后请拍照归还',
+    message: '临时借用成功，使用完成后请登记归还',
   });
 }));
 
@@ -1590,8 +1590,8 @@ r.post('/bookings/:id/reject', ah((req, res) => {
   res.json({ booking: bookingOut(getBooking(b.id), req), message: '已驳回' });
 }));
 
-// 使用完成并拍照归还：临时借用与长期预约共用。
-// 完成后状态为 completed，立即退出冲突占用；归还照片留档，预约者/参与人/负责人均可提交。
+// 使用完成并登记归还：临时借用与长期预约共用。
+// 完成后状态为 completed，立即退出冲突占用；归还照片可选，预约者/参与人/负责人均可提交。
 r.post('/bookings/:id/complete', ah((req, res) => {
   const b = getBooking(req.params.id);
   if (!b) throw new HttpError(404, '预约不存在');
@@ -1606,10 +1606,10 @@ r.post('/bookings/:id/complete', ah((req, res) => {
   if (!b.item_kind && nowSlot() < b.start_time) throw new HttpError(400, '预约尚未开始，不能登记使用完成');
 
   const image = String(req.body?.return_image || '');
-  if (!image.startsWith('data:image/')) throw new HttpError(400, '请拍摄并上传归还照片');
+  if (image && !image.startsWith('data:image/')) throw new HttpError(400, '归还照片格式不正确');
   if (image.length > 400000) throw new HttpError(400, '归还照片过大，请重新拍摄');
   const thumb = String(req.body?.return_thumb || '');
-  const returnThumb = thumb.startsWith('data:image/') && thumb.length <= 60000 ? thumb : '';
+  const returnThumb = image && thumb.startsWith('data:image/') && thumb.length <= 60000 ? thumb : '';
   const actorName = displayNameOf(req.user);
   const rs = getResource(b.resource_id);
 
@@ -1619,7 +1619,7 @@ r.post('/bookings/:id/complete', ah((req, res) => {
          return_by_id = ?, return_by_name = ?, update_time = datetime('now','localtime') WHERE id = ?`
     ).run(image, returnThumb, req.user.id, actorName, b.id);
     db.prepare('INSERT INTO booking_log (booking_id, action, actor_id, actor_name, comment) VALUES (?,?,?,?,?)')
-      .run(b.id, 'completed', req.user.id, actorName, '使用完成，已拍照登记归还');
+      .run(b.id, 'completed', req.user.id, actorName, image ? '使用完成，已登记归还并上传照片' : '使用完成，已登记归还（未上传照片）');
   });
   logAudit(req, 'booking-complete', `${p.name}/${rs?.name || b.item_name || ''}`, {
     booking_id: b.id, temporary: !!b.item_kind,
@@ -1632,7 +1632,7 @@ r.post('/bookings/:id/complete', ah((req, res) => {
     notify(managerIds, `bk_complete_${b.id}`, `✅ 已登记归还：${rs?.name || b.item_name}`,
       `${actorName} 已完成「${rs?.name || b.item_name}」的归还登记`,
       link,
-      { title: rs?.name || b.item_name, time: nowSlot(), status: '使用完成', remark: '已上传归还照片' },
+      { title: rs?.name || b.item_name, time: nowSlot(), status: '使用完成', remark: image ? '已上传归还照片' : '未上传归还照片' },
       `packageOps/pages/booking/detail?id=${p.id}`);
   }
   res.json({ booking: bookingOut(getBooking(b.id), req, { fullImage: true }), message: '使用完成，归还登记成功' });

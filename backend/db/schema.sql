@@ -886,7 +886,7 @@ CREATE INDEX IF NOT EXISTS idx_bk_team_member_user ON booking_team_member(user_i
 
 -- 表57 预约主表（时间为北京时间朴素串 'YYYY-MM-DD HH:MM'，定宽可直接半开区间比较；勿走 toLocal 补 Z）
 -- 状态机：first_come 资源创建即 confirmed（冲突 409 不建单）；approval 资源 pending→confirmed/rejected；
---   pending 即占位（与 confirmed 一起参与冲突检测），confirmed→completed 表示已拍照登记归还；
+--   pending 即占位（与 confirmed 一起参与冲突检测），confirmed→completed 表示已完成并登记归还（照片可选）；
 --   驳回/取消/完成均释放占用；不提供编辑，改约=取消重约。
 CREATE TABLE IF NOT EXISTS booking (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,

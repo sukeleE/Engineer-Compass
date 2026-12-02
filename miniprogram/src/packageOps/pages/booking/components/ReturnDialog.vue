@@ -3,27 +3,27 @@
     <view class="return-sheet" @click.stop>
       <view class="rs-head">
         <view>
-          <text class="rs-title">使用完成 · 拍照归还</text>
+          <text class="rs-title">使用完成 · 归还登记</text>
           <text class="rs-sub">{{ title }}</text>
         </view>
         <text class="rs-close" @click="$emit('close')">×</text>
       </view>
 
       <view class="rs-body">
-        <text class="rs-label">归还照片（必拍）</text>
+        <text class="rs-label">归还照片（可选）</text>
         <view class="photo-box" @click="choosePhoto">
           <image v-if="image" :src="image" class="photo" mode="aspectFill" />
           <view v-else class="photo-empty">
             <text class="photo-icon">📷</text>
-            <text>拍摄资源归还后的状态或存放位置</text>
+            <text>拍摄资源归还后的状态或存放位置（可跳过）</text>
           </view>
         </view>
-        <text class="rs-tip">照片会随借用记录留档，用于确认物品已归还、设备或教室已恢复原状。</text>
+        <text class="rs-tip">照片用于留档和核对，不是必填项；不上传也可以直接完成归还登记。</text>
       </view>
 
       <view class="rs-actions">
         <button class="btn btn-ghost rs-btn" :disabled="busy" @click="$emit('close')">取消</button>
-        <button class="btn btn-primary rs-btn" :disabled="busy || !image" @click="submit">
+        <button class="btn btn-primary rs-btn" :disabled="busy" @click="submit">
           {{ busy ? '登记中…' : '确认使用完成' }}
         </button>
       </view>
@@ -93,7 +93,6 @@ async function choosePhoto() {
 }
 
 function submit() {
-  if (!image.value) return toast('请先拍摄归还照片');
   emit('confirm', { return_image: image.value, return_thumb: thumb.value });
 }
 

@@ -36,7 +36,7 @@
     </el-form>
 
     <el-button type="primary" class="reg-submit" :loading="submitting" @click="submitReg">确认临时借用</el-button>
-    <p class="reg-tip">临时借用立即生效，不进入周视图；使用结束后在记录详情中点击「使用完成」拍照归还。</p>
+    <p class="reg-tip">临时借用立即生效，不进入周视图；使用结束后在记录详情中点击「使用完成」登记归还，照片可选。</p>
   </div>
 </template>
 
@@ -119,7 +119,7 @@ async function submitReg() {
       item_image: reg.image,
       item_thumb: reg.thumb,
     });
-    ElMessage.success(d.message || '临时借用成功，使用完成后请拍照归还');
+    ElMessage.success(d.message || '临时借用成功，使用完成后请登记归还');
     reg.item_name = '';
     reg.image = '';
     reg.thumb = '';

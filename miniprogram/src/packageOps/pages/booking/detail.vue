@@ -250,7 +250,7 @@
     <view v-if="tempOpen" class="modal-mask" @click="tempOpen = false">
       <view class="modal" @click.stop>
         <view class="modal-title">临时借用「{{ tempRes ? tempRes.name : '' }}」</view>
-        <view class="temporary-tip">立即开始使用，无需选择预约时间。使用结束后请在预约记录中点击「使用完成」并拍照归还。</view>
+        <view class="temporary-tip">立即开始使用，无需选择预约时间。使用结束后请在预约记录中点击「使用完成」登记归还，照片可选。</view>
         <template v-if="tempRes && !tempRes.is_space">
           <view class="f-label">借用数量（可用 {{ tempRes.available_qty }} {{ tempRes.unit || '件' }}）</view>
           <input v-model.number="tempQty" class="modal-input" type="number" placeholder="数量" />
@@ -309,7 +309,7 @@
             </view>
             <view class="f-hint">{{ resForm.usage_kind === 'consumable'
               ? '只允许直接使用并扣减库存，无需预约和归还'
-              : '工具需要预约，使用完成后须拍照登记归还' }}</view>
+              : '工具需要预约，使用完成后登记归还，照片可选' }}</view>
           </template>
           <view class="f-label">审批模式</view>
           <picker :range="modeLabels" :value="resForm.modeIndex" @change="onResMode">
@@ -401,7 +401,7 @@
         </scroll-view>
         <view v-else class="loading-text">加载中…</view>
         <view v-if="bkDetail && bkDetail.booking && bkDetail.booking.perm && bkDetail.booking.perm.canComplete" class="modal-complete">
-          <button class="btn btn-primary modal-btn" @click="openReturn(bkDetail.booking)">使用完成 · 拍照归还</button>
+          <button class="btn btn-primary modal-btn" @click="openReturn(bkDetail.booking)">使用完成 · 归还登记</button>
         </view>
         <button class="btn btn-ghost modal-btn" @click="bkOpen = false">关闭</button>
       </view>
@@ -594,7 +594,7 @@ async function submitTempBorrow() {
     });
     tempOpen.value = false;
     tab.value = 'bookings';
-    toast('临时借用成功，使用完成后请拍照归还', 'success');
+    toast('临时借用成功，使用完成后请登记归还', 'success');
     load();
   } catch (e) {
     if (e.status === 409) load();

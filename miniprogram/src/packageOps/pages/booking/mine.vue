@@ -68,7 +68,7 @@
           </view>
         </scroll-view>
         <view v-else class="loading-text">加载中…</view>
-        <button v-if="bkDetail && bkDetail.booking && bkDetail.booking.perm && bkDetail.booking.perm.canComplete" class="btn btn-primary modal-btn" @click="openReturn(bkDetail.booking)">使用完成 · 拍照归还</button>
+        <button v-if="bkDetail && bkDetail.booking && bkDetail.booking.perm && bkDetail.booking.perm.canComplete" class="btn btn-primary modal-btn" @click="openReturn(bkDetail.booking)">使用完成 · 归还登记</button>
         <button class="btn btn-ghost modal-btn" @click="bkOpen = false">关闭</button>
       </view>
     </view>

@@ -109,7 +109,7 @@
     </el-dialog>
 
     <el-dialog v-model="tempOpen" :title="`临时借用「${tempRes?.name || ''}」`" width="420px" append-to-body>
-      <p class="temp-tip">立即开始使用，无需选择预约时间；使用结束后在预约记录中点击「使用完成」并拍照归还。</p>
+      <p class="temp-tip">立即开始使用，无需选择预约时间；使用结束后在预约记录中点击「使用完成」登记归还，照片可选。</p>
       <el-form v-if="tempRes && !tempRes.is_space" label-position="top">
         <el-form-item :label="`借用数量（可用 ${tempRes.available_qty} ${tempRes.unit || '件'}）`" required>
           <el-input-number v-model="tempQty" :min="1" :max="tempRes.available_qty" :precision="0" style="width: 100%" />
@@ -204,7 +204,7 @@ async function submitTemporary() {
       purpose: tempPurpose.value.trim(),
     });
     tempOpen.value = false;
-    ElMessage.success('临时借用成功，使用完成后请拍照归还');
+    ElMessage.success('临时借用成功，使用完成后请登记归还');
     emit('changed');
   } catch (e) {
     ElMessage.error(e.message);

@@ -179,7 +179,32 @@ function readAsDataUrl(file) {
   });
 }
 function pickReturn() {
-  if (!returning.value) returnInput.value?.click();
+  if (returning.value) return;
+  ElMessageBox.confirm(
+    '归还照片为可选项。上传照片便于后续核对，也可以不上传直接完成。',
+    '使用完成',
+    {
+      confirmButtonText: '上传照片',
+      cancelButtonText: '直接完成',
+      distinguishCancelAndClose: true,
+      type: 'info',
+    },
+  ).then(() => returnInput.value?.click()).catch((action) => {
+    if (action === 'cancel') completeWithoutPhoto();
+  });
+}
+async function completeWithoutPhoto() {
+  returning.value = true;
+  try {
+    await api.bookingComplete(b.value.id, {});
+    ElMessage.success('使用完成，归还登记成功');
+    await load();
+    emit('changed');
+  } catch (e) {
+    ElMessage.error(e.message || '登记失败');
+  } finally {
+    returning.value = false;
+  }
 }
 async function onReturnFile(e) {
   const raw = e.target.files?.[0];
@@ -195,7 +220,7 @@ async function onReturnFile(e) {
       image = await readAsDataUrl(file);
     }
     if (image.length > 400000) throw new Error('归还照片过大，请重新拍摄');
-    await ElMessageBox.confirm('确认已完成使用，并以上述照片登记归还？', '使用完成', { type: 'success' });
+    await ElMessageBox.confirm('确认已完成使用，并上传该照片登记归还？', '使用完成', { type: 'success' });
     await api.bookingComplete(b.value.id, { return_image: image });
     ElMessage.success('使用完成，归还登记成功');
     await load();
