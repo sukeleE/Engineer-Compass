@@ -219,6 +219,36 @@ try {
   const itemNoTemp = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
     body: { kind: 'item', name: '不可临时借用工具', quantity: 2, unit: '件', usage_kind: 'tool', allow_temporary: false } })).resource;
   ok('工具可关闭临时借用', itemNoTemp.usage_kind === 'tool' && itemNoTemp.allow_temporary === false, itemNoTemp);
+  const groupTool1 = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
+    body: { kind: 'item', name: '分组工具一', group_name: '批量性质组', quantity: 1, usage_kind: 'tool' } })).resource;
+  const groupTool2 = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
+    body: { kind: 'item', name: '分组工具二', group_name: '批量性质组', quantity: 1, usage_kind: 'tool' } })).resource;
+  const groupSpace = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
+    body: { kind: 'space', name: '批量性质教室', group_name: '批量性质组', capacity: 8 } })).resource;
+  g = await expect(`/booking/projects/${P.id}/resource-groups/usage`, 403, {
+    method: 'PUT', token: tC,
+    body: { group_name: '批量性质组', usage_kind: 'consumable', allow_temporary: false },
+  });
+  ok('非负责人不能批量设置分组性质 403', g.ok, g.data);
+  g = await expect(`/booking/projects/${P.id}/resource-groups/usage`, 200, {
+    method: 'PUT', token: tA,
+    body: { group_name: '批量性质组', usage_kind: 'consumable', allow_temporary: true },
+  });
+  ok('分组全部物品批量设为一次性耗材', g.ok && g.data.updated === 2, g.data);
+  let groupedResources = (await req(`/booking/projects/${P.id}/resources?status=all`, { token: tA })).data.resources;
+  const groupedItem1 = groupedResources.find((x) => x.id === groupTool1.id);
+  const groupedItem2 = groupedResources.find((x) => x.id === groupTool2.id);
+  const groupedSpaceAfter = groupedResources.find((x) => x.id === groupSpace.id);
+  ok('分组批量性质命中全部物品并强制关闭临时借用',
+    groupedItem1.usage_kind === 'consumable' && groupedItem2.usage_kind === 'consumable' &&
+    groupedItem1.allow_temporary === false && groupedItem2.allow_temporary === false, [groupedItem1, groupedItem2]);
+  ok('分组内空间资源性质不受批量设置影响',
+    groupedSpaceAfter.usage_kind === 'space' && groupedSpaceAfter.allow_temporary === true, groupedSpaceAfter);
+  g = await expect(`/booking/projects/${P.id}/resource-groups/usage`, 200, {
+    method: 'PUT', token: tA,
+    body: { group_name: '批量性质组', usage_kind: 'tool', allow_temporary: false },
+  });
+  ok('分组可批量改回工具并关闭临时借用', g.ok && g.data.updated === 2, g.data);
   const roomT = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
     body: { kind: 'space', name: '时间窗教室', capacity: 10, approve_mode: 'approval' } })).resource;
   const roomS = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
@@ -629,6 +659,10 @@ try {
     listedTemp.resource_id === itemA.id && listedTemp.status === 'confirmed' &&
     listedTemp.use_mode === 'temporary' && listedTemp.perm.canComplete === true &&
     listedTemp.resource_name === itemA.name, listedTemp);
+  let resourceRows = (await req(`/booking/projects/${P.id}/resources?status=all`, { token: tB })).data.resources;
+  let borrowedResource = resourceRows.find((x) => x.id === itemA.id);
+  ok('资源列表返回当前用户未归还借用，供卡片显示归还按钮',
+    borrowedResource.my_active_booking && borrowedResource.my_active_booking.id === listedTemp.id, borrowedResource);
   g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 409, { method: 'POST', token: tC, body: {
     resource_id: itemA.id, qty: itemA.quantity,
   } });
@@ -636,6 +670,9 @@ try {
   await api(`/booking/bookings/${listedTemp.id}/complete`, { method: 'POST', token: tB, body: {
     return_image: IMG, return_thumb: IMG,
   } });
+  resourceRows = (await req(`/booking/projects/${P.id}/resources?status=all`, { token: tB })).data.resources;
+  borrowedResource = resourceRows.find((x) => x.id === itemA.id);
+  ok('归还后资源列表清除当前用户的未归还借用', borrowedResource.my_active_booking === null, borrowedResource);
   g = await expect(`/booking/projects/${P.id}/temporary-borrow`, 201, { method: 'POST', token: tC, body: {
     resource_id: itemA.id, qty: itemA.quantity,
   } });

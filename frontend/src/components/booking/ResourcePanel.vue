@@ -28,6 +28,10 @@
         <h4>
           <span class="rp-gicon">🗂️</span>{{ grp.label }}
           <span class="rp-gcount">{{ grp.list.length }}</span>
+          <el-button v-if="project.canManage && grp.name && grp.list.some((r) => !r.is_space)"
+            link type="primary" size="small" @click="openGroupNature(grp)">
+            ⚙️ 设置性质
+          </el-button>
           <el-button v-if="project.canManage && grp.name" link type="primary" size="small" @click="renameGroup(grp)">
             ✏️ 重命名分组
           </el-button>
@@ -70,9 +74,10 @@
                   {{ r.available_qty ? '直接使用' : '已用完' }}
                 </el-button>
                 <template v-else>
-                  <el-button v-if="r.allow_temporary" type="warning" plain size="small"
-                    :disabled="!r.available_qty" @click="openTemporary(r)">临时借用</el-button>
-                  <el-button type="primary" size="small" @click="emit('book', r)">预约此资源</el-button>
+                  <el-button type="primary" size="small" :disabled="!r.available_qty"
+                    @click="openUsageChoice(r)">申请使用</el-button>
+                  <el-button v-if="r.my_active_booking" type="success" plain size="small"
+                    @click="openReturnBooking(r)">归还</el-button>
                 </template>
               </div>
               <div v-if="project.canManage" class="rs-actions">
@@ -95,6 +100,49 @@
       :existing-names="resources.map((r) => r.name)" :location-options="locationOptions"
       @close="importOpen = false" @saved="onSaved" />
     <ResourceDetailDialog v-if="detailRes" :resource="detailRes" @close="detailRes = null" />
+    <BookingReturnDialog v-if="returnBooking" :booking="returnBooking" @close="returnBooking = null"
+      @done="onReturnDone" />
+
+    <el-dialog v-model="usageChoiceOpen" :title="`申请使用「${usageChoiceRes?.name || ''}」`"
+      width="440px" append-to-body>
+      <p class="use-choice-tip">请选择本次使用方式。</p>
+      <div class="use-choice-list">
+        <button type="button" class="use-choice" :disabled="!usageChoiceRes?.allow_temporary || !usageChoiceRes?.available_qty"
+          @click="chooseTemporary">
+          <b>⚡ 临时借用</b>
+          <span>{{ usageChoiceRes?.allow_temporary ? '立即开始使用，使用完成后登记归还' : '管理员已关闭该资源的临时借用' }}</span>
+        </button>
+        <button type="button" class="use-choice" @click="chooseReservation">
+          <b>🗓 预约使用</b>
+          <span>选择日期和时段后提交预约</span>
+        </button>
+      </div>
+      <template #footer>
+        <el-button @click="usageChoiceOpen = false">取消</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="groupNatureOpen" title="设置分组资源性质" width="440px" append-to-body>
+      <p class="group-nature-tip">将统一修改分组「{{ groupNatureTarget?.label || '' }}」内的全部物品资源，空间资源不受影响。</p>
+      <el-radio-group v-model="groupUsageKind">
+        <el-radio-button value="tool">工具</el-radio-button>
+        <el-radio-button value="consumable">一次性耗材</el-radio-button>
+      </el-radio-group>
+      <div v-if="groupUsageKind === 'tool'" class="group-nature-switch">
+        <span>允许临时借用</span>
+        <el-switch v-model="groupAllowTemporary" />
+      </div>
+      <p class="group-nature-hint">
+        {{ groupUsageKind === 'consumable'
+          ? '耗材只能直接使用并扣减库存，无需预约和归还。'
+          : '工具可预约，并可选择是否允许用户临时借用。' }}
+      </p>
+      <template #footer>
+        <el-button @click="groupNatureOpen = false">取消</el-button>
+        <el-button type="primary" :loading="groupNatureSubmitting" @click="submitGroupNature">应用到整个分组</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="consumeOpen" :title="`直接使用「${consumeRes?.name || ''}」`" width="420px" append-to-body>
       <p class="consume-tip">一次性耗材无需预约和归还，登记后将从可用库存中扣减。</p>
       <el-form v-if="consumeRes" label-position="top">
@@ -136,6 +184,7 @@ import { KINDS, MODE_ZH } from '../../utils/booking.js';
 import ResourceFormDialog from './ResourceFormDialog.vue';
 import ResourceImportDialog from './ResourceImportDialog.vue';
 import ResourceDetailDialog from './ResourceDetailDialog.vue';
+import BookingReturnDialog from './BookingReturnDialog.vue';
 
 const props = defineProps({ project: { type: Object, required: true } });
 const emit = defineEmits(['changed', 'book']);
@@ -157,6 +206,14 @@ const formOpen = ref(false);
 const importOpen = ref(false);
 const editing = ref(null);
 const detailRes = ref(null);
+const usageChoiceOpen = ref(false);
+const usageChoiceRes = ref(null);
+const returnBooking = ref(null);
+const groupNatureOpen = ref(false);
+const groupNatureTarget = ref(null);
+const groupUsageKind = ref('tool');
+const groupAllowTemporary = ref(true);
+const groupNatureSubmitting = ref(false);
 const consumeOpen = ref(false);
 const consumeRes = ref(null);
 const consumeQty = ref(1);
@@ -167,6 +224,29 @@ const tempQty = ref(1);
 const tempPurpose = ref('');
 const tempSubmitting = ref(false);
 function openDetail(r) { detailRes.value = r; }
+function openUsageChoice(r) {
+  usageChoiceRes.value = r;
+  usageChoiceOpen.value = true;
+}
+function chooseTemporary() {
+  const r = usageChoiceRes.value;
+  if (!r) return;
+  usageChoiceOpen.value = false;
+  openTemporary(r);
+}
+function chooseReservation() {
+  const r = usageChoiceRes.value;
+  if (!r) return;
+  usageChoiceOpen.value = false;
+  emit('book', r);
+}
+function openReturnBooking(r) {
+  if (!r.my_active_booking) return;
+  returnBooking.value = { ...r.my_active_booking, resource_name: r.name };
+}
+function onReturnDone() {
+  emit('changed');
+}
 function openConsume(r) {
   consumeRes.value = r;
   consumeQty.value = Math.min(1, r.available_qty);
@@ -277,6 +357,32 @@ async function renameGroup(grp) {
     ElMessage.error(e.message);
   }
 }
+function openGroupNature(grp) {
+  const items = grp.list.filter((r) => !r.is_space);
+  groupNatureTarget.value = grp;
+  groupUsageKind.value = items.length && items.every((r) => r.usage_kind === 'consumable') ? 'consumable' : 'tool';
+  groupAllowTemporary.value = items.some((r) => r.allow_temporary);
+  groupNatureOpen.value = true;
+}
+async function submitGroupNature() {
+  if (!groupNatureTarget.value || groupNatureSubmitting.value) return;
+  groupNatureSubmitting.value = true;
+  try {
+    const d = await api.bookingResourceGroupUsage(props.project.id, {
+      group_name: groupNatureTarget.value.name,
+      usage_kind: groupUsageKind.value,
+      allow_temporary: groupUsageKind.value === 'tool' && groupAllowTemporary.value,
+    });
+    groupNatureOpen.value = false;
+    ElMessage.success(d.message || '分组资源性质已更新');
+    load();
+    emit('changed');
+  } catch (e) {
+    ElMessage.error(e.message);
+  } finally {
+    groupNatureSubmitting.value = false;
+  }
+}
 async function archive(r) {
   try {
     await ElMessageBox.confirm(`归档「${r.name}」后不再接受新预约（历史预约保留），确认？`, '归档资源', { type: 'warning' });
@@ -314,7 +420,7 @@ defineExpose({ reload: load });
 .rp-search { width: 240px; max-width: 58vw; }
 .rp-hit { font-size: 12.5px; white-space: nowrap; }
 .rp-group { margin-bottom: 18px;
-  h4 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  h4 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 }
 .rp-gicon { font-size: 16px; }
 .rp-gcount { font-size: 12px; color: var(--text-3); font-weight: 400; }
@@ -339,6 +445,20 @@ defineExpose({ reload: load });
 }
 .rs-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-2); }
 .rs-book-actions { display: flex; gap: 8px; }
+.use-choice-tip { margin: 0 0 12px; color: var(--text-3); font-size: 13px; }
+.use-choice-list { display: grid; gap: 10px; }
+.use-choice {
+  width: 100%; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg);
+  padding: 14px 16px; text-align: left; cursor: pointer; color: var(--text);
+  display: flex; flex-direction: column; gap: 5px;
+  b { font-size: 15px; }
+  span { font-size: 12.5px; color: var(--text-3); }
+  &:hover:not(:disabled) { border-color: var(--primary); background: var(--primary-tint); }
+  &:disabled { cursor: not-allowed; opacity: .52; }
+}
+.group-nature-tip { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+.group-nature-switch { display: flex; align-items: center; gap: 14px; margin-top: 16px; font-size: 13.5px; }
+.group-nature-hint { margin: 14px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--text-3); }
 .consume-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 13px; line-height: 1.6; }
 .temp-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--primary-tint); color: var(--primary-dark); font-size: 13px; line-height: 1.6; }
 .rs-tag { color: var(--text-3); }

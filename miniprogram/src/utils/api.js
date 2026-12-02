@@ -346,6 +346,7 @@ export const api = {
   bookingTeamDelete: (tid) => request('/booking/teams/' + tid, { method: 'DELETE' }),
   bookingResourceBulk: (pid, items) => request('/booking/projects/' + pid + '/resources/bulk', { method: 'POST', data: { items: items } }),
   bookingResourceGroupRename: (pid, from, to) => request('/booking/projects/' + pid + '/resource-groups/rename', { method: 'POST', data: { from: from, to: to } }),
+  bookingResourceGroupUsage: (pid, card) => request('/booking/projects/' + pid + '/resource-groups/usage', { method: 'PUT', data: card }),
   bookingResourceAutoParse: (pid, filePath) => AI_UI_ENABLED
     ? uploadFile('/booking/projects/' + pid + '/resources/auto-parse', filePath, { name: 'file' })
     : Promise.reject(aiUnavailableError()),

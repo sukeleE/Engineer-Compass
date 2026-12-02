@@ -185,6 +185,25 @@ const resourceOut = (rs) => {
   };
 };
 
+// 资源列表附带当前用户尚未归还、且可立即登记归还的借用记录。
+function resourceListOut(rows, p, req) {
+  const active = db.prepare(
+    `SELECT b.id, b.resource_id, b.use_mode, b.start_time, b.end_time
+     FROM booking b
+     WHERE b.project_id = ? AND b.status = 'confirmed' AND COALESCE(b.item_kind, '') = ''
+       AND (b.booker_id = ? OR EXISTS (
+         SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?
+       ))
+       AND (b.use_mode = 'temporary' OR b.start_time <= ?)
+     ORDER BY b.start_time DESC, b.id DESC`
+  ).all(p.id, req.user.id, req.user.id, nowSlot());
+  const mine = new Map();
+  for (const row of active) {
+    if (!mine.has(row.resource_id)) mine.set(row.resource_id, row);
+  }
+  return rows.map((rs) => ({ ...resourceOut(rs), my_active_booking: mine.get(rs.id) || null }));
+}
+
 function projectOut(p, req) {
   const resourceCount = db.prepare(
     "SELECT COUNT(*) AS n FROM booking_resource WHERE project_id = ? AND status = 'active' AND is_carrier = 0"
@@ -759,7 +778,7 @@ r.get('/projects/:id/resources', ah((req, res) => {
   rows = rows.filter((x) => !x.is_carrier); // 借用登记占位资源不进台账
   if (status !== 'all') rows = rows.filter((x) => x.status === status);
   if (KINDS.has(kind)) rows = rows.filter((x) => x.kind === kind);
-  res.json({ resources: rows.map(resourceOut), canManage: canManageProject(req, p) });
+  res.json({ resources: resourceListOut(rows, p, req), canManage: canManageProject(req, p) });
 }));
 
 r.post('/projects/:id/resources', ah((req, res) => {
@@ -1017,6 +1036,41 @@ r.post('/projects/:id/resource-groups/rename', ah((req, res) => {
   ).run(to, p.id, from));
   logAudit(req, 'booking-group-rename', to, { project: p.id, from, count: info.changes });
   res.json({ updated: info.changes, message: `已重命名分组（${info.changes} 条资源）` });
+}));
+
+// 分组性质：批量设置组内全部物品资源为工具或一次性耗材。
+r.put('/projects/:id/resource-groups/usage', ah((req, res) => {
+  const p = getProject(req.params.id);
+  if (!p) throw new HttpError(404, '项目不存在');
+  if (!canManageProject(req, p)) throw new HttpError(403, '只有项目负责人可以管理资源');
+  const groupName = trim(req.body?.group_name);
+  if (!groupName || groupName.length > 30) throw new HttpError(400, '分组名称不能为空且不超过 30 字');
+  const usageKind = String(req.body?.usage_kind || '');
+  if (!['tool', 'consumable'].includes(usageKind)) throw new HttpError(400, '物品用途类型不合法');
+  const allowTemporary = usageKind === 'tool'
+    && !(req.body?.allow_temporary === false || Number(req.body?.allow_temporary) === 0);
+  const rows = db.prepare(
+    "SELECT id, name FROM booking_resource WHERE project_id = ? AND group_name = ? AND is_space = 0 AND is_carrier = 0"
+  ).all(p.id, groupName);
+  if (!rows.length) throw new HttpError(404, '分组内没有物品资源');
+  if (usageKind === 'consumable') {
+    const ids = rows.map((x) => x.id);
+    const active = db.prepare(
+      `SELECT 1 FROM booking WHERE status IN ('pending','confirmed') AND resource_id IN (${ids.map(() => '?').join(',')}) LIMIT 1`
+    ).get(...ids);
+    if (active) throw new HttpError(409, '分组内仍有待审批或使用中的预约，不能统一改为一次性耗材');
+  }
+  const info = tx(() => db.prepare(
+    `UPDATE booking_resource SET usage_kind = ?, allow_temporary = ?, update_time = datetime('now','localtime')
+     WHERE project_id = ? AND group_name = ? AND is_space = 0 AND is_carrier = 0`
+  ).run(usageKind, allowTemporary ? 1 : 0, p.id, groupName));
+  logAudit(req, 'booking-group-usage', groupName, {
+    project: p.id, usage_kind: usageKind, allow_temporary: allowTemporary, count: info.changes,
+  });
+  res.json({
+    updated: info.changes,
+    message: `已将分组内 ${info.changes} 项物品设为${usageKind === 'consumable' ? '一次性耗材' : '工具'}`,
+  });
 }));
 
 r.put('/resources/:rid', ah((req, res) => {

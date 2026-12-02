@@ -619,6 +619,8 @@ bookingManagerRemove: (id, userId) => req(`/booking/projects/${id}/managers/${us
   // 资源分组重命名（多 Sheet 导入后的组名维护），批量改同项目下该分组全部资源
   bookingResourceGroupRename: (id, from, to) => req(`/booking/projects/${id}/resource-groups/rename`,
     { method: 'POST', body: JSON.stringify({ from, to }) }),
+  bookingResourceGroupUsage: (id, b) => req(`/booking/projects/${id}/resource-groups/usage`,
+    { method: 'PUT', body: JSON.stringify(b) }),
   // AI 混合表格导入：支持同一工作簿/同一 Sheet 中混合物品和空间，只解析不落库
   bookingResourceAiParseImport: (id, mode, file) => {
     const fd = new FormData();

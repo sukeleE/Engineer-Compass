@@ -252,6 +252,27 @@ try {
   ok('物品卡：总库存3 + 先到先得', itemCardText.includes('总库存 3') && itemCardText.includes('先到先得'),
     itemCardText.replace(/\n/g, ' '));
   ok('物品卡回显所选记忆位置', itemCardText.includes('工程楼401'), itemCardText.replace(/\n/g, ' '));
+  ok('工具卡合并为申请使用，不再直接暴露临时借用/预约按钮',
+    (await itemCard.getByRole('button', { name: '申请使用' }).count()) === 1 &&
+    (await itemCard.getByRole('button', { name: '临时借用' }).count()) === 0 &&
+    (await itemCard.getByRole('button', { name: '预约此资源' }).count()) === 0);
+  await itemCard.getByRole('button', { name: '申请使用' }).click();
+  ok('申请使用弹窗提供临时借用与预约使用两种方式',
+    (await dlg(pageA).locator('.use-choice', { hasText: '临时借用' }).count()) === 1 &&
+    (await dlg(pageA).locator('.use-choice', { hasText: '预约使用' }).count()) === 1);
+  await dlg(pageA).locator('.use-choice', { hasText: '临时借用' }).click();
+  await dlg(pageA).getByRole('button', { name: '确认临时借用' }).click();
+  await pageA.getByText('临时借用成功，使用完成后请登记归还').waitFor({ timeout: 8000 });
+  const returnBtn = itemCard.getByRole('button', { name: '归还' });
+  await returnBtn.waitFor({ timeout: 8000 });
+  ok('未归还工具卡片并列显示归还按钮', await returnBtn.isVisible());
+  await returnBtn.click();
+  const returnDialog = dlg(pageA);
+  await returnDialog.getByText('照片为可选项').waitFor({ timeout: 5000 });
+  await returnDialog.getByRole('button', { name: '确认归还' }).click();
+  await pageA.getByText('使用完成，归还登记成功').waitFor({ timeout: 8000 });
+  await returnBtn.waitFor({ state: 'hidden', timeout: 8000 });
+  ok('资源卡可直接完成无图归还', (await returnBtn.count()) === 0);
 
   await pageA.locator('.tabchip', { hasText: '周视图' }).click();
   await pageA.locator('.wg-track').nth(1).waitFor();
@@ -603,6 +624,21 @@ try {
   ok('排除总表后成功导入且仅落房间A资源',
     panel3.includes('UI房间A示波器') && !panel3.includes('UI汇总钳工台'),
     panel3.replace(/\n/g, ' ').slice(0, 300));
+
+  // 分组批量性质：整组物品一次性改为耗材，再恢复工具，验证入口与批量生效
+  const n201ResourceGroup = pageA.locator('.rp-group', { hasText: 'N2-201' });
+  const groupNatureBtn = n201ResourceGroup.getByRole('button', { name: /设置性质/ });
+  await groupNatureBtn.click();
+  await dlg(pageA).locator('.el-radio-button', { hasText: '一次性耗材' }).click();
+  await dlg(pageA).getByRole('button', { name: '应用到整个分组' }).click();
+  await pageA.getByText(/已将分组内 2 项物品设为一次性耗材/).waitFor({ timeout: 8000 });
+  ok('分组批量性质入口可将整组物品设为一次性耗材',
+    (await n201ResourceGroup.locator('.el-tag', { hasText: '一次性耗材' }).count()) === 2);
+  await n201ResourceGroup.getByRole('button', { name: /设置性质/ }).click();
+  await dlg(pageA).locator('.el-radio-button', { hasText: '工具' }).click();
+  await dlg(pageA).getByRole('button', { name: '应用到整个分组' }).click();
+  await pageA.getByText(/已将分组内 2 项物品设为工具/).waitFor({ timeout: 8000 });
+  ok('分组批量性质可恢复为工具', (await n201ResourceGroup.locator('.el-tag', { hasText: '工具' }).count()) === 2);
 
   // ===== 7e. 周视图分组标签：按资源分组切换查看，缓解资源过多时的拥挤 =====
   await pageA.locator('.tabchip', { hasText: '周视图' }).click();

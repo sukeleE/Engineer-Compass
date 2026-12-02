@@ -33,6 +33,8 @@
         <view class="rg-head">
           <text class="rg-name">🗂️ {{ grp.label }}</text>
           <text class="rg-count">{{ grp.list.length }} 项</text>
+          <text v-if="canManage && grp.name && grp.list.some((r) => !r.is_space)" class="mini-btn rg-rename"
+            @click="openGroupNature(grp)">设置性质</text>
           <text v-if="canManage && grp.name" class="mini-btn rg-rename" @click="renameResGroup(grp)">重命名</text>
         </view>
         <view v-for="r in grp.list" :key="r.id" class="card res">
@@ -61,9 +63,10 @@
               {{ r.available_qty ? '直接使用' : '已用完' }}
             </button>
             <template v-else>
-              <button v-if="r.allow_temporary" class="btn btn-outline btn-sm" :disabled="!r.available_qty"
-                @click.stop="openTempBorrow(r)">临时借用</button>
-              <button class="btn btn-primary btn-sm" @click.stop="openBook(r)">预约此资源</button>
+              <button class="btn btn-primary btn-sm" :disabled="!r.available_qty"
+                @click.stop="openUsageChoice(r)">申请使用</button>
+              <button v-if="r.my_active_booking" class="btn btn-success btn-sm"
+                @click.stop="openResourceReturn(r)">归还</button>
             </template>
           </view>
           <view v-if="canManage" class="r-ops">
@@ -228,6 +231,30 @@
       </view>
     </view>
 
+    <!-- 申请使用方式 -->
+    <view v-if="usageChoiceOpen" class="modal-mask" @click="usageChoiceOpen = false">
+      <view class="modal" @click.stop>
+        <view class="modal-title">申请使用「{{ usageChoiceRes ? usageChoiceRes.name : '' }}」</view>
+        <view class="f-hint">请选择本次使用方式</view>
+        <view class="use-choice-list">
+          <button class="use-choice" :disabled="!usageChoiceRes || !usageChoiceRes.allow_temporary || !usageChoiceRes.available_qty"
+            @click="chooseTemporary">
+            <text class="use-choice-title">⚡ 临时借用</text>
+            <text class="use-choice-desc">{{ usageChoiceRes && usageChoiceRes.allow_temporary
+              ? '立即开始使用，使用完成后登记归还'
+              : '管理员已关闭该资源的临时借用' }}</text>
+          </button>
+          <button class="use-choice" @click="chooseReservation">
+            <text class="use-choice-title">🗓 预约使用</text>
+            <text class="use-choice-desc">选择日期和时段后提交预约</text>
+          </button>
+        </view>
+        <view class="modal-actions">
+          <button class="btn btn-ghost modal-btn" @click="usageChoiceOpen = false">取消</button>
+        </view>
+      </view>
+    </view>
+
     <!-- 一次性耗材直接使用 -->
     <view v-if="consumeOpen" class="modal-mask" @click="consumeOpen = false">
       <view class="modal" @click.stop>
@@ -319,6 +346,31 @@
         <view class="modal-actions">
           <button class="btn btn-ghost modal-btn" @click="resOpen = false">取消</button>
           <button class="btn btn-primary modal-btn" @click="submitRes">保存资源</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 分组资源性质 -->
+    <view v-if="groupNatureOpen" class="modal-mask" @click="groupNatureOpen = false">
+      <view class="modal" @click.stop>
+        <view class="modal-title">设置分组资源性质</view>
+        <view class="consume-tip">将统一修改分组「{{ groupNatureTarget ? groupNatureTarget.label : '' }}」内的全部物品资源，空间资源不受影响。</view>
+        <view class="seg usage-seg">
+          <view class="seg-item" :class="{ on: groupUsageKind === 'tool' }" @click="groupUsageKind = 'tool'">工具</view>
+          <view class="seg-item" :class="{ on: groupUsageKind === 'consumable' }" @click="groupUsageKind = 'consumable'">一次性耗材</view>
+        </view>
+        <view v-if="groupUsageKind === 'tool'" class="switch-row">
+          <text>允许临时借用</text>
+          <switch :checked="groupAllowTemporary" color="#2563eb" @change="onGroupAllowTemporary" />
+        </view>
+        <view class="f-hint">{{ groupUsageKind === 'consumable'
+          ? '耗材只能直接使用并扣减库存，无需预约和归还'
+          : '工具可预约，并可选择是否允许用户临时借用' }}</view>
+        <view class="modal-actions">
+          <button class="btn btn-ghost modal-btn" @click="groupNatureOpen = false">取消</button>
+          <button class="btn btn-primary modal-btn" :disabled="groupNatureBusy" @click="submitGroupNature">
+            {{ groupNatureBusy ? '保存中…' : '应用到整个分组' }}
+          </button>
         </view>
       </view>
     </view>
@@ -531,6 +583,8 @@ const consumeOpen = ref(false);
 const consumeRes = ref(null);
 const consumeQty = ref(1);
 const consumeBusy = ref(false);
+const usageChoiceOpen = ref(false);
+const usageChoiceRes = ref(null);
 const tempOpen = ref(false);
 const tempRes = ref(null);
 const tempQty = ref(1);
@@ -547,6 +601,26 @@ function openBook(r) {
   conflictInfo.value = null;
   bookOpen.value = true;
   checkConflict();
+}
+function openUsageChoice(r) {
+  usageChoiceRes.value = r;
+  usageChoiceOpen.value = true;
+}
+function chooseTemporary() {
+  const r = usageChoiceRes.value;
+  if (!r) return;
+  usageChoiceOpen.value = false;
+  openTempBorrow(r);
+}
+function chooseReservation() {
+  const r = usageChoiceRes.value;
+  if (!r) return;
+  usageChoiceOpen.value = false;
+  openBook(r);
+}
+function openResourceReturn(r) {
+  if (!r.my_active_booking) return;
+  openReturn({ ...r.my_active_booking, resource_name: r.name });
 }
 function openConsume(r) {
   if (!r.available_qty) return toast('该耗材已用完');
@@ -732,6 +806,11 @@ const resForm = reactive({
   name: '', group_name: '', spec: '', location: '', capacity: '', quantity: 1, unit: '',
   damaged_qty: 0, usage_kind: 'tool', allow_temporary: true, modeIndex: 0,
 });
+const groupNatureOpen = ref(false);
+const groupNatureTarget = ref(null);
+const groupUsageKind = ref('tool');
+const groupAllowTemporary = ref(true);
+const groupNatureBusy = ref(false);
 function openResForm(r) {
   editingRes.value = r || null;
   if (r) {
@@ -759,6 +838,7 @@ function openResForm(r) {
 function onKind(e) { kindIndex.value = Number(e.detail.value); }
 function onResMode(e) { resForm.modeIndex = Number(e.detail.value); }
 function onAllowTemporary(e) { resForm.allow_temporary = !!e.detail.value; }
+function onGroupAllowTemporary(e) { groupAllowTemporary.value = !!e.detail.value; }
 async function submitRes() {
   if (!resForm.name.trim()) return toast('请填写资源名称');
   const isSpace = kindIndex.value === 1;
@@ -799,6 +879,30 @@ async function removeRes(r) {
   await api.bookingResourceDelete(r.id);
   toast('已删除', 'success');
   load();
+}
+
+function openGroupNature(grp) {
+  const items = grp.list.filter((r) => !r.is_space);
+  groupNatureTarget.value = grp;
+  groupUsageKind.value = items.length && items.every((r) => r.usage_kind === 'consumable') ? 'consumable' : 'tool';
+  groupAllowTemporary.value = items.some((r) => r.allow_temporary);
+  groupNatureOpen.value = true;
+}
+async function submitGroupNature() {
+  if (!groupNatureTarget.value || groupNatureBusy.value) return;
+  groupNatureBusy.value = true;
+  try {
+    const out = await api.bookingResourceGroupUsage(id.value, {
+      group_name: groupNatureTarget.value.name,
+      usage_kind: groupUsageKind.value,
+      allow_temporary: groupUsageKind.value === 'tool' && groupAllowTemporary.value,
+    });
+    groupNatureOpen.value = false;
+    toast(out.message || '分组资源性质已更新', 'success');
+    load();
+  } finally {
+    groupNatureBusy.value = false;
+  }
 }
 
 // 分组重命名：整组（对应一个 Excel 工作表）批量改名
@@ -980,6 +1084,17 @@ onShow(() => {
 .usage-tag.tool { color: #166534; background: #dcfce7; }
 .borrow-actions { display: flex; gap: 12rpx; margin-top: 14rpx; }
 .borrow-actions .btn { flex: 1; min-width: 0; }
+.btn-success { background: #16a34a; color: #fff; border-color: #16a34a; }
+.use-choice-list { display: flex; flex-direction: column; gap: 16rpx; margin-top: 18rpx; }
+.use-choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8rpx;
+  width: 100%; margin: 0; padding: 24rpx; border: 1rpx solid #dbe3ee; border-radius: 16rpx;
+  background: #fff; color: #0f172a; text-align: left;
+}
+.use-choice[disabled] { opacity: .5; }
+.use-choice::after { border: 0; }
+.use-choice-title { font-size: 29rpx; font-weight: 700; }
+.use-choice-desc { font-size: 23rpx; line-height: 1.5; color: #64748b; }
 .consume-tip { margin: 16rpx 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #f8fafc; color: #475569; font-size: 25rpx; line-height: 1.6; }
 .r-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 12rpx; }
 .res-group { margin-bottom: 18rpx; }
@@ -993,9 +1108,9 @@ onShow(() => {
 .grp-chip { display: inline-flex; align-items: center; gap: 8rpx; background: #f1f5f9; color: #475569; font-size: 24rpx; border-radius: 26rpx; padding: 10rpx 24rpx; margin-right: 12rpx; }
 .grp-chip.on { background: #eff6ff; color: #2563eb; font-weight: 700; }
 .grp-chip .gc-num { font-size: 21rpx; opacity: .75; }
-.rg-head { display: flex; align-items: center; gap: 14rpx; padding: 8rpx 6rpx; }
-.rg-name { font-size: 27rpx; font-weight: 800; color: #1e293b; }
-.rg-count { font-size: 22rpx; color: #94a3b8; flex: 1; }
+.rg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx 14rpx; padding: 8rpx 6rpx; }
+.rg-name { font-size: 27rpx; font-weight: 800; color: #1e293b; flex: 1; min-width: 0; }
+.rg-count { font-size: 22rpx; color: #94a3b8; flex: none; }
 .rg-rename { padding: 6rpx 22rpx; }
 .rg-quick { white-space: nowrap; margin-bottom: 14rpx; }
 .rg-chip { display: inline-block; background: #eff6ff; color: #2563eb; font-size: 23rpx; border-radius: 24rpx; padding: 8rpx 22rpx; margin-right: 12rpx; }
