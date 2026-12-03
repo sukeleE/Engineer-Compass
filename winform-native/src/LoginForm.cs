@@ -46,6 +46,8 @@ namespace EngineerCompass.Native
             BackColor = Theme.Background;
             Font = Theme.Font(9.5F);
             AutoScaleMode = AutoScaleMode.Dpi;
+            Theme.DoubleBuffer(this);
+            SetStyle(ControlStyles.ResizeRedraw, true);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             Controls.Add(BuildFormArea());
@@ -56,6 +58,7 @@ namespace EngineerCompass.Native
                 if (_brandTitle != null)
                     _brandTitle.Font = Theme.Font(_brandPanel != null && _brandPanel.Width < 365 ? 17F : 20F, FontStyle.Bold);
                 LayoutLoginCard();
+                Invalidate(true);
             };
 
             _timer = new Timer { Interval = 1000 };
@@ -227,14 +230,14 @@ namespace EngineerCompass.Native
             forgot.Click += (s, e) => ResetPassword();
             _github = new ModernButton
             {
-                Text = "使用 GitHub 登录",
                 Size = new Size(520, 42),
                 Location = new Point(48, 446),
                 BackColor = Color.FromArgb(36, 41, 47),
                 ForeColor = Color.White,
                 HoverColor = Color.FromArgb(52, 58, 64),
                 BorderColor = Color.FromArgb(36, 41, 47),
-                Visible = false
+                Text = "正在检查 GitHub 登录…",
+                Enabled = false
             };
             _github.Tag = _github.BackColor;
             _github.Click += (s, e) => GithubLogin();
@@ -296,6 +299,7 @@ namespace EngineerCompass.Native
             _github.SetBounds(left, 446 + verticalOffset, contentWidth, 42);
             _hint.Location = new Point(left, 501 + verticalOffset);
             _guestLink.Location = new Point(left + contentWidth - _guestLink.Width, 501 + verticalOffset);
+            _loginCard.Invalidate(true);
         }
 
         private Label InputLabel(string text, int x, int y)
@@ -484,12 +488,14 @@ namespace EngineerCompass.Native
             {
                 Dictionary<string, object> result = await _state.Api.GetObjectAsync("/github/oauth/configured");
                 _githubConfigured = JsonUtil.Bool(result, "configured");
-                _github.Visible = _githubConfigured;
+                _github.Enabled = _githubConfigured;
+                _github.Text = _githubConfigured ? "使用 GitHub 登录" : "GitHub 登录暂不可用";
             }
             catch
             {
                 _githubConfigured = false;
-                _github.Visible = false;
+                _github.Enabled = false;
+                _github.Text = "GitHub 登录暂不可用";
             }
         }
 

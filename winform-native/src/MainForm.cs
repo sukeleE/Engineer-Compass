@@ -38,6 +38,8 @@ namespace EngineerCompass.Native
             BackColor = Theme.Background;
             Font = Theme.Font(9.5F);
             AutoScaleMode = AutoScaleMode.Dpi;
+            Theme.DoubleBuffer(this);
+            SetStyle(ControlStyles.ResizeRedraw, true);
             KeyPreview = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -61,6 +63,7 @@ namespace EngineerCompass.Native
             Controls.Add(BuildContent());
             Controls.Add(BuildSidebar());
             ApplyUser();
+            Resize += (s, e) => Invalidate(true);
 
             Shown += async (s, e) => {
                 Theme.FadeIn(this);
@@ -141,6 +144,7 @@ namespace EngineerCompass.Native
             AddNav(nav, "share", "\uE72D", "资源分享");
             AddNav(nav, "manual", "\uE8FD", "使用说明书");
             AddNav(nav, "profile", "\uE77B", "个人中心");
+            nav.Resize += (s, e) => ResizeSidebarNav(nav);
 
             Panel footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 10, 16, 16), BackColor = Theme.Surface };
             RoundedPanel userCard = new RoundedPanel
@@ -221,6 +225,18 @@ namespace EngineerCompass.Native
             item.Click += async (s, e) => await NavigateAsync(item.Key);
             _nav[key] = item;
             parent.Controls.Add(item);
+        }
+
+        private void ResizeSidebarNav(FlowLayoutPanel nav)
+        {
+            int width = Math.Max(
+                150,
+                nav.ClientSize.Width
+                - nav.Padding.Horizontal
+                - SystemInformation.VerticalScrollBarWidth
+                - 8);
+            foreach (Control child in nav.Controls)
+                child.Width = Math.Max(130, width - child.Margin.Horizontal);
         }
 
         private Control BuildContent()
@@ -351,7 +367,10 @@ namespace EngineerCompass.Native
             _pageHost.SuspendLayout();
             _pageHost.Controls.Clear();
             _pageHost.Controls.Add(page);
-            _pageHost.ResumeLayout();
+            _pageHost.ResumeLayout(true);
+            _pageHost.PerformLayout();
+            _pageHost.Invalidate(true);
+            _pageHost.Update();
             _currentKey = key;
             SetPageMeta(key);
 

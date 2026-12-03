@@ -46,6 +46,20 @@ namespace EngineerCompass.Native
                     return;
                 }
 
+                string resizeScreenshot = ArgValue(args, "--screenshot-resize");
+                if (!string.IsNullOrWhiteSpace(resizeScreenshot))
+                {
+                    RunResponsiveScreenshot(state, resizeScreenshot);
+                    return;
+                }
+
+                string resizeMainScreenshot = ArgValue(args, "--screenshot-resize-main");
+                if (!string.IsNullOrWhiteSpace(resizeMainScreenshot))
+                {
+                    RunResponsiveMainScreenshot(state, resizeMainScreenshot, ArgValue(args, "--page"));
+                    return;
+                }
+
                 string emailScreenshot = ArgValue(args, "--screenshot-login-email");
                 if (!string.IsNullOrWhiteSpace(emailScreenshot))
                 {
@@ -126,6 +140,73 @@ namespace EngineerCompass.Native
                 {
                     form.Close();
                 }
+            };
+            Application.Run(form);
+        }
+
+        private static void RunResponsiveScreenshot(AppState state, string path)
+        {
+            LoginForm form = new LoginForm(state);
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(20, 20);
+            form.ShowInTaskbar = false;
+            form.TopMost = true;
+            form.Shown += async (s, e) => {
+                await Task.Delay(800);
+                string fullPath = Path.GetFullPath(path);
+                string dir = Path.GetDirectoryName(fullPath);
+                string stem = Path.GetFileNameWithoutExtension(fullPath);
+                if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                CaptureVisibleForm(form, Path.Combine(dir, stem + "-initial.png"));
+                form.ClientSize = new Size(980, 660);
+                Application.DoEvents();
+                await Task.Delay(500);
+                CaptureVisibleForm(form, Path.Combine(dir, stem + "-small.png"));
+                form.ClientSize = new Size(1400, 820);
+                Application.DoEvents();
+                await Task.Delay(500);
+                CaptureVisibleForm(form, Path.Combine(dir, stem + "-large.png"));
+                form.Close();
+            };
+            Application.Run(form);
+        }
+
+        private static void CaptureVisibleForm(Form form, string path)
+        {
+            form.Activate();
+            form.Refresh();
+            Application.DoEvents();
+            using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.CopyFromScreen(form.Left, form.Top, 0, 0, form.Size);
+                bitmap.Save(path, ImageFormat.Png);
+            }
+        }
+
+        private static void RunResponsiveMainScreenshot(AppState state, string path, string page)
+        {
+            string targetPage = string.IsNullOrWhiteSpace(page) ? "home" : page;
+            MainForm form = new MainForm(state, targetPage);
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(20, 20);
+            form.ShowInTaskbar = false;
+            form.TopMost = true;
+            form.Shown += async (s, e) => {
+                await Task.Delay(4500);
+                string fullPath = Path.GetFullPath(path);
+                string dir = Path.GetDirectoryName(fullPath);
+                string stem = Path.GetFileNameWithoutExtension(fullPath);
+                if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                form.ClientSize = new Size(1260, 800);
+                Application.DoEvents();
+                await Task.Delay(500);
+                CaptureVisibleForm(form, Path.Combine(dir, stem + "-small.png"));
+                form.ClientSize = new Size(1600, 900);
+                Application.DoEvents();
+                await Task.Delay(500);
+                CaptureVisibleForm(form, Path.Combine(dir, stem + "-large.png"));
+                form.Close();
             };
             Application.Run(form);
         }

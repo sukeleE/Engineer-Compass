@@ -148,7 +148,11 @@ namespace EngineerCompass.Native
             sideCard.Controls.Add(actions);
             sideCard.Controls.Add(sideSub);
             sideCard.Controls.Add(sideTitle);
-            sideCard.Resize += (s, e) => actions.Size = new Size(sideCard.ClientSize.Width - 36, Math.Max(120, sideCard.ClientSize.Height - 88));
+            sideCard.Resize += (s, e) => {
+                actions.Size = new Size(sideCard.ClientSize.Width - 36, Math.Max(120, sideCard.ClientSize.Height - 88));
+                ResizeQuickActions(actions);
+            };
+            actions.Resize += (s, e) => ResizeQuickActions(actions);
             lower.Controls.Add(sideCard, 2, 0);
             root.Controls.Add(lower, 0, 2);
 
@@ -174,6 +178,13 @@ namespace EngineerCompass.Native
             b.Tag = b.BackColor;
             b.Click += async (s, e) => await _navigate(page);
             return b;
+        }
+
+        private void ResizeQuickActions(FlowLayoutPanel actions)
+        {
+            int width = Math.Max(130, actions.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 6);
+            foreach (Control control in actions.Controls)
+                control.Width = width;
         }
 
         private DataGridView CreateGrid()

@@ -226,11 +226,31 @@ namespace EngineerCompass.Native
             BorderWidth = 1;
             BackColor = Theme.Surface;
             Theme.DoubleBuffer(this);
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.UserPaint
+                | ControlStyles.ResizeRedraw,
+                true);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            // The rounded body is painted in OnPaint after clearing the control surface.
+        }
+
+        protected override void OnResize(EventArgs eventargs)
+        {
+            base.OnResize(eventargs);
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            Color outside = Parent == null || Parent.BackColor == Color.Transparent
+                ? Theme.Background
+                : Parent.BackColor;
+            e.Graphics.Clear(outside);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rect = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
             using (GraphicsPath path = Theme.RoundRect(rect, Radius))
@@ -370,6 +390,7 @@ namespace EngineerCompass.Native
             HoverColor = Theme.PrimaryDark;
             BorderColor = Color.Transparent;
             Theme.DoubleBuffer(this);
+            SetStyle(ControlStyles.ResizeRedraw, true);
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -388,6 +409,10 @@ namespace EngineerCompass.Native
 
         protected override void OnPaint(PaintEventArgs pevent)
         {
+            Color outside = Parent == null || Parent.BackColor == Color.Transparent
+                ? Theme.Background
+                : Parent.BackColor;
+            pevent.Graphics.Clear(outside);
             pevent.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (GraphicsPath path = Theme.RoundRect(rect, Radius))
@@ -399,6 +424,12 @@ namespace EngineerCompass.Native
             }
             TextRenderer.DrawText(pevent.Graphics, Text, Font, rect, Enabled ? ForeColor : Color.White,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Invalidate();
         }
     }
 
@@ -495,15 +526,26 @@ namespace EngineerCompass.Native
             FillColor = Theme.Primary;
             Size = new Size(34, 34);
             Theme.DoubleBuffer(this);
+            SetStyle(ControlStyles.ResizeRedraw, true);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            Color outside = Parent == null || Parent.BackColor == Color.Transparent
+                ? Theme.Background
+                : Parent.BackColor;
+            e.Graphics.Clear(outside);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (SolidBrush brush = new SolidBrush(FillColor))
                 e.Graphics.FillEllipse(brush, 0, 0, Width - 1, Height - 1);
             TextRenderer.DrawText(e.Graphics, Initial, Theme.Font(10F, FontStyle.Bold), ClientRectangle, Color.White,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Invalidate();
         }
     }
 
