@@ -4,7 +4,10 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -226,6 +229,60 @@ namespace EngineerCompass.Native
                 }
             }
             return result;
+        }
+    }
+
+    public static class HtmlText
+    {
+        public static string FromRichTextBox(RichTextBox box)
+        {
+            if (box == null || string.IsNullOrEmpty(box.Text)) return "";
+            StringBuilder html = new StringBuilder("<p>");
+            string openTags = "";
+            for (int i = 0; i < box.TextLength; i++)
+            {
+                char ch = box.Text[i];
+                if (ch == '\r') continue;
+                if (ch == '\n')
+                {
+                    if (openTags.Length > 0)
+                    {
+                        html.Append("</u></i></b>");
+                        openTags = "";
+                    }
+                    html.Append("<br>");
+                    continue;
+                }
+                box.Select(i, 1);
+                Font font = box.SelectionFont;
+                StringBuilder tags = new StringBuilder();
+                if (font != null)
+                {
+                    if (font.Bold) tags.Append("<b>");
+                    if (font.Italic) tags.Append("<i>");
+                    if (font.Underline) tags.Append("<u>");
+                }
+                string current = tags.ToString();
+                if (current != openTags)
+                {
+                    if (openTags.Length > 0) html.Append("</u></i></b>");
+                    html.Append(current);
+                    openTags = current;
+                }
+                html.Append(WebUtility.HtmlEncode(ch.ToString()));
+            }
+            if (openTags.Length > 0) html.Append("</u></i></b>");
+            html.Append("</p>");
+            return html.ToString();
+        }
+
+        public static string ToPlainText(string html)
+        {
+            if (string.IsNullOrWhiteSpace(html)) return "";
+            string text = Regex.Replace(html, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"</p\s*>", "\n", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<[^>]+>", "");
+            return WebUtility.HtmlDecode(text).Trim();
         }
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -32,6 +33,7 @@ namespace EngineerCompass.Native
         private readonly ModernButton _chatLeave;
         private readonly ModernButton _chatInvite;
         private readonly ModernButton _chatInvites;
+        private readonly ModernButton _chatManage;
         private readonly RichTextBox _attendance;
         private readonly ModernButton _attendanceLeave;
         private readonly ModernButton _attendanceMy;
@@ -49,9 +51,12 @@ namespace EngineerCompass.Native
         private readonly ModernButton _memberRemove;
         private readonly ModernButton _memberTransfer;
         private readonly ModernButton _memberSelfRole;
+        private readonly ModernButton _memberAiGrouping;
         private readonly ModernButton _planGenerate;
         private readonly ModernButton _planToggle;
         private readonly ModernButton _planDelete;
+        private readonly ModernButton _reportsOpen;
+        private readonly RichTextBox _reportsSummary;
         private readonly ModernButton _deviceAdd;
         private readonly ModernButton _deviceDelete;
         private readonly ModernButton _deviceBook;
@@ -63,6 +68,7 @@ namespace EngineerCompass.Native
         private readonly ModernButton _upload;
         private readonly ModernButton _download;
         private readonly ModernButton _fileDelete;
+        private readonly ModernButton _fileReference;
         private readonly ModernButton _chatSend;
         private readonly ModernButton _attendanceCheckin;
         private readonly ModernButton _settingsEdit;
@@ -165,7 +171,7 @@ namespace EngineerCompass.Native
                 Dock = DockStyle.Fill,
                 Font = Theme.Font(9.2F, FontStyle.Bold),
                 Padding = new Point(18, 7),
-                ItemSize = new Size(62, 34),
+                ItemSize = new Size(58, 34),
                 SizeMode = TabSizeMode.Fixed
             };
             TabPage overviewPage = NewTab("概览");
@@ -221,10 +227,13 @@ namespace EngineerCompass.Native
             _memberRemove.Click += async (s, e) => await RemoveMemberAsync();
             _memberTransfer = BarButton("设为组长", 88);
             _memberTransfer.Click += async (s, e) => await TransferOwnerAsync();
+            _memberAiGrouping = BarButton("AI 智能分组", 104);
+            _memberAiGrouping.Click += async (s, e) => await AiGroupingAsync();
             memberBar.Controls.Add(_memberRole);
             memberBar.Controls.Add(_memberSelfRole);
             memberBar.Controls.Add(_memberRemove);
             memberBar.Controls.Add(_memberTransfer);
+            memberBar.Controls.Add(_memberAiGrouping);
             memberPage.Controls.Add(_memberGrid);
             memberPage.Controls.Add(memberBar);
 
@@ -298,6 +307,27 @@ namespace EngineerCompass.Native
             planPage.Controls.Add(planSplit);
             planPage.Controls.Add(planBar);
 
+            TabPage reportsPage = NewTab("汇报");
+            _reportsSummary = new RichTextBox
+            {
+                Dock = DockStyle.Fill,
+                ReadOnly = true,
+                BorderStyle = BorderStyle.None,
+                BackColor = Theme.Surface,
+                ForeColor = Theme.Text,
+                Font = Theme.Font(9.2F),
+                Padding = new Padding(18)
+            };
+            Panel reportsBar = BottomBar();
+            _reportsOpen = BarButton("打开汇报中心", 108);
+            _reportsOpen.Click += (s, e) => OpenReportsCenter();
+            ModernButton quickReport = BarButton("写一条汇报", 94);
+            quickReport.Click += (s, e) => OpenReportsCenter();
+            reportsBar.Controls.Add(_reportsOpen);
+            reportsBar.Controls.Add(quickReport);
+            reportsPage.Controls.Add(_reportsSummary);
+            reportsPage.Controls.Add(reportsBar);
+
             TabPage devicePage = NewTab("设备");
             SplitContainer deviceSplit = new SplitContainer
             {
@@ -356,6 +386,7 @@ namespace EngineerCompass.Native
             _fileGrid.Dock = DockStyle.Fill;
             _fileGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "name", HeaderText = "文件名", FillWeight = 46 });
             _fileGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "size", HeaderText = "大小", FillWeight = 14 });
+            _fileGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "source", HeaderText = "来源", FillWeight = 16 });
             _fileGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "uploader", HeaderText = "上传者", FillWeight = 20 });
             _fileGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "date", HeaderText = "上传时间", FillWeight = 20 });
             _fileGrid.CellDoubleClick += async (s, e) => {
@@ -368,7 +399,10 @@ namespace EngineerCompass.Native
             _download.Click += async (s, e) => await DownloadFileAsync();
             _fileDelete = BarButton("删除", 66);
             _fileDelete.Click += async (s, e) => await DeleteFileAsync();
+            _fileReference = BarButton("引用资源 / 飞书", 112);
+            _fileReference.Click += (s, e) => OpenFileReference();
             fileBar.Controls.Add(_upload);
+            fileBar.Controls.Add(_fileReference);
             fileBar.Controls.Add(_download);
             fileBar.Controls.Add(_fileDelete);
             filePage.Controls.Add(_fileGrid);
@@ -402,10 +436,13 @@ namespace EngineerCompass.Native
             _chatInvites.Click += async (s, e) => await ProcessChatInvitesAsync();
             _chatLeave = BarButton("退群", 60);
             _chatLeave.Click += async (s, e) => await LeaveChatGroupAsync();
+            _chatManage = BarButton("消息管理", 84);
+            _chatManage.Click += (s, e) => OpenChatMessageManager();
             chatGroupBar.Controls.Add(_chatCreate);
             chatGroupBar.Controls.Add(_chatOpen);
             chatGroupBar.Controls.Add(_chatInvites);
             chatGroupBar.Controls.Add(_chatLeave);
+            chatGroupBar.Controls.Add(_chatManage);
             chatSplit.Panel1.Controls.Add(_chatGroupGrid);
             chatSplit.Panel1.Controls.Add(chatGroupBar);
 
@@ -529,13 +566,14 @@ namespace EngineerCompass.Native
             _tabs.TabPages.Add(memberPage);
             _tabs.TabPages.Add(rolePage);
             _tabs.TabPages.Add(planPage);
+            _tabs.TabPages.Add(reportsPage);
             _tabs.TabPages.Add(devicePage);
             _tabs.TabPages.Add(filePage);
             _tabs.TabPages.Add(chatPage);
             _tabs.TabPages.Add(attendancePage);
             _tabs.TabPages.Add(settingsPage);
-            _tabs.SelectedIndex = 0;
             split.Panel2.Controls.Add(_tabs);
+            _tabs.SelectedIndex = 0;
 
             root.Controls.Add(toolbar, 0, 0);
             root.Controls.Add(split, 0, 1);
@@ -684,6 +722,7 @@ namespace EngineerCompass.Native
                     _roleGrid.Rows.Clear();
                     _planGrid.Rows.Clear();
                     _planTaskGrid.Rows.Clear();
+                    _reportsSummary.Clear();
                     _deviceGrid.Rows.Clear();
                     _deviceBookingGrid.Rows.Clear();
                     _fileGrid.Rows.Clear();
@@ -742,6 +781,7 @@ namespace EngineerCompass.Native
                 RenderRoles();
                 RenderSettings(team, mine, perms);
                 await LoadTeamPlansAsync();
+                await LoadReportsSummaryAsync();
                 RenderDevices();
                 await LoadDeviceBookingsAsync();
                 await LoadFilesAsync();
@@ -764,12 +804,14 @@ namespace EngineerCompass.Native
             _memberSelfRole.Enabled = hasTeam;
             _memberRemove.Enabled = hasTeam && _canManageMembers;
             _memberTransfer.Enabled = hasTeam && _isOwner;
+            _memberAiGrouping.Enabled = hasTeam && _canManageMembers;
             _roleAdd.Enabled = hasTeam && _canManageRoles;
             _roleEdit.Enabled = hasTeam && _canManageRoles;
             _roleDelete.Enabled = hasTeam && _canManageRoles;
             _planGenerate.Enabled = hasTeam && (_isOwner || _canManageTeam);
             _planToggle.Enabled = hasTeam;
             _planDelete.Enabled = hasTeam && (_isOwner || _canManageTeam);
+            _reportsOpen.Enabled = hasTeam;
             _deviceAdd.Enabled = hasTeam && _canManageDevices;
             _deviceDelete.Enabled = hasTeam && _canManageDevices;
             _deviceBook.Enabled = hasTeam && _devices.Count > 0;
@@ -781,6 +823,7 @@ namespace EngineerCompass.Native
             _upload.Enabled = hasTeam && _canUploadFiles;
             _download.Enabled = hasTeam;
             _fileDelete.Enabled = hasTeam && _canDeleteFiles;
+            _fileReference.Enabled = hasTeam && _canUploadFiles;
             _attendanceCheckin.Enabled = hasTeam;
             _attendanceLeave.Enabled = hasTeam;
             _attendanceMy.Enabled = hasTeam;
@@ -790,6 +833,7 @@ namespace EngineerCompass.Native
             _chatOpen.Enabled = hasTeam;
             _chatLeave.Enabled = hasTeam;
             _chatInvites.Enabled = hasTeam;
+            _chatManage.Enabled = hasTeam && _chatGroupId > 0;
             _chatSend.Enabled = hasTeam && _chatGroupId > 0;
             _chatInvite.Enabled = hasTeam && _chatGroupId > 0;
             _settingsEdit.Enabled = hasTeam && _canManageTeam;
@@ -1164,6 +1208,49 @@ namespace EngineerCompass.Native
             catch (Exception ex) { MessageBox.Show(ex.Message, "删除失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
+        private async Task LoadReportsSummaryAsync()
+        {
+            _reportsSummary.Clear();
+            Append(_reportsSummary, "小组汇报中心\r\n", Theme.Font(17F, FontStyle.Bold), Theme.Text);
+            Append(_reportsSummary, "集中处理周期打卡、定时汇报、自由汇报、评论、组长评价和优秀汇报。\r\n\r\n",
+                Theme.Font(9F), Theme.Muted);
+            try
+            {
+                List<Dictionary<string, object>> logs = await _state.Api.GetRowsAsync(
+                    "/team/" + _teamId + "/logs?limit=300&meta=1");
+                Dictionary<string, object> mine = await _state.Api.GetObjectAsync("/team/" + _teamId + "/checkin/my");
+                List<Dictionary<string, object>> dues = JsonUtil.Rows(mine, "dues");
+                int featured = logs.Count(l => JsonUtil.Bool(l, "featured"));
+                int pending = dues.Count(d => JsonUtil.Str(d, "status") != "submitted");
+                Append(_reportsSummary, "汇报记录  " + logs.Count + " 条\r\n", Theme.Font(10F, FontStyle.Bold), Theme.Text);
+                Append(_reportsSummary, "待提交周期任务  " + pending + " 项\r\n", Theme.Font(9.2F), pending > 0 ? Theme.Accent : Theme.Muted);
+                Append(_reportsSummary, "优秀汇报  " + featured + " 条\r\n", Theme.Font(9.2F), featured > 0 ? Theme.PrimaryDark : Theme.Muted);
+                if (logs.Count > 0)
+                    Append(_reportsSummary, "最近汇报  " + JsonUtil.Str(logs[0], "create_time") + " · "
+                        + FirstNonEmpty(JsonUtil.Str(logs[0], "nickname"), "成员") + "\r\n", Theme.Font(8.8F), Theme.Muted);
+                Append(_reportsSummary, "\r\n点击“打开汇报中心”查看周期任务、汇报时间线、评论区、组长评价和周期看板。",
+                    Theme.Font(8.8F), Theme.Subtle);
+            }
+            catch (Exception ex)
+            {
+                Append(_reportsSummary, "汇报摘要加载失败：" + ex.Message, Theme.Font(9F), Theme.Danger);
+            }
+        }
+
+        private void OpenReportsCenter()
+        {
+            if (_teamId <= 0) return;
+            using (TeamReportsDialog dialog = new TeamReportsDialog(_state, _teamId, _members, _canManageTasks))
+                dialog.ShowDialog(FindForm());
+            LoadReportsSummaryQuietly();
+        }
+
+        private async void LoadReportsSummaryQuietly()
+        {
+            try { await LoadReportsSummaryAsync(); }
+            catch { }
+        }
+
         private void RenderSettings(Dictionary<string, object> team, Dictionary<string, object> mine, Dictionary<string, object> perms)
         {
             _settingsInfo.Clear();
@@ -1186,7 +1273,9 @@ namespace EngineerCompass.Native
             {
                 int idx = _fileGrid.Rows.Add(
                     JsonUtil.Str(file, "file_name"),
-                    FormatSize(JsonUtil.Long(file, "file_size")),
+                    string.IsNullOrWhiteSpace(JsonUtil.Str(file, "external_url")) ? FormatSize(JsonUtil.Long(file, "file_size")) : "飞书链接",
+                    !string.IsNullOrWhiteSpace(JsonUtil.Str(file, "external_url")) ? "飞书"
+                        : (JsonUtil.Int(file, "resource_ref") > 0 ? "站内引用" : "站内上传"),
                     JsonUtil.Str(file, "uploader"),
                     JsonUtil.Str(file, "create_time")
                 );
@@ -1276,6 +1365,7 @@ namespace EngineerCompass.Native
                 (JsonUtil.Str(group, "visibility") == "private" ? "私有群" : "公开群");
             _chatSend.Enabled = true;
             _chatInvite.Enabled = true;
+            _chatManage.Enabled = true;
             _chat.Clear();
             try
             {
@@ -1285,6 +1375,7 @@ namespace EngineerCompass.Native
                     Append(_chat, "私有群聊，仅群成员可查看。\r\n", Theme.Font(9.2F), Theme.Muted);
                     _chatSend.Enabled = false;
                     _chatInvite.Enabled = false;
+                    _chatManage.Enabled = false;
                     return;
                 }
                 int memberCount = JsonUtil.Int(detail, "member_count");
@@ -1427,6 +1518,23 @@ namespace EngineerCompass.Native
                 }
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "邀请失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private void OpenChatMessageManager()
+        {
+            Dictionary<string, object> group = SelectedChatGroup();
+            if (group == null || _chatGroupId <= 0) return;
+            using (ChatMessageManageDialog dialog = new ChatMessageManageDialog(
+                _state, _teamId, _chatGroupId, JsonUtil.Str(group, "name")))
+                dialog.ShowDialog(FindForm());
+            Dictionary<string, object> current = SelectedChatGroup();
+            if (current != null) LoadChatMessagesQuietly(current);
+        }
+
+        private async void LoadChatMessagesQuietly(Dictionary<string, object> group)
+        {
+            try { await LoadChatMessagesAsync(group); }
+            catch { }
         }
 
         private async Task LoadAttendanceAsync()
@@ -1778,6 +1886,52 @@ namespace EngineerCompass.Native
             }
         }
 
+        private async Task AiGroupingAsync()
+        {
+            if (!_canManageMembers) return;
+            try
+            {
+                _memberAiGrouping.Enabled = false;
+                _memberAiGrouping.Text = "分析中…";
+                Dictionary<string, object> result = await _state.Api.PostObjectAsync(
+                    "/team/" + _teamId + "/ai-grouping", new Dictionary<string, object>(), 110);
+                List<Dictionary<string, object>> assignments = JsonUtil.Rows(result, "assignments");
+                if (assignments.Count == 0)
+                {
+                    MessageBox.Show(FirstNonEmpty(JsonUtil.Str(result, "message"), "AI 未返回分组建议。"),
+                        "AI 智能分组", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                using (AiGroupingDialog dialog = new AiGroupingDialog(assignments))
+                {
+                    if (dialog.ShowDialog(FindForm()) != DialogResult.OK || !dialog.ApplyRequested) return;
+                    int applied = 0;
+                    foreach (Dictionary<string, object> assignment in assignments)
+                    {
+                        try
+                        {
+                            await _state.Api.PostObjectAsync("/team/" + _teamId + "/member", new Dictionary<string, object>
+                            {
+                                { "user_id", JsonUtil.Int(assignment, "user_id") },
+                                { "role_ids", new List<int> { JsonUtil.Int(assignment, "suggest_role_id") } }
+                            });
+                            applied++;
+                        }
+                        catch { }
+                    }
+                    await LoadTeamDetailAsync();
+                    MessageBox.Show("已应用 " + applied + " / " + assignments.Count + " 名成员的分组建议。",
+                        "AI 分组完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "AI 智能分组失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally
+            {
+                _memberAiGrouping.Enabled = _canManageMembers;
+                _memberAiGrouping.Text = "AI 智能分组";
+            }
+        }
+
         private async Task CreateTaskAsync()
         {
             if (!_canManageTasks) return;
@@ -1863,12 +2017,39 @@ namespace EngineerCompass.Native
             }
         }
 
+        private void OpenFileReference()
+        {
+            if (_teamId <= 0 || !_canUploadFiles) return;
+            using (TeamFileReferenceDialog dialog = new TeamFileReferenceDialog(_state, _teamId))
+            {
+                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
+                    ReloadFilesQuietly();
+            }
+        }
+
+        private async void ReloadFilesQuietly()
+        {
+            try { await LoadFilesAsync(); }
+            catch { }
+        }
+
         private async Task DownloadFileAsync()
         {
             if (_fileGrid.SelectedRows.Count == 0) return;
             Dictionary<string, object> file = _fileGrid.SelectedRows[0].Tag as Dictionary<string, object>;
             if (file == null) return;
             string fileName = JsonUtil.Str(file, "file_name");
+            string externalUrl = JsonUtil.Str(file, "external_url");
+            if (!string.IsNullOrWhiteSpace(externalUrl))
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo { FileName = externalUrl, UseShellExecute = true });
+                    _status.Text = "已在浏览器打开飞书资源：" + fileName;
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "打开失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                return;
+            }
             using (SaveFileDialog dialog = new SaveFileDialog { Title = "保存小组资料", FileName = fileName })
             {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
