@@ -34,10 +34,12 @@ namespace EngineerCompass.Native
             _navigate = navigate;
             Dock = DockStyle.Fill;
             BackColor = Theme.Background;
+            AutoScroll = true;
 
             TableLayoutPanel root = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 790,
                 ColumnCount = 2,
                 RowCount = 2,
                 BackColor = Theme.Background
@@ -189,6 +191,9 @@ namespace EngineerCompass.Native
             root.Controls.Add(_status, 0, 1);
             root.SetColumnSpan(_status, 2);
             Controls.Add(root);
+            Resize += (s, e) => {
+                root.Width = Math.Max(760, ClientSize.Width - (VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0) - 2);
+            };
         }
 
         private Label SectionTitle(string text, int x, int y, float size)

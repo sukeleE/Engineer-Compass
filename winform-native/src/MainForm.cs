@@ -17,6 +17,7 @@ namespace EngineerCompass.Native
         private Panel _pageHost;
         private Label _pageTitle;
         private Label _pageSubtitle;
+        private Label _modeBadge;
         private Label _userName;
         private Label _userRole;
         private AvatarCircle _avatar;
@@ -84,7 +85,7 @@ namespace EngineerCompass.Native
             };
             sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
             sidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
+            sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
             sidebar.Paint += (s, e) => {
                 using (Pen pen = new Pen(Theme.Border))
                     e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
@@ -200,9 +201,9 @@ namespace EngineerCompass.Native
                 Text = text,
                 AutoSize = false,
                 Width = 204,
-                Height = 34,
-                Margin = new Padding(8, 10, 0, 2),
-                Padding = new Padding(0, 10, 0, 0),
+                Height = 24,
+                Margin = new Padding(8, 4, 0, 0),
+                Padding = new Padding(0, 6, 0, 0),
                 Font = Theme.Font(7.4F, FontStyle.Bold),
                 ForeColor = Theme.Subtle,
                 TextAlign = ContentAlignment.MiddleLeft
@@ -218,8 +219,8 @@ namespace EngineerCompass.Native
                 IconText = glyph,
                 Text = text,
                 Width = 204,
-                Height = 48,
-                Margin = new Padding(2, 0, 0, 2),
+                Height = 38,
+                Margin = new Padding(2, 0, 0, 1),
                 Font = Theme.Font(9.6F, FontStyle.Bold)
             };
             item.Click += async (s, e) => await NavigateAsync(item.Key);
@@ -280,6 +281,7 @@ namespace EngineerCompass.Native
                 Font = Theme.Font(7.8F, FontStyle.Bold),
                 Location = new Point(145, 20)
             };
+            _modeBadge = mode;
             ModernButton refresh = new ModernButton
             {
                 Text = "刷新",
@@ -317,6 +319,7 @@ namespace EngineerCompass.Native
             header.Resize += (s, e) => {
                 refresh.Left = header.ClientSize.Width - refresh.Width - 30;
                 messages.Left = refresh.Left - messages.Width - 8;
+                _modeBadge.Left = _pageTitle.Right + 10;
             };
 
             _activity = new ActivityBar { Dock = DockStyle.Bottom, BackColor = Theme.Surface };
@@ -446,6 +449,7 @@ namespace EngineerCompass.Native
                     _pageSubtitle.Text = "掌握竞赛节奏与项目进展";
                     break;
             }
+            _modeBadge.Left = _pageTitle.Right + 10;
         }
 
         private void ApplyUser()

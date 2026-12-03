@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -57,6 +58,13 @@ namespace EngineerCompass.Native
                 if (!string.IsNullOrWhiteSpace(resizeMainScreenshot))
                 {
                     RunResponsiveMainScreenshot(state, resizeMainScreenshot, ArgValue(args, "--page"));
+                    return;
+                }
+
+                string competitionDetailScreenshot = ArgValue(args, "--screenshot-competition-detail");
+                if (!string.IsNullOrWhiteSpace(competitionDetailScreenshot))
+                {
+                    RunCompetitionDetailScreenshot(state, competitionDetailScreenshot);
                     return;
                 }
 
@@ -206,6 +214,25 @@ namespace EngineerCompass.Native
                 Application.DoEvents();
                 await Task.Delay(500);
                 CaptureVisibleForm(form, Path.Combine(dir, stem + "-large.png"));
+                form.Close();
+            };
+            Application.Run(form);
+        }
+
+        private static void RunCompetitionDetailScreenshot(AppState state, string path)
+        {
+            List<Dictionary<string, object>> rows = state.Api.GetRowsAsync("/competition").GetAwaiter().GetResult();
+            if (rows.Count == 0) throw new Exception("竞赛库没有可用于截图的数据");
+            int id = JsonUtil.Int(rows[0], "id");
+            Dictionary<string, object> detail = state.Api.GetObjectAsync("/competition/" + id).GetAwaiter().GetResult();
+            CompetitionDetailDialog form = new CompetitionDetailDialog(state, detail);
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(20, 20);
+            form.ShowInTaskbar = false;
+            form.TopMost = true;
+            form.Shown += async (s, e) => {
+                await Task.Delay(1200);
+                CaptureVisibleForm(form, Path.GetFullPath(path));
                 form.Close();
             };
             Application.Run(form);

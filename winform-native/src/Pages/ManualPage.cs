@@ -187,9 +187,15 @@ namespace EngineerCompass.Native
                 Location = new Point(25, 140)
             };
             hero.Controls.AddRange(new Control[] { eyebrow, title, desc, stats });
+            hero.Resize += (s, e) => {
+                desc.Width = Math.Max(220, hero.ClientSize.Width - 50);
+                desc.Height = MeasureWrappedHeight(desc.Text, desc.Font, desc.Width);
+                stats.Top = desc.Bottom + 10;
+                hero.Height = Math.Max(174, stats.Bottom + 18);
+            };
             AppendDock(hero);
 
-            FlowLayoutPanel cats = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 382, AutoScroll = false, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(0, 6, 0, 0) };
+            FlowLayoutPanel cats = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 420, AutoScroll = false, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(0, 6, 0, 0) };
             foreach (Dictionary<string, object> cat in _categories) cats.Controls.Add(CategoryCard(cat));
             AppendDock(cats);
 
@@ -202,17 +208,22 @@ namespace EngineerCompass.Native
         private Control CategoryCard(Dictionary<string, object> cat)
         {
             Color color = CategoryColor(cat);
-            RoundedPanel card = new RoundedPanel { Size = new Size(288, 110), Margin = new Padding(0, 0, 10, 10), BorderColor = Theme.Border, Cursor = Cursors.Hand };
+            RoundedPanel card = new RoundedPanel { Size = new Size(288, 126), Margin = new Padding(0, 0, 10, 10), BorderColor = Theme.Border, Cursor = Cursors.Hand };
             Label bar = new Label { BackColor = color, Size = new Size(4, 62), Location = new Point(0, 17) };
             Label title = new Label { Text = JsonUtil.Str(cat, "title"), Font = Theme.Font(10.5F, FontStyle.Bold), ForeColor = Theme.Text, AutoSize = true, Location = new Point(16, 14) };
-            Label desc = new Label { Text = JsonUtil.Str(cat, "description"), Font = Theme.Font(8.5F), ForeColor = Theme.Muted, AutoSize = false, Size = new Size(250, 40), Location = new Point(17, 43) };
-            Label count = new Label { Text = CountCategory(JsonUtil.Str(cat, "id")) + " 篇说明  ›", Font = Theme.Font(8.3F), ForeColor = color, AutoSize = true, Location = new Point(17, 87) };
+            Label desc = new Label { Text = JsonUtil.Str(cat, "description"), Font = Theme.Font(8.5F), ForeColor = Theme.Muted, AutoSize = true, MaximumSize = new Size(250, 0), Location = new Point(17, 43) };
+            Label count = new Label { Text = CountCategory(JsonUtil.Str(cat, "id")) + " 篇说明  ›", Font = Theme.Font(8.3F), ForeColor = color, AutoSize = true, Location = new Point(17, 96) };
             EventHandler click = (s, e) => {
                 int index = _categories.IndexOf(cat) + 1;
                 if (index >= 0 && index < _categoryList.Items.Count) _categoryList.SelectedIndex = index;
             };
             card.Click += click; title.Click += click; desc.Click += click; count.Click += click;
             card.Controls.AddRange(new Control[] { bar, title, desc, count });
+            card.Resize += (s, e) => {
+                desc.MaximumSize = new Size(Math.Max(160, card.ClientSize.Width - 38), 0);
+                count.Top = Math.Max(90, desc.Bottom + 5);
+                card.Height = Math.Max(126, count.Bottom + 12);
+            };
             return card;
         }
 
@@ -252,7 +263,7 @@ namespace EngineerCompass.Native
 
         private Control ArticleRow(Dictionary<string, object> article)
         {
-            RoundedPanel row = new RoundedPanel { Dock = DockStyle.Top, Height = 84, Margin = new Padding(0, 0, 0, 8), BorderColor = Theme.Border, Cursor = Cursors.Hand };
+            RoundedPanel row = new RoundedPanel { Dock = DockStyle.Top, Height = 94, Margin = new Padding(0, 0, 0, 8), BorderColor = Theme.Border, Cursor = Cursors.Hand };
             Dictionary<string, object> cat = _categories.FirstOrDefault(x => JsonUtil.Str(x, "id") == JsonUtil.Str(article, "category"));
             Color color = cat == null ? Theme.Primary : CategoryColor(cat);
             Label bar = new Label { BackColor = color, Size = new Size(4, 50), Location = new Point(0, 11) };
@@ -271,13 +282,16 @@ namespace EngineerCompass.Native
                 Font = Theme.Font(8.4F),
                 ForeColor = Theme.Muted,
                 AutoSize = false,
-                Size = new Size(650, 22),
-                Location = new Point(20, 57)
+                Size = new Size(650, 30),
+                Location = new Point(20, 58)
             };
             Label arrow = new Label { Text = "›", Font = Theme.Font(18F), ForeColor = Theme.Subtle, AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(760, 25) };
             EventHandler click = (s, e) => ShowArticle(article);
             row.Click += click; title.Click += click; meta.Click += click; summary.Click += click; arrow.Click += click;
-            row.Resize += (s, e) => arrow.Left = row.ClientSize.Width - 30;
+            row.Resize += (s, e) => {
+                arrow.Left = row.ClientSize.Width - 30;
+                summary.Width = Math.Max(180, row.ClientSize.Width - 80);
+            };
             row.Controls.AddRange(new Control[] { bar, title, meta, summary, arrow });
             return row;
         }
@@ -289,13 +303,13 @@ namespace EngineerCompass.Native
             _contentHost.Controls.Clear();
             Dictionary<string, object> cat = _categories.FirstOrDefault(x => JsonUtil.Str(x, "id") == JsonUtil.Str(article, "category"));
             Color color = cat == null ? Theme.Primary : CategoryColor(cat);
-            RoundedPanel head = new RoundedPanel { Dock = DockStyle.Top, Height = 198, BorderColor = Theme.Border, Padding = new Padding(24) };
+            RoundedPanel head = new RoundedPanel { Dock = DockStyle.Top, Height = 216, BorderColor = Theme.Border, Padding = new Padding(24) };
             LinkLabel back = new LinkLabel { Text = "← 返回说明", AutoSize = true, Location = new Point(22, 14), LinkColor = Theme.Muted };
             back.LinkClicked += (s, e) => RenderHomeOrList();
             Label category = new Label { Text = cat == null ? "说明" : JsonUtil.Str(cat, "title"), ForeColor = color, Font = Theme.Font(8.2F, FontStyle.Bold), AutoSize = true, Location = new Point(24, 45) };
-            Label title = new Label { Text = JsonUtil.Str(article, "title"), ForeColor = Theme.Text, Font = Theme.Font(22F, FontStyle.Bold), AutoSize = false, Size = new Size(780, 42), Location = new Point(22, 68) };
-            Label summary = new Label { Text = JsonUtil.Str(article, "summary"), ForeColor = Theme.Muted, Font = Theme.Font(9F), AutoSize = false, Size = new Size(830, 42), Location = new Point(24, 112) };
-            Label meta = new Label { Text = "约 " + JsonUtil.Int(article, "readMinutes") + " 分钟  ·  更新于 " + JsonUtil.Str(article, "updated"), ForeColor = Theme.Subtle, Font = Theme.Font(8.2F), AutoSize = true, Location = new Point(24, 168) };
+            Label title = new Label { Text = JsonUtil.Str(article, "title"), ForeColor = Theme.Text, Font = Theme.Font(21F, FontStyle.Bold), AutoSize = false, Size = new Size(780, 48), Location = new Point(22, 68) };
+            Label summary = new Label { Text = JsonUtil.Str(article, "summary"), ForeColor = Theme.Muted, Font = Theme.Font(9F), AutoSize = false, Size = new Size(830, 44), Location = new Point(24, 120) };
+            Label meta = new Label { Text = "约 " + JsonUtil.Int(article, "readMinutes") + " 分钟  ·  更新于 " + JsonUtil.Str(article, "updated"), ForeColor = Theme.Subtle, Font = Theme.Font(8.2F), AutoSize = true, Location = new Point(24, 176) };
             ModernButton bookmark = new ModernButton
             {
                 Text = _bookmarks.Contains(JsonUtil.Str(article, "id")) ? "★ 已收藏" : "☆ 收藏",
@@ -312,7 +326,17 @@ namespace EngineerCompass.Native
                 ToggleBookmark(JsonUtil.Str(article, "id"));
                 bookmark.Text = _bookmarks.Contains(JsonUtil.Str(article, "id")) ? "★ 已收藏" : "☆ 收藏";
             };
-            head.Resize += (s, e) => { bookmark.Left = head.ClientSize.Width - bookmark.Width - 22; summary.Width = head.ClientSize.Width - 48; };
+            head.Resize += (s, e) => {
+                bookmark.Left = head.ClientSize.Width - bookmark.Width - 22;
+                int width = Math.Max(280, head.ClientSize.Width - 48);
+                title.Width = width;
+                title.Height = Math.Max(48, MeasureWrappedHeight(title.Text, title.Font, width));
+                summary.Top = title.Bottom + 4;
+                summary.Width = width;
+                summary.Height = Math.Max(40, MeasureWrappedHeight(summary.Text, summary.Font, width));
+                meta.Top = summary.Bottom + 6;
+                head.Height = Math.Max(216, meta.Bottom + 18);
+            };
             head.Controls.AddRange(new Control[] { back, bookmark, category, title, summary, meta });
             AppendDock(head);
 
@@ -328,6 +352,7 @@ namespace EngineerCompass.Native
                 BackColor = Theme.PrimarySoft,
                 Margin = new Padding(0, 0, 0, 10)
             };
+            lead.Resize += (s, e) => lead.Height = Math.Max(58, MeasureWrappedHeight(lead.Text, lead.Font, lead.Width - 36) + 20);
             AppendDock(lead);
 
             foreach (Dictionary<string, object> section in JsonUtil.Rows(article, "sections"))
@@ -341,11 +366,18 @@ namespace EngineerCompass.Native
                 AppendDock(faqTitle);
                 foreach (Dictionary<string, object> faq in faqs)
                 {
-                    RoundedPanel f = new RoundedPanel { Dock = DockStyle.Top, Height = 78, BorderColor = Theme.Border, Padding = new Padding(16, 10, 16, 10) };
-                    Label q = new Label { Text = "Q  " + JsonUtil.Str(faq, "q"), Font = Theme.Font(9F, FontStyle.Bold), ForeColor = Theme.Text, AutoSize = false, Size = new Size(820, 22), Dock = DockStyle.Top };
-                    Label a = new Label { Text = JsonUtil.Str(faq, "a"), Font = Theme.Font(8.6F), ForeColor = Theme.Muted, AutoSize = false, Size = new Size(820, 38), Dock = DockStyle.Top };
-                    f.Controls.Add(a);
-                    f.Controls.Add(q);
+                    RoundedPanel f = new RoundedPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(0, 70), BorderColor = Theme.Border, Padding = new Padding(16, 10, 16, 10) };
+                    FlowLayoutPanel faqBody = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+                    Label q = new Label { Text = "Q  " + JsonUtil.Str(faq, "q"), Font = Theme.Font(9F, FontStyle.Bold), ForeColor = Theme.Text, AutoSize = true, MaximumSize = new Size(820, 0), Margin = new Padding(0, 0, 0, 5) };
+                    Label a = new Label { Text = JsonUtil.Str(faq, "a"), Font = Theme.Font(8.6F), ForeColor = Theme.Muted, AutoSize = true, MaximumSize = new Size(820, 0), Margin = new Padding(0) };
+                    faqBody.Controls.Add(q);
+                    faqBody.Controls.Add(a);
+                    faqBody.Resize += (s, e) => {
+                        int width = Math.Max(220, faqBody.ClientSize.Width - 2);
+                        q.MaximumSize = new Size(width, 0);
+                        a.MaximumSize = new Size(width, 0);
+                    };
+                    f.Controls.Add(faqBody);
                     AppendDock(f);
                 }
             }
@@ -407,7 +439,13 @@ namespace EngineerCompass.Native
                 }
             }
             body.Resize += (s, e) => {
-                foreach (Control c in body.Controls) c.Width = Math.Max(500, body.ClientSize.Width - 4);
+                int width = Math.Max(220, body.ClientSize.Width - 4);
+                foreach (Control c in body.Controls)
+                {
+                    c.Width = width;
+                    Label label = c as Label;
+                    if (label != null) label.MaximumSize = new Size(width, 0);
+                }
             };
             card.Controls.Add(body);
             card.Controls.Add(title);
@@ -419,13 +457,24 @@ namespace EngineerCompass.Native
             return new Label
             {
                 Text = text,
-                AutoSize = false,
-                Height = Math.Max(30, (text.Count(c => c == '\n') + 1) * 24 + 10),
+                AutoSize = true,
+                MaximumSize = new Size(800, 0),
                 Width = 800,
                 Font = Theme.Font(mono ? 8.7F : 9F, mono ? FontStyle.Regular : FontStyle.Regular),
                 ForeColor = Theme.Muted,
                 Margin = new Padding(0, 0, 0, 8)
             };
+        }
+
+        private int MeasureWrappedHeight(string text, Font font, int width)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return font.Height + 4;
+            Size measured = TextRenderer.MeasureText(
+                text,
+                font,
+                new Size(Math.Max(80, width), int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            return Math.Max(font.Height + 4, measured.Height + 4);
         }
 
         private string ArticleText(Dictionary<string, object> article)
