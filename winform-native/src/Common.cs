@@ -211,6 +211,22 @@ namespace EngineerCompass.Native
             }
             return result;
         }
+
+        public static List<int> Ints(Dictionary<string, object> row, string key)
+        {
+            var result = new List<int>();
+            object[] arr = Get(row, key) as object[];
+            if (arr != null)
+            {
+                foreach (object item in arr)
+                {
+                    int value;
+                    if (item != null && int.TryParse(Convert.ToString(item, CultureInfo.InvariantCulture), out value))
+                        result.Add(value);
+                }
+            }
+            return result;
+        }
     }
 
     public class RoundedPanel : Panel
