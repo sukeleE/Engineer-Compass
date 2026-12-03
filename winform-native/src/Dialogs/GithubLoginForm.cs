@@ -149,11 +149,8 @@ namespace EngineerCompass.Native
                 }
                 if (string.IsNullOrWhiteSpace(_oauthState)) throw new Exception("授权地址缺少 state 参数。");
 
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = url,
-                    UseShellExecute = true
-                });
+                if (!BrowserLauncher.Open(url))
+                    throw new Exception("无法打开系统浏览器，请检查默认浏览器设置。");
                 _status.Text = "浏览器已打开，请完成 GitHub 授权";
                 _detail.Text = "授权完成后返回此窗口，桌面端会自动读取一次性登录结果。请不要关闭当前窗口。";
                 _pollTimer = new Timer { Interval = 1500 };
