@@ -1,0 +1,8 @@
+bin/
+tools/*.exe
+.tmp/
+*.user
+preview-*.png
+preview-*.txt
+data/
+EngineerCompass-Native-Windows-x64.zip

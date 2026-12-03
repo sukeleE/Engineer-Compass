@@ -23,7 +23,9 @@ const redirectUri = (req) => {
 // state 内存表（5 分钟、一次性）：bind 定位本站账号，login 标记一键登录；origin 是回调页同源目标。
 // origin 只从服务端 redirect_uri 推导，**绝不读请求 Origin/Referer 头**，防 token postMessage 给攻击者源。
 const stateMap = new Map();
+const desktopResults = new Map();
 const STATE_TTL = 5 * 60 * 1000;
+const DESKTOP_RESULT_TTL = 3 * 60 * 1000;
 function newState(ent) {
   if (stateMap.size > 200) {
     const now = Date.now();
@@ -197,15 +199,36 @@ r.get('/oauth/login', (req, res) => {
     return res.status(400).json({ error: '未启用 GitHub 登录（服务端未配置 GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET）' });
   }
   const ruri = redirectUri(req);
-  const state = newState({ intent: 'login', origin: new URL(ruri).origin });
+  const state = newState({
+    intent: 'login',
+    origin: new URL(ruri).origin,
+    desktop: req.query.desktop === '1',
+  });
   res.json({ url: authorizeUrl(state, ruri) });
+});
+
+// 桌面端原生 OAuth：浏览器完成授权后，客户端用一次性 state 取回登录令牌。
+// state 只由服务端生成、单次消费、3 分钟内有效；令牌不进入 URL。
+r.get('/oauth/desktop-result', (req, res) => {
+  const state = String(req.query.state || '');
+  const ent = desktopResults.get(state);
+  if (!ent) return res.json({ pending: true });
+  if (ent.exp <= Date.now()) {
+    desktopResults.delete(state);
+    return res.json({ pending: false, error: '授权结果已过期，请重新登录' });
+  }
+  desktopResults.delete(state);
+  return res.json(ent.error
+    ? { pending: false, error: ent.error }
+    : { pending: false, token: ent.token, user: ent.user });
 });
 
 // GET /api/github/oauth/callback — 无鉴权；换 token、拉身份，按 intent 绑定或登录；回执 HTML 通知 opener
 r.get('/oauth/callback', async (req, res) => {
   let origin = '*';
+  const stateKey = String(req.query.state || '');
   try {
-    const st = takeState(String(req.query.state || ''));
+    const st = takeState(stateKey);
     if (!req.query.code) {
       return res.status(400).send(callbackHtml({
         kind: 'error', message: '回调缺少 code 参数，请重新发起 GitHub 授权',
@@ -292,6 +315,18 @@ r.get('/oauth/callback', async (req, res) => {
     db.prepare('INSERT INTO session (token, user_id) VALUES (?,?)').run(token, user.id);
     req.user = { id: user.id, username: user.username };
     logAudit(req, 'github-login', gh.login, { via, github_id: gh.id });
+    if (st.desktop) {
+      desktopResults.set(stateKey, {
+        token,
+        user: userCard(user),
+        exp: Date.now() + DESKTOP_RESULT_TTL,
+      });
+      return res.send(callbackHtml({
+        kind: 'success',
+        message: `已完成 GitHub 登录：@${gh.login}。请返回 Engineer-Compass 桌面端。`,
+        targetOrigin: st.origin,
+      }));
+    }
     return res.send(callbackHtml({
       kind: 'success', message: `已通过 GitHub 登录：@${gh.login}，窗口即将关闭`,
       post: { type: 'github-login', token, user: userCard(user) },
@@ -300,6 +335,12 @@ r.get('/oauth/callback', async (req, res) => {
   } catch (e) {
     console.error('GitHub OAuth 回调失败：', e.message);
     const message = friendlyError(e);
+    if (stateKey) {
+      desktopResults.set(stateKey, {
+        error: message,
+        exp: Date.now() + DESKTOP_RESULT_TTL,
+      });
+    }
     return res.status(400).send(callbackHtml({
       kind: 'error', message,
       post: { type: 'github-oauth-error', message },

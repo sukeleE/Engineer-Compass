@@ -1,0 +1,210 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace EngineerCompass.Native
+{
+    internal static class Program
+    {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            try
+            {
+                TraceRun("main-start");
+                try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                MaterialTheme.Apply();
+                Application.ThreadException += (s, e) => WriteCrash(e.Exception);
+                AppDomain.CurrentDomain.UnhandledException += (s, e) => WriteCrash(e.ExceptionObject as Exception);
+
+                string apiBase = Environment.GetEnvironmentVariable("EC_API_BASE");
+                AppState state = new AppState(apiBase);
+
+                string screenshot = ArgValue(args, "--screenshot");
+                if (!string.IsNullOrWhiteSpace(screenshot))
+                {
+                    string page = ArgValue(args, "--page");
+                    if (string.IsNullOrWhiteSpace(page)) page = "home";
+                    TraceRun("screenshot-mode " + page);
+                    RunScreenshot(state, page, screenshot);
+                    return;
+                }
+
+                string loginScreenshot = ArgValue(args, "--screenshot-login");
+                if (!string.IsNullOrWhiteSpace(loginScreenshot))
+                {
+                    RunLoginScreenshot(state, loginScreenshot, false);
+                    return;
+                }
+
+                string emailScreenshot = ArgValue(args, "--screenshot-login-email");
+                if (!string.IsNullOrWhiteSpace(emailScreenshot))
+                {
+                    RunLoginScreenshot(state, emailScreenshot, true);
+                    return;
+                }
+
+                string githubScreenshot = ArgValue(args, "--screenshot-github");
+                if (!string.IsNullOrWhiteSpace(githubScreenshot))
+                {
+                    RunGithubScreenshot(state, githubScreenshot);
+                    return;
+                }
+
+                Application.Run(new StartupForm(state));
+            }
+            catch (Exception ex)
+            {
+                WriteCrash(ex);
+            }
+        }
+
+        private static void WriteCrash(Exception ex)
+        {
+            try
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log");
+                File.WriteAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n" + (ex == null ? "unknown" : ex.ToString()));
+            }
+            catch { }
+        }
+
+        private static void TraceRun(string text)
+        {
+            if (Environment.GetEnvironmentVariable("EC_DEBUG_TRACE") != "1") return;
+            try
+            {
+                File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "trace.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " " + text + "\r\n");
+            }
+            catch { }
+        }
+
+        private static void RunLoginScreenshot(AppState state, string path, bool emailMode)
+        {
+            LoginForm form = new LoginForm(state);
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-32000, -32000);
+            form.ShowInTaskbar = false;
+            form.Shown += async (s, e) => {
+                if (emailMode)
+                {
+                    await Task.Delay(200);
+                    try { form.ShowEmailLoginMode(); }
+                    catch (Exception ex)
+                    {
+                        try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "email-mode-error.log"), ex.ToString()); } catch { }
+                    }
+                }
+                await Task.Delay(3500);
+                try
+                {
+                    string fullPath = Path.GetFullPath(path);
+                    string dir = Path.GetDirectoryName(fullPath);
+                    if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                    using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
+                    {
+                        form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height));
+                        bitmap.Save(fullPath, ImageFormat.Png);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    WriteCrash(ex);
+                }
+                finally
+                {
+                    form.Close();
+                }
+            };
+            Application.Run(form);
+        }
+
+        private static void RunGithubScreenshot(AppState state, string path)
+        {
+            GithubLoginForm form = new GithubLoginForm(state);
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-32000, -32000);
+            form.ShowInTaskbar = false;
+            form.Shown += async (s, e) => {
+                await Task.Delay(9000);
+                try
+                {
+                    string fullPath = Path.GetFullPath(path);
+                    using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
+                    {
+                        form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height));
+                        bitmap.Save(fullPath, ImageFormat.Png);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    WriteCrash(ex);
+                }
+                finally
+                {
+                    form.Close();
+                }
+            };
+            Application.Run(form);
+        }
+
+        private static void RunScreenshot(AppState state, string page, string path)
+        {
+            try { File.WriteAllText(Path.GetFullPath(path) + ".page.txt", page); } catch { }
+            MainForm form = new MainForm(state, page);
+            TraceRun("mainform-created");
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-32000, -32000);
+            form.ShowInTaskbar = false;
+            form.ClientSize = new Size(1600, 980);
+            form.Shown += async (s, e) => {
+                TraceRun("mainform-shown");
+                await Task.Delay(500);
+                await Task.Delay(12000);
+                TraceRun("bitmap-start");
+                try
+                {
+                    string fullPath = Path.GetFullPath(path);
+                    string dir = Path.GetDirectoryName(fullPath);
+                    if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                    using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
+                    {
+                        form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height));
+                        bitmap.Save(fullPath, ImageFormat.Png);
+                    }
+                    TraceRun("bitmap-saved");
+                }
+                catch (Exception ex)
+                {
+                    WriteCrash(ex);
+                }
+                finally
+                {
+                    form.Close();
+                }
+            };
+            Application.Run(form);
+        }
+
+        private static string ArgValue(string[] args, string name)
+        {
+            if (args == null) return "";
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    return args[i + 1];
+            }
+            return "";
+        }
+    }
+}
