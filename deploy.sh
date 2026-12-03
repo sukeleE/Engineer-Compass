@@ -30,7 +30,13 @@ echo "✅ 代码已更新（当前: $(git log --oneline -1)）"
 #    启动参数无需传 env（PM2 fork 模式会吞 --node-args，勿再依赖）
 cd "$BACKEND_DIR"
 npm install --omit=dev
-pm2 restart compass --update-env || pm2 start server.js --name compass --cwd "$BACKEND_DIR"
+if sudo -n pm2 describe compass >/dev/null 2>&1; then
+  sudo -n pm2 restart compass --update-env
+elif pm2 describe compass >/dev/null 2>&1; then
+  pm2 restart compass --update-env
+else
+  pm2 start server.js --name compass --cwd "$BACKEND_DIR"
+fi
 echo "✅ 后端已重启"
 
 # 4. 前端：构建 + 发布到 Nginx
