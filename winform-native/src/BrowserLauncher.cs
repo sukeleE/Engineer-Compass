@@ -1,29 +1,55 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
-using System.Windows.Forms;
 
 namespace EngineerCompass.Native
 {
     internal static class BrowserLauncher
     {
-        [DllImport("user32.dll")]
-        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        private const int SW_SHOW = 5;
+        private const int SW_RESTORE = 9;
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
         [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int command);
+        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowTextLength(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindowAsync(IntPtr hWnd, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
 
         public static string LastError { get; private set; }
         public static string LastStrategy { get; private set; }
         public static string LastCommand { get; private set; }
+        public static string LastWindowTitle { get; private set; }
 
         public static bool Open(string url)
         {
             LastError = "";
             LastStrategy = "";
             LastCommand = "";
+            LastWindowTitle = "";
             if (string.IsNullOrWhiteSpace(url))
             {
                 LastError = "授权地址为空。";
@@ -69,6 +95,7 @@ namespace EngineerCompass.Native
                 LastStrategy = "系统默认浏览器";
                 LastCommand = url;
                 Process.Start(info);
+                FocusBrowserWindow("github.com");
                 return true;
             }
             catch (Exception ex)
@@ -92,7 +119,6 @@ namespace EngineerCompass.Native
         {
             try
             {
-                DateTime startedAt = DateTime.Now;
                 ProcessStartInfo info = new ProcessStartInfo
                 {
                     FileName = executable,
@@ -103,7 +129,7 @@ namespace EngineerCompass.Native
                 LastStrategy = strategy;
                 LastCommand = executable + " " + arguments;
                 Process.Start(info);
-                FocusBrowserWindow(Path.GetFileNameWithoutExtension(executable), startedAt);
+                FocusBrowserWindow("github.com");
                 return true;
             }
             catch (Exception ex)
@@ -120,32 +146,113 @@ namespace EngineerCompass.Native
             return "";
         }
 
-        private static void FocusBrowserWindow(string processName, DateTime startedAt)
+        private static void FocusBrowserWindow(string titleHint)
         {
             ThreadPool.QueueUserWorkItem(delegate {
-                for (int attempt = 0; attempt < 20; attempt++)
+                try
                 {
-                    Thread.Sleep(400);
-                    try
+                    string[] hints = string.IsNullOrWhiteSpace(titleHint)
+                        ? new[] { "github" }
+                        : new[] { titleHint, "github" };
+                    AppendLog("focus-start hint=" + titleHint);
+                    for (int attempt = 0; attempt < 30; attempt++)
                     {
-                        foreach (Process process in Process.GetProcessesByName(processName))
+                        Thread.Sleep(attempt == 0 ? 250 : 350);
+                        foreach (string hint in hints)
                         {
-                            try
+                            List<WindowCandidate> matches = FindWindows(hint);
+                            if (matches.Count == 0) continue;
+                            AppendLog("focus-found hint=" + hint + " count=" + matches.Count);
+                            foreach (WindowCandidate candidate in matches)
                             {
-                                if (process.StartTime < startedAt.AddSeconds(-2)) continue;
-                                process.Refresh();
-                                if (process.MainWindowHandle == IntPtr.Zero) continue;
-                                ShowWindow(process.MainWindowHandle, 9);
-                                SetForegroundWindow(process.MainWindowHandle);
-                                return;
+                                if (RestoreAndFocus(candidate.Handle))
+                                {
+                                    LastWindowTitle = candidate.Title;
+                                    AppendLog("focused title=" + candidate.Title
+                                        + " process=" + candidate.ProcessName
+                                        + " pid=" + candidate.ProcessId);
+                                    return;
+                                }
                             }
-                            catch { }
-                            finally { process.Dispose(); }
                         }
                     }
-                    catch { }
+                    AppendLog("focus-window-not-found hint=" + titleHint);
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("focus-error " + ex);
                 }
             });
+        }
+
+        private static List<WindowCandidate> FindWindows(string hint)
+        {
+            List<WindowCandidate> rows = new List<WindowCandidate>();
+            EnumWindows(delegate(IntPtr handle, IntPtr param) {
+                int length = GetWindowTextLength(handle);
+                if (length <= 0) return true;
+                StringBuilder title = new StringBuilder(length + 1);
+                GetWindowText(handle, title, title.Capacity);
+                string text = title.ToString();
+                if (text.IndexOf(hint, StringComparison.OrdinalIgnoreCase) < 0) return true;
+
+                uint pid;
+                GetWindowThreadProcessId(handle, out pid);
+                string processName = "";
+                try
+                {
+                    using (Process process = Process.GetProcessById((int)pid))
+                        processName = process.ProcessName;
+                }
+                catch { processName = "unknown"; }
+
+                rows.Add(new WindowCandidate
+                {
+                    Handle = handle,
+                    Title = text,
+                    ProcessId = (int)pid,
+                    ProcessName = processName
+                });
+                return true;
+            }, IntPtr.Zero);
+            return rows;
+        }
+
+        private static bool RestoreAndFocus(IntPtr handle)
+        {
+            try
+            {
+                if (IsIconic(handle)) ShowWindowAsync(handle, SW_RESTORE);
+                ShowWindowAsync(handle, SW_SHOW);
+                ShowWindowAsync(handle, SW_RESTORE);
+                SetForegroundWindow(handle);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppendLog("restore-error " + ex);
+                return false;
+            }
+        }
+
+        private static void AppendLog(string text)
+        {
+            try
+            {
+                string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "browser-window.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + text + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        private sealed class WindowCandidate
+        {
+            public IntPtr Handle { get; set; }
+            public string Title { get; set; }
+            public int ProcessId { get; set; }
+            public string ProcessName { get; set; }
         }
     }
 }
