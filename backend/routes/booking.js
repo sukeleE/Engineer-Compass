@@ -1350,8 +1350,7 @@ function bookingPerm(b, req, p) {
     canApprove: manager && b.status === 'pending' && (!!isSuperAdmin(req.user) || b.booker_id !== req.user.id),
     canReject: manager && b.status === 'pending' && (!!isSuperAdmin(req.user) || b.booker_id !== req.user.id),
     canCancel: active && (b.booker_id === req.user.id || manager),
-    canComplete: b.status === 'confirmed' && (mine || manager) &&
-      (!!b.item_kind || b.use_mode === 'temporary' || nowSlot() >= b.start_time),
+    canComplete: b.status === 'confirmed' && (mine || manager),
     isManager: manager,
   };
 }
@@ -1657,8 +1656,6 @@ r.post('/bookings/:id/complete', ah((req, res) => {
     'SELECT 1 FROM booking_participant WHERE booking_id = ? AND user_id = ?'
   ).get(b.id, req.user.id);
   if (!mine && !manager) throw new HttpError(403, '只有预约参与者或项目负责人可以登记归还');
-  if (!b.item_kind && nowSlot() < b.start_time) throw new HttpError(400, '预约尚未开始，不能登记使用完成');
-
   const image = String(req.body?.return_image || '');
   if (image && !image.startsWith('data:image/')) throw new HttpError(400, '归还照片格式不正确');
   if (image.length > 400000) throw new HttpError(400, '归还照片过大，请重新拍摄');

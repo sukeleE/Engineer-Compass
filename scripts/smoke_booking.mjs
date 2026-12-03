@@ -728,12 +728,11 @@ try {
 
   const longB = (await api(`/booking/projects/${P.id}/bookings`, { method: 'POST', token: tB,
     body: { resource_id: itemA.id, start_time: slot(9, 9), end_time: slot(9, 10), qty: 1, source: 'solo' } })).booking;
-  db.prepare('UPDATE booking SET start_time = ?, end_time = ? WHERE id = ?')
-    .run(slot(-1, 9), slot(-1, 10), longB.id);
+  ok('已确认预约未到开始时间也显示使用完成权限', longB.perm.canComplete === true, longB.perm);
   g = await expect(`/booking/bookings/${longB.id}/complete`, 200, { method: 'POST', token: tB, body: {
     return_image: IMG, return_thumb: IMG,
   } });
-  ok('长期预约使用结束可上传照片登记归还', g.ok && g.data.booking.status === 'completed' &&
+  ok('普通预约可直接确认使用完成并释放占用', g.ok && g.data.booking.status === 'completed' &&
     !!g.data.booking.return_time, g.data);
 
   // ---------- 9. 多人：组队/临时选人/封禁/搜索/我的 ----------

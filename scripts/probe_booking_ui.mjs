@@ -269,7 +269,7 @@ try {
   await returnBtn.click();
   const returnDialog = dlg(pageA);
   await returnDialog.getByText('照片为可选项').waitFor({ timeout: 5000 });
-  await returnDialog.getByRole('button', { name: '确认归还' }).click();
+  await returnDialog.getByRole('button', { name: '确认使用完成' }).click();
   await pageA.getByText('使用完成，归还登记成功').waitFor({ timeout: 8000 });
   await returnBtn.waitFor({ state: 'hidden', timeout: 8000 });
   ok('资源卡可直接完成无图归还', (await returnBtn.count()) === 0);
@@ -390,6 +390,19 @@ try {
   await row13.waitFor();
   await row13.getByRole('button', { name: '通过' }).click();
   await pageA.getByText('已通过').waitFor({ timeout: 8000 });
+
+  // 已确认预约在记录列表直接提供“使用完成”，打开统一确认弹窗
+  await pageA.locator('.filter-bar .el-select').first().click();
+  await pageA.locator('.el-select-dropdown:visible .el-select-dropdown__item', { hasText: '使用中' }).click();
+  const quickCompleteBtn = pageA.locator('.rq-table tbody tr').first().getByRole('button', { name: '使用完成' });
+  await quickCompleteBtn.waitFor({ timeout: 8000 });
+  ok('已确认预约记录直接显示使用完成按钮', await quickCompleteBtn.isVisible());
+  await quickCompleteBtn.click();
+  await dlg(pageA).getByText('使用完成确认').waitFor({ timeout: 5000 });
+  ok('使用完成按钮打开统一确认弹窗',
+    await dlg(pageA).getByRole('button', { name: '确认使用完成' }).isVisible());
+  await dlg(pageA).getByRole('button', { name: '取消' }).click();
+
   await pageA.locator('.tabchip', { hasText: '周视图' }).click();
   const blue13 = pageA.locator(`.wg-block.st-confirmed[title*="${D} 13:00"]`);
   await blue13.first().waitFor({ timeout: 8000 });

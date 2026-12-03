@@ -101,6 +101,8 @@
                   link type="success" size="small" :loading="actingId === b.id" @click="quickApprove(b)">通过</el-button>
                 <el-button v-if="b.status === 'pending' && b.perm?.canReject"
                   link type="danger" size="small" @click="quickReject(b)">驳回</el-button>
+                <el-button v-if="b.status === 'confirmed' && b.perm?.canComplete"
+                  link type="success" size="small" @click="returnBooking = b">使用完成</el-button>
                 <el-button link type="primary" size="small" @click="openDetail(b.id)">详情</el-button>
               </td>
             </tr>
@@ -163,6 +165,8 @@
 
     <!-- 详情弹窗 -->
     <BookingDetailDialog v-if="detailId" :id="detailId" @close="detailId = null" @changed="onDataChanged" />
+    <BookingReturnDialog v-if="returnBooking" :booking="returnBooking"
+      @close="returnBooking = null" @done="onQuickComplete" />
 
     <!-- 资源详情 -->
     <ResourceDetailDialog v-if="detailResource" :resource="detailResource" @close="detailResource = null" />
@@ -181,6 +185,7 @@ import ResourcePanel from './ResourcePanel.vue';
 import TeamPanel from './TeamPanel.vue';
 import BookingDialog from './BookingDialog.vue';
 import BookingDetailDialog from './BookingDetailDialog.vue';
+import BookingReturnDialog from './BookingReturnDialog.vue';
 import ResourceDetailDialog from './ResourceDetailDialog.vue';
 import { MODE_ZH, STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, fmtDate, mondayOf, parseLocal } from '../../utils/booking.js';
 
@@ -214,6 +219,7 @@ const managerSearching = ref(false);
 
 const bookingInitial = ref(null);
 const detailId = ref(null);
+const returnBooking = ref(null);
 const detailResource = ref(null);
 
 const resourcePanelRef = ref(null);
@@ -306,6 +312,11 @@ function openBooking(initial) {
 function onBookingSaved() {
   bookingInitial.value = null;
   ElMessage({ message: '预约流程已完成', type: 'success', duration: 1200 });
+  onDataChanged();
+}
+async function onQuickComplete() {
+  returnBooking.value = null;
+  await loadBookings();
   onDataChanged();
 }
 function openDetail(v) {

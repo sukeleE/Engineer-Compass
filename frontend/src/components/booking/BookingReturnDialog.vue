@@ -1,12 +1,12 @@
 <template>
-  <el-dialog model-value title="归还登记" width="460px" append-to-body destroy-on-close @close="emit('close')">
-    <p class="br-tip">照片为可选项。上传照片便于后续核对，也可以直接确认归还。</p>
+  <el-dialog model-value title="使用完成确认" width="460px" append-to-body destroy-on-close @close="emit('close')">
+    <p class="br-tip">确认后该预约或临时借用将立即结束并释放占用。照片为可选项，可直接确认完成。</p>
     <div class="br-target" v-if="booking">{{ booking.resource_name || '资源借用' }}</div>
     <div class="br-upload" @click="pickPhoto">
       <img v-if="image" :src="image" alt="归还照片预览" />
       <div v-else class="br-empty">
         <span>📷</span>
-        <b>拍摄或选择归还照片（可选）</b>
+        <b>拍摄或选择使用完成照片（可选）</b>
       </div>
       <span v-if="image" class="br-retake">重新选择</span>
     </div>
@@ -14,7 +14,7 @@
     <el-button v-if="image" link type="danger" size="small" @click="image = ''">移除照片</el-button>
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="busy" @click="submit">确认归还</el-button>
+      <el-button type="primary" :loading="busy" @click="submit">确认使用完成</el-button>
     </template>
   </el-dialog>
 </template>
