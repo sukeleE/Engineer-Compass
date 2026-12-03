@@ -15,11 +15,27 @@ namespace EngineerCompass.Native
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int command);
 
+        public static string LastError { get; private set; }
+        public static string LastStrategy { get; private set; }
+        public static string LastCommand { get; private set; }
+
         public static bool Open(string url)
         {
-            if (string.IsNullOrWhiteSpace(url)) return false;
+            LastError = "";
+            LastStrategy = "";
+            LastCommand = "";
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                LastError = "授权地址为空。";
+                return false;
+            }
+
             string profile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "auth-browser");
-            Directory.CreateDirectory(profile);
+            try { Directory.CreateDirectory(profile); }
+            catch (Exception ex)
+            {
+                LastError = "无法创建独立浏览器配置目录：" + ex.Message;
+            }
 
             string edge = FirstExisting(
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
@@ -27,7 +43,11 @@ namespace EngineerCompass.Native
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                     "Microsoft", "Edge", "Application", "msedge.exe"));
             if (!string.IsNullOrWhiteSpace(edge))
-                return StartWithProfile(edge, profile, url);
+            {
+                if (StartWithProfile(edge, profile, url, "Edge 独立窗口")) return true;
+                if (StartWithArgs(edge, "--new-window \"" + url.Replace("\"", "%22") + "\"",
+                    "Edge 新窗口")) return true;
+            }
 
             string chrome = FirstExisting(
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -37,21 +57,38 @@ namespace EngineerCompass.Native
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "Google", "Chrome", "Application", "chrome.exe"));
             if (!string.IsNullOrWhiteSpace(chrome))
-                return StartWithProfile(chrome, profile, url);
+            {
+                if (StartWithProfile(chrome, profile, url, "Chrome 独立窗口")) return true;
+                if (StartWithArgs(chrome, "--new-window \"" + url.Replace("\"", "%22") + "\"",
+                    "Chrome 新窗口")) return true;
+            }
 
             try
             {
-                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+                ProcessStartInfo info = new ProcessStartInfo { FileName = url, UseShellExecute = true };
+                LastStrategy = "系统默认浏览器";
+                LastCommand = url;
+                Process.Start(info);
                 return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法打开浏览器：\r\n" + ex.Message, "GitHub 登录", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                LastError = "系统默认浏览器启动失败：" + ex.Message;
                 return false;
             }
         }
 
-        private static bool StartWithProfile(string executable, string profile, string url)
+        private static bool StartWithProfile(string executable, string profile, string url, string strategy)
+        {
+            return StartWithArgs(
+                executable,
+                "--user-data-dir=\"" + profile + "\""
+                    + " --no-first-run --no-default-browser-check --disable-sync"
+                    + " --app=\"" + url.Replace("\"", "%22") + "\"",
+                strategy);
+        }
+
+        private static bool StartWithArgs(string executable, string arguments, string strategy)
         {
             try
             {
@@ -59,19 +96,19 @@ namespace EngineerCompass.Native
                 ProcessStartInfo info = new ProcessStartInfo
                 {
                     FileName = executable,
-                    Arguments = "--user-data-dir=\"" + profile + "\""
-                        + " --no-first-run --no-default-browser-check --disable-sync"
-                        + " --app=\"" + url.Replace("\"", "%22") + "\"",
+                    Arguments = arguments,
                     UseShellExecute = false,
                     WorkingDirectory = Path.GetDirectoryName(executable)
                 };
+                LastStrategy = strategy;
+                LastCommand = executable + " " + arguments;
                 Process.Start(info);
                 FocusBrowserWindow(Path.GetFileNameWithoutExtension(executable), startedAt);
                 return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法启动独立授权浏览器：\r\n" + ex.Message, "GitHub 登录", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                LastError = strategy + "启动失败：" + ex.Message;
                 return false;
             }
         }

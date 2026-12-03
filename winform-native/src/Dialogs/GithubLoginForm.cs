@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -12,13 +12,18 @@ namespace EngineerCompass.Native
         private readonly AppState _state;
         private readonly Label _status;
         private readonly Label _detail;
+        private readonly TextBox _urlBox;
         private readonly ProgressBar _progress;
-        private readonly ModernButton _retry;
+        private readonly ModernButton _openAuth;
+        private readonly ModernButton _copyUrl;
+        private readonly ModernButton _checkNow;
         private readonly ModernButton _cancel;
         private Timer _pollTimer;
         private string _oauthState;
+        private string _authUrl;
         private int _attempts;
         private bool _closedByUser;
+        private bool _polling;
 
         public string Token { get; private set; }
         public Dictionary<string, object> User { get; private set; }
@@ -31,10 +36,11 @@ namespace EngineerCompass.Native
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(520, 330);
+            ClientSize = new Size(640, 458);
             BackColor = Theme.Background;
             Font = Theme.Font(9F);
             AutoScaleMode = AutoScaleMode.Dpi;
+            Theme.DoubleBuffer(this);
 
             RoundedPanel card = new RoundedPanel { Dock = DockStyle.Fill, Padding = new Padding(28) };
             Label icon = new Label
@@ -61,59 +67,114 @@ namespace EngineerCompass.Native
                 Font = Theme.Font(9.2F),
                 ForeColor = Theme.Muted,
                 AutoSize = false,
-                Size = new Size(390, 42),
-                Location = new Point(98, 62)
+                Size = new Size(470, 42),
+                Location = new Point(98, 64)
             };
-            _detail = new Label
+            Label urlLabel = new Label
             {
-                Text = "桌面端不会嵌入网页。授权在系统浏览器中完成，完成后客户端会自动继续登录。",
-                Font = Theme.Font(8.8F),
-                ForeColor = Theme.Subtle,
-                AutoSize = false,
-                Size = new Size(438, 52),
-                Location = new Point(30, 124)
+                Text = "授权地址",
+                Font = Theme.Font(8.2F, FontStyle.Bold),
+                ForeColor = Theme.Muted,
+                AutoSize = true,
+                Location = new Point(30, 122)
             };
-            _progress = new ProgressBar
+            _urlBox = new TextBox
             {
-                Style = ProgressBarStyle.Marquee,
-                MarqueeAnimationSpeed = 28,
-                Location = new Point(30, 188),
-                Size = new Size(458, 6)
+                Location = new Point(30, 144),
+                Size = new Size(548, 56),
+                Multiline = true,
+                ReadOnly = true,
+                WordWrap = true,
+                ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Theme.Surface,
+                ForeColor = Theme.Text,
+                Font = Theme.Font(8.3F),
+                Text = "正在获取授权地址…"
             };
-            _retry = new ModernButton
+            _urlBox.Click += (s, e) => _urlBox.SelectAll();
+
+            _openAuth = new ModernButton
             {
-                Text = "重新打开授权页",
-                Size = new Size(142, 38),
-                Location = new Point(218, 242),
-                Visible = false
+                Text = "打开授权页",
+                Size = new Size(126, 38),
+                Location = new Point(30, 214)
             };
-            _retry.Tag = _retry.BackColor;
-            _retry.Click += async (s, e) => await StartOAuthAsync();
+            _openAuth.Tag = _openAuth.BackColor;
+            _openAuth.Click += async (s, e) => await OpenAuthAsync();
+            _copyUrl = new ModernButton
+            {
+                Text = "复制链接",
+                Size = new Size(104, 38),
+                Location = new Point(166, 214),
+                BackColor = Theme.Surface,
+                ForeColor = Theme.PrimaryDark,
+                HoverColor = Theme.PrimarySoft,
+                BorderColor = Theme.Border,
+                Enabled = false
+            };
+            _copyUrl.Tag = _copyUrl.BackColor;
+            _copyUrl.Click += (s, e) => CopyUrl();
+            _checkNow = new ModernButton
+            {
+                Text = "检查结果",
+                Size = new Size(104, 38),
+                Location = new Point(280, 214),
+                BackColor = Theme.Surface,
+                ForeColor = Theme.PrimaryDark,
+                HoverColor = Theme.PrimarySoft,
+                BorderColor = Theme.Border,
+                Enabled = false
+            };
+            _checkNow.Tag = _checkNow.BackColor;
+            _checkNow.Click += async (s, e) => await PollAsync(true);
             _cancel = new ModernButton
             {
                 Text = "取消",
-                Size = new Size(92, 38),
-                Location = new Point(368, 242),
+                Size = new Size(88, 38),
+                Location = new Point(394, 214),
                 BackColor = Theme.Surface,
                 ForeColor = Theme.Muted,
                 HoverColor = Theme.PrimarySoft,
                 BorderColor = Theme.Border
             };
             _cancel.Tag = _cancel.BackColor;
-            _cancel.Click += (s, e) => {
+            _cancel.Click += (s, e) =>
+            {
                 _closedByUser = true;
                 DialogResult = DialogResult.Cancel;
                 Close();
             };
 
-            card.Controls.AddRange(new Control[] { icon, title, _status, _detail, _progress, _retry, _cancel });
+            _progress = new ProgressBar
+            {
+                Style = ProgressBarStyle.Marquee,
+                MarqueeAnimationSpeed = 28,
+                Location = new Point(30, 266),
+                Size = new Size(548, 6)
+            };
+            _detail = new Label
+            {
+                Text = "桌面端不会嵌入网页。授权在系统浏览器中完成，完成后客户端会自动读取一次性登录结果。",
+                Font = Theme.Font(8.7F),
+                ForeColor = Theme.Subtle,
+                AutoSize = false,
+                Size = new Size(548, 92),
+                Location = new Point(30, 286)
+            };
+
+            card.Controls.AddRange(new Control[] {
+                icon, title, _status, urlLabel, _urlBox,
+                _openAuth, _copyUrl, _checkNow, _cancel, _progress, _detail
+            });
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14) };
             host.Controls.Add(card);
             Controls.Add(host);
-            AcceptButton = _retry;
+            AcceptButton = _openAuth;
             CancelButton = _cancel;
 
-            Shown += async (s, e) => {
+            Shown += async (s, e) =>
+            {
                 Theme.FadeIn(this);
                 await StartOAuthAsync();
             };
@@ -126,76 +187,157 @@ namespace EngineerCompass.Native
             StopPolling();
             _attempts = 0;
             _oauthState = "";
-            _retry.Visible = false;
+            _authUrl = "";
+            _openAuth.Enabled = false;
+            _copyUrl.Enabled = false;
+            _checkNow.Enabled = false;
             _progress.Visible = true;
             _status.ForeColor = Theme.Muted;
             _status.Text = "正在创建安全登录请求…";
+            _urlBox.Text = "正在获取授权地址…";
+            _detail.Text = "正在向服务器申请一次性 GitHub 授权地址。";
+            Log("oauth-request-start");
+
             try
             {
                 Dictionary<string, object> result = await _state.Api.GetObjectAsync("/github/oauth/login?desktop=1");
                 string url = JsonUtil.Str(result, "url");
                 if (string.IsNullOrWhiteSpace(url)) throw new Exception("服务端未返回 GitHub 授权地址。");
-
-                Uri parsed = new Uri(url);
-                string query = parsed.Query;
-                foreach (string pair in query.TrimStart('?').Split('&'))
-                {
-                    string[] parts = pair.Split(new[] { '=' }, 2);
-                    if (parts.Length == 2 && parts[0] == "state")
-                    {
-                        _oauthState = Uri.UnescapeDataString(parts[1]);
-                        break;
-                    }
-                }
+                _authUrl = url;
+                _urlBox.Text = url;
+                _copyUrl.Enabled = true;
+                _oauthState = ReadQueryValue(url, "state");
                 if (string.IsNullOrWhiteSpace(_oauthState)) throw new Exception("授权地址缺少 state 参数。");
-
-                if (!BrowserLauncher.Open(url))
-                    throw new Exception("无法打开系统浏览器，请检查默认浏览器设置。");
-                _status.Text = "浏览器已打开，请完成 GitHub 授权";
-                _detail.Text = "授权完成后返回此窗口，桌面端会自动读取一次性登录结果。请不要关闭当前窗口。";
-                _pollTimer = new Timer { Interval = 1500 };
-                _pollTimer.Tick += async (s, e) => await PollAsync();
-                _pollTimer.Start();
+                _openAuth.Enabled = true;
+                _checkNow.Enabled = true;
+                Log("oauth-url-ready state=" + UiText.Short(_oauthState, 8));
+                StartPolling();
+                OpenAuthFromCurrentUrl();
             }
             catch (Exception ex)
             {
-                ShowError(ex.Message);
+                Log("oauth-request-error " + ex);
+                ShowError(ex.Message, true);
             }
         }
 
-        private async Task PollAsync()
+        private async Task OpenAuthAsync()
         {
-            if (_closedByUser || string.IsNullOrWhiteSpace(_oauthState)) return;
-            _attempts++;
-            if (_attempts > 120)
+            if (string.IsNullOrWhiteSpace(_authUrl))
             {
-                ShowError("授权等待超时，请重新打开授权页。");
+                await StartOAuthAsync();
                 return;
             }
+            OpenAuthFromCurrentUrl();
+        }
+
+        private void OpenAuthFromCurrentUrl()
+        {
+            if (string.IsNullOrWhiteSpace(_authUrl)) return;
+            bool opened = BrowserLauncher.Open(_authUrl);
+            Log("browser-open opened=" + opened
+                + " strategy=" + BrowserLauncher.LastStrategy
+                + " command=" + BrowserLauncher.LastCommand
+                + " error=" + BrowserLauncher.LastError);
+            if (opened)
+            {
+                _status.ForeColor = Theme.Muted;
+                _status.Text = "授权页已交给浏览器";
+                _detail.Text = "请在浏览器中完成 GitHub 授权。若浏览器没有出现在前台，请使用“复制链接”粘贴到任意浏览器。完成后回到此窗口，客户端会自动继续登录。";
+                _openAuth.Text = "再次打开";
+            }
+            else
+            {
+                _status.ForeColor = Theme.Accent;
+                _status.Text = "自动打开浏览器失败，请复制授权链接";
+                _detail.Text = "可以将上方链接复制到 Edge、Chrome 或其他浏览器打开。授权完成后点击“检查结果”即可继续登录。"
+                    + (string.IsNullOrWhiteSpace(BrowserLauncher.LastError) ? "" : "\r\n" + UiText.Short(BrowserLauncher.LastError, 150));
+                _openAuth.Text = "再试一次";
+            }
+        }
+
+        private void CopyUrl()
+        {
+            if (string.IsNullOrWhiteSpace(_authUrl)) return;
             try
             {
+                Clipboard.SetText(_authUrl);
+                _status.ForeColor = Theme.PrimaryDark;
+                _status.Text = "授权链接已复制";
+                _detail.Text = "请将链接粘贴到浏览器地址栏，完成 GitHub 授权后返回此窗口点击“检查结果”。";
+            }
+            catch (Exception ex)
+            {
+                _status.ForeColor = Theme.Danger;
+                _status.Text = "复制失败";
+                _detail.Text = "请手动选中上方授权地址并复制。\r\n" + UiText.Short(ex.Message, 150);
+            }
+        }
+
+        private void StartPolling()
+        {
+            StopPolling();
+            _pollTimer = new Timer { Interval = 1500 };
+            _pollTimer.Tick += async (s, e) => await PollAsync(false);
+            _pollTimer.Start();
+        }
+
+        private async Task PollAsync(bool manual)
+        {
+            if (_closedByUser || string.IsNullOrWhiteSpace(_oauthState)) return;
+            if (_polling)
+            {
+                if (manual) _detail.Text = "正在检查授权结果，请稍候…";
+                return;
+            }
+            _polling = true;
+            try
+            {
+                _attempts++;
+                if (_attempts > 220)
+                {
+                    ShowError("授权等待超时，请重新获取授权链接。", true);
+                    return;
+                }
+                if (manual)
+                {
+                    _checkNow.Enabled = false;
+                    _checkNow.Text = "检查中…";
+                }
                 string path = "/github/oauth/desktop-result?state=" + Uri.EscapeDataString(_oauthState)
                     + "&_=" + DateTime.UtcNow.Ticks;
                 Dictionary<string, object> result = await _state.Api.GetObjectAsync(path);
-                if (JsonUtil.Bool(result, "pending")) return;
+                if (JsonUtil.Bool(result, "pending"))
+                {
+                    if (manual)
+                    {
+                        _status.ForeColor = Theme.Muted;
+                        _status.Text = "尚未收到授权结果";
+                        _detail.Text = "请确认浏览器中已经完成 GitHub 授权，然后稍等片刻再次检查。";
+                    }
+                    return;
+                }
 
                 string error = JsonUtil.Str(result, "error");
                 if (!string.IsNullOrWhiteSpace(error))
                 {
-                    ShowError(error);
+                    Log("oauth-result-error " + error);
+                    ShowError(error, true);
                     return;
                 }
                 string token = JsonUtil.Str(result, "token");
                 Dictionary<string, object> user = JsonUtil.Dict(result, "user");
                 if (string.IsNullOrWhiteSpace(token))
                 {
-                    ShowError("GitHub 登录结果无效，请重试。");
+                    ShowError("GitHub 登录结果无效，请重新获取授权链接。", true);
                     return;
                 }
+                Log("oauth-result-ok user=" + JsonUtil.Str(user, "username"));
                 StopPolling();
                 Token = token;
                 User = user;
                 _progress.Visible = false;
+                _checkNow.Enabled = false;
                 _status.ForeColor = Theme.PrimaryDark;
                 _status.Text = "GitHub 授权成功";
                 _detail.Text = "正在进入桌面工作台…";
@@ -204,18 +346,56 @@ namespace EngineerCompass.Native
             }
             catch (Exception ex)
             {
-                if (_attempts % 4 == 0) _status.Text = "等待授权结果… " + UiText.Short(ex.Message, 30);
+                Log("oauth-poll-error " + ex);
+                if (manual)
+                {
+                    _status.ForeColor = Theme.Danger;
+                    _status.Text = "暂时无法检查授权结果";
+                    _detail.Text = UiText.Short(ex.Message, 170);
+                }
+                else if (_attempts % 4 == 0)
+                {
+                    _status.Text = "等待授权结果… " + UiText.Short(ex.Message, 30);
+                }
+            }
+            finally
+            {
+                _polling = false;
+                if (!_closedByUser && !IsDisposed)
+                {
+                    _checkNow.Text = "检查结果";
+                    _checkNow.Enabled = !string.IsNullOrWhiteSpace(_oauthState);
+                }
             }
         }
 
-        private void ShowError(string message)
+        private void ShowError(string message, bool canRetry)
         {
             StopPolling();
             _progress.Visible = false;
-            _retry.Visible = true;
             _status.ForeColor = Theme.Danger;
             _status.Text = "GitHub 登录未完成";
             _detail.Text = message;
+            _openAuth.Enabled = canRetry;
+            _openAuth.Text = "重新获取链接";
+            _copyUrl.Enabled = !string.IsNullOrWhiteSpace(_authUrl);
+            _checkNow.Enabled = canRetry && !string.IsNullOrWhiteSpace(_oauthState);
+        }
+
+        private static string ReadQueryValue(string url, string key)
+        {
+            try
+            {
+                string query = new Uri(url).Query;
+                foreach (string pair in query.TrimStart('?').Split('&'))
+                {
+                    string[] parts = pair.Split(new[] { '=' }, 2);
+                    if (parts.Length == 2 && parts[0] == key)
+                        return Uri.UnescapeDataString(parts[1]);
+                }
+            }
+            catch { }
+            return "";
         }
 
         private void StopPolling()
@@ -224,6 +404,20 @@ namespace EngineerCompass.Native
             _pollTimer.Stop();
             _pollTimer.Dispose();
             _pollTimer = null;
+        }
+
+        private static void Log(string message)
+        {
+            try
+            {
+                string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(
+                    Path.Combine(dir, "github-login.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                        + "  " + (message ?? "").Replace("\r", " ").Replace("\n", " ") + Environment.NewLine);
+            }
+            catch { }
         }
     }
 }
