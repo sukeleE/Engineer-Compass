@@ -32,12 +32,14 @@ const redirectUri = (req) => process.env.FEISHU_REDIRECT_URI || `${req.protocol}
 // 授权 state（内存 Map：state → {userId, exp}，5 分钟过期；回调校验防跨站 + 定位绑定用户）
 // 绑定的飞书账号可能同时发多个授权请求，Map 而非单值
 const stateMap = new Map();
+const desktopResults = new Map();
 const STATE_TTL = 5 * 60 * 1000;
+const DESKTOP_RESULT_TTL = 3 * 60 * 1000;
 function takeState(st) {
   const ent = st && stateMap.get(st);
   if (!ent) return null;
   stateMap.delete(st);
-  return (ent.exp > Date.now()) ? ent.userId : null;
+  return (ent.exp > Date.now()) ? ent : null;
 }
 
 // 取当前可用身份：登录用户的飞书身份优先（可读用户全部文档/知识库）；
@@ -88,10 +90,28 @@ const OAUTH_SCOPES = () => (process.env.FEISHU_SCOPES ||
 r.get('/oauth/auth', authRequired, (req, res) => {
   if (!configured()) return needConfig(res);
   const st = randomBytes(12).toString('hex');
-  stateMap.set(st, { userId: req.user.id, exp: Date.now() + STATE_TTL });
+  stateMap.set(st, {
+    userId: req.user.id,
+    desktop: req.query.desktop === '1',
+    exp: Date.now() + STATE_TTL,
+  });
   const scopes = OAUTH_SCOPES().split(',').join(' '); // 空格分隔（官方要求）
   const url = `https://accounts.feishu.cn/open-apis/authen/v1/authorize?client_id=${appId()}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri(req))}&scope=${encodeURIComponent(scopes)}&state=${st}`;
   res.json({ url, scope: scopes });
+});
+
+// GET /api/feishu/oauth/desktop-result?state= — 桌面端一次性绑定结果
+r.get('/oauth/desktop-result', (req, res) => {
+  const state = String(req.query.state || '');
+  const ent = desktopResults.get(state);
+  if (!ent) return res.json({ pending: true });
+  desktopResults.delete(state);
+  if (ent.exp <= Date.now()) return res.json({ pending: false, error: '授权结果已过期，请重新发起绑定' });
+  const out = { pending: false };
+  for (const [key, value] of Object.entries(ent)) {
+    if (key !== 'exp') out[key] = value;
+  }
+  return res.json(out);
 });
 
 // GET /api/feishu/oauth/callback?code&state — OAuth 回调：两步授权换 user token，按 state 绑定到发起用户
@@ -104,8 +124,10 @@ ${notify ? '<script>if (window.opener) window.opener.postMessage({ type: \'feish
 </body></html>`;
   const { code } = req.query;
   if (!code) return res.status(400).send(html('回调缺少 code'));
-  const userId = takeState(req.query.state);
-  if (userId === null) return res.status(400).send(html('state 校验失败或已过期（防跨站），请重试授权'));
+  const stateKey = String(req.query.state || '');
+  const ent = takeState(stateKey);
+  if (!ent) return res.status(400).send(html('state 校验失败或已过期（防跨站），请重试授权'));
+  const userId = ent.userId;
   try {
     // 两步授权：先 app_access_token，再换 user_access_token（oidc v3 不接受 client_secret）
     const appTok = await tenantToken(); // tenant/app 同源，均可作 app_access_token 使用
@@ -128,8 +150,23 @@ ${notify ? '<script>if (window.opener) window.opener.postMessage({ type: \'feish
       access_exp: Date.now() + (d.expires_in || 6900) * 1000,
       refresh_exp: d.refresh_token_expires_in ? Date.now() + d.refresh_token_expires_in * 1000 : null,
     });
+    if (ent.desktop) {
+      const st = bindStatus(userId);
+      desktopResults.set(stateKey, {
+        bound: true,
+        ...st,
+        exp: Date.now() + DESKTOP_RESULT_TTL,
+      });
+      return res.send(html('飞书授权成功，已绑定', '请返回 Engineer-Compass 桌面端，客户端会自动继续。'));
+    }
     res.send(html('✅ 飞书授权成功，已绑定', `open_id：<code>${openId || me.open_id || '-'}</code>，user token 有效 ${(d.expires_in || 6900) / 3600}h`, true));
   } catch (e) {
+    if (ent.desktop) {
+      desktopResults.set(stateKey, {
+        error: e.message || '飞书授权失败',
+        exp: Date.now() + DESKTOP_RESULT_TTL,
+      });
+    }
     res.status(400).send(html('❌ 授权失败', e.message));
   }
 });

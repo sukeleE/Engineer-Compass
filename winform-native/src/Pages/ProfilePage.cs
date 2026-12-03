@@ -24,6 +24,7 @@ namespace EngineerCompass.Native
         private readonly TextBox _studentNoInput;
         private readonly ModernButton _save;
         private readonly ModernButton _changePassword;
+        private readonly ModernButton _accountSecurity;
         private readonly ModernButton _loginButton;
         private readonly Label _status;
 
@@ -100,11 +101,23 @@ namespace EngineerCompass.Native
             };
             _changePassword.Tag = _changePassword.BackColor;
             _changePassword.Click += (s, e) => ChangePassword();
+            _accountSecurity = new ModernButton
+            {
+                Text = "账号安全",
+                Size = new Size(104, 38),
+                Location = new Point(272, 707),
+                BackColor = Theme.Surface,
+                ForeColor = Theme.PrimaryDark,
+                HoverColor = Theme.PrimarySoft,
+                BorderColor = Theme.Border
+            };
+            _accountSecurity.Tag = _accountSecurity.BackColor;
+            _accountSecurity.Click += async (s, e) => await _navigate("security");
             _loginButton = new ModernButton
             {
                 Text = "登录 / 切换账号",
                 Size = new Size(132, 38),
-                Location = new Point(272, 707),
+                Location = new Point(388, 707),
                 BackColor = Theme.Surface,
                 ForeColor = Theme.Muted,
                 HoverColor = Theme.PrimarySoft,
@@ -117,7 +130,7 @@ namespace EngineerCompass.Native
                 profileTitle, profileSub, _avatar, _name, _account, _badge, divider,
                 infoTitle, _email, _realName, _studentNo, _teams,
                 editTitle, nickLabel, _nickname, realLabel, _realNameInput,
-                studentLabel, _studentNoInput, _save, _changePassword, _loginButton
+                studentLabel, _studentNoInput, _save, _changePassword, _accountSecurity, _loginButton
             });
 
             Panel right = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
@@ -302,6 +315,7 @@ namespace EngineerCompass.Native
             _studentNoInput.Enabled = enabled;
             _save.Enabled = enabled;
             _changePassword.Enabled = enabled;
+            _accountSecurity.Enabled = enabled;
             _loginButton.Text = _state.IsLoggedIn ? "退出登录" : "登录账号";
             if (!enabled)
             {

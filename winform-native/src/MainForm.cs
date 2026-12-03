@@ -58,7 +58,8 @@ namespace EngineerCompass.Native
                 { "ai", () => new AiPage(_state) },
                 { "share", () => new SharePage(_state) },
                 { "manual", () => new ManualPage(_state) },
-                { "profile", () => new ProfilePage(_state, SignOutAndRestart, NavigateAsync) }
+                { "profile", () => new ProfilePage(_state, SignOutAndRestart, NavigateAsync) },
+                { "security", () => new AccountSecurityPage(_state, NavigateAsync) }
             };
 
             Controls.Add(BuildContent());
@@ -356,7 +357,7 @@ namespace EngineerCompass.Native
 
             foreach (NavItem item in _nav.Values)
             {
-                item.Selected = item.Key == key;
+                item.Selected = item.Key == key || (key == "security" && item.Key == "profile");
                 item.Invalidate();
             }
 
@@ -444,6 +445,10 @@ namespace EngineerCompass.Native
                     _pageTitle.Text = "个人中心";
                     _pageSubtitle.Text = "账号资料、安全设置与桌面端偏好";
                     break;
+                case "security":
+                    _pageTitle.Text = "账号安全";
+                    _pageSubtitle.Text = "密码、邮箱、手机号与第三方账号绑定";
+                    break;
                 default:
                     _pageTitle.Text = "工作台";
                     _pageSubtitle.Text = "掌握竞赛节奏与项目进展";
@@ -502,22 +507,34 @@ namespace EngineerCompass.Native
         {
             if (keyData == Keys.F5)
             {
-                RefreshCurrentAsync();
+                RefreshShortcut();
                 return true;
             }
             if (keyData == Keys.F1)
             {
-                NavigateAsync("manual");
+                NavigateShortcut("manual");
                 return true;
             }
-            if (keyData == (Keys.Control | Keys.D1)) { NavigateAsync("home"); return true; }
-            if (keyData == (Keys.Control | Keys.D2)) { NavigateAsync("competitions"); return true; }
-            if (keyData == (Keys.Control | Keys.D3)) { NavigateAsync("schedule"); return true; }
-            if (keyData == (Keys.Control | Keys.D4)) { NavigateAsync("teams"); return true; }
-            if (keyData == (Keys.Control | Keys.D5)) { NavigateAsync("booking"); return true; }
-            if (keyData == (Keys.Control | Keys.D6)) { NavigateAsync("purchase"); return true; }
-            if (keyData == (Keys.Control | Keys.D7)) { NavigateAsync("expense"); return true; }
+            if (keyData == (Keys.Control | Keys.D1)) { NavigateShortcut("home"); return true; }
+            if (keyData == (Keys.Control | Keys.D2)) { NavigateShortcut("competitions"); return true; }
+            if (keyData == (Keys.Control | Keys.D3)) { NavigateShortcut("schedule"); return true; }
+            if (keyData == (Keys.Control | Keys.D4)) { NavigateShortcut("teams"); return true; }
+            if (keyData == (Keys.Control | Keys.D5)) { NavigateShortcut("booking"); return true; }
+            if (keyData == (Keys.Control | Keys.D6)) { NavigateShortcut("purchase"); return true; }
+            if (keyData == (Keys.Control | Keys.D7)) { NavigateShortcut("expense"); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private async void NavigateShortcut(string key)
+        {
+            try { await NavigateAsync(key); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "页面打开失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private async void RefreshShortcut()
+        {
+            try { await RefreshCurrentAsync(); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "刷新失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
     }
 }

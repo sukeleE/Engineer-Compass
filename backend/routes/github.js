@@ -189,7 +189,12 @@ r.get('/oauth/auth', authRequired, (req, res) => {
     return res.status(400).json({ error: '请先在 backend/.env 配置 GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET' });
   }
   const ruri = redirectUri(req);
-  const state = newState({ intent: 'bind', userId: req.user.id, origin: new URL(ruri).origin });
+  const state = newState({
+    intent: 'bind',
+    userId: req.user.id,
+    origin: new URL(ruri).origin,
+    desktop: req.query.desktop === '1',
+  });
   res.json({ url: authorizeUrl(state, ruri) });
 });
 
@@ -218,9 +223,11 @@ r.get('/oauth/desktop-result', (req, res) => {
     return res.json({ pending: false, error: '授权结果已过期，请重新登录' });
   }
   desktopResults.delete(state);
-  return res.json(ent.error
-    ? { pending: false, error: ent.error }
-    : { pending: false, token: ent.token, user: ent.user });
+  const out = { pending: false };
+  for (const [key, value] of Object.entries(ent)) {
+    if (key !== 'exp') out[key] = value;
+  }
+  return res.json(out);
 });
 
 // GET /api/github/oauth/callback — 无鉴权；换 token、拉身份，按 intent 绑定或登录；回执 HTML 通知 opener
@@ -263,6 +270,20 @@ r.get('/oauth/callback', async (req, res) => {
       }
       req.user = { id: me.id, username: me.username };
       logAudit(req, 'github-bind', gh.login, { github_id: gh.id });
+      if (st.desktop) {
+        desktopResults.set(stateKey, {
+          bound: true,
+          login: gh.login,
+          avatar_url: gh.avatar_url || '',
+          profile_url: gh.html_url || `${webOrigin()}/${gh.login}`,
+          exp: Date.now() + DESKTOP_RESULT_TTL,
+        });
+        return res.send(callbackHtml({
+          kind: 'success',
+          message: `GitHub 用户 @${gh.login} 已绑定到当前账号。请返回 Engineer-Compass 桌面端。`,
+          targetOrigin: st.origin,
+        }));
+      }
       return res.send(callbackHtml({
         kind: 'success', message: `GitHub 用户 @${gh.login} 已绑定到当前账号，窗口即将关闭`,
         post: { type: 'github-bound', login: gh.login, avatar_url: gh.avatar_url || '' },

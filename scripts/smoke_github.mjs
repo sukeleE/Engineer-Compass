@@ -134,6 +134,26 @@ try {
   ok('status：bound=true + login', st.data.bound === true && st.data.login === 'gh-bound');
   ok('绑定回调页：返回按钮指向账号安全页', /href="\/account-security"/.test(cb.html));
 
+  // ---------- 2b. 桌面端绑定结果 ----------
+  const desktopBindUrl = await api('/github/oauth/auth?desktop=1', { token: rA.token }).then((d) => d.url);
+  const desktopBindState = stateOf(desktopBindUrl);
+  cb = await callback('bound', desktopBindState);
+  ok('桌面端绑定回调 200 且提示返回桌面端', cb.status === 200 && cb.html.includes('返回 Engineer-Compass 桌面端'));
+  const desktopBind = await req(`/github/oauth/desktop-result?state=${encodeURIComponent(desktopBindState)}`);
+  ok('桌面端绑定结果：bound=true + login', desktopBind.status === 200 &&
+    desktopBind.data.pending === false && desktopBind.data.bound === true &&
+    desktopBind.data.login === 'gh-bound', desktopBind.data);
+
+  // ---------- 2c. 桌面端登录结果 ----------
+  const desktopLoginUrl = await api('/github/oauth/login?desktop=1').then((d) => d.url);
+  const desktopLoginState = stateOf(desktopLoginUrl);
+  cb = await callback('bound', desktopLoginState);
+  ok('桌面端登录回调 200', cb.status === 200);
+  const desktopLogin = await req(`/github/oauth/desktop-result?state=${encodeURIComponent(desktopLoginState)}`);
+  ok('桌面端登录结果：pending=false + token/user', desktopLogin.status === 200 &&
+    desktopLogin.data.pending === false && /^[0-9a-f]{64}$/.test(desktopLogin.data.token || '') &&
+    desktopLogin.data.user?.id === A.id, desktopLogin.data && { pending: desktopLogin.data.pending, uid: desktopLogin.data.user?.id });
+
   // ---------- 3. B 再绑同一 GitHub → 友好拒绝（无 SQL 原文） ----------
   cb = await callback('bound', stateOf(await bindUrl(rB.token)));
   p = payloadOf(cb.html);

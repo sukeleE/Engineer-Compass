@@ -10,6 +10,7 @@ namespace EngineerCompass.Native
     public sealed class GithubLoginForm : Form
     {
         private readonly AppState _state;
+        private readonly bool _bindMode;
         private readonly Label _status;
         private readonly Label _detail;
         private readonly TextBox _urlBox;
@@ -27,11 +28,17 @@ namespace EngineerCompass.Native
 
         public string Token { get; private set; }
         public Dictionary<string, object> User { get; private set; }
+        public bool Bound { get; private set; }
 
-        public GithubLoginForm(AppState state)
+        public GithubLoginForm(AppState state) : this(state, false)
+        {
+        }
+
+        public GithubLoginForm(AppState state, bool bindMode)
         {
             _state = state;
-            Text = "GitHub 登录";
+            _bindMode = bindMode;
+            Text = bindMode ? "绑定 GitHub 账号" : "GitHub 登录";
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -55,7 +62,7 @@ namespace EngineerCompass.Native
             };
             Label title = new Label
             {
-                Text = "在浏览器中完成 GitHub 授权",
+                Text = bindMode ? "绑定 GitHub 账号" : "在浏览器中完成 GitHub 授权",
                 Font = Theme.Font(16F, FontStyle.Bold),
                 ForeColor = Theme.Text,
                 AutoSize = true,
@@ -63,7 +70,7 @@ namespace EngineerCompass.Native
             };
             _status = new Label
             {
-                Text = "正在创建安全登录请求…",
+                Text = bindMode ? "正在创建 GitHub 绑定请求…" : "正在创建安全登录请求…",
                 Font = Theme.Font(9.2F),
                 ForeColor = Theme.Muted,
                 AutoSize = false,
@@ -155,7 +162,9 @@ namespace EngineerCompass.Native
             };
             _detail = new Label
             {
-                Text = "桌面端不会嵌入网页。授权在系统浏览器中完成，完成后客户端会自动读取一次性登录结果。",
+                Text = bindMode
+                    ? "桌面端不会嵌入网页。授权在系统浏览器中完成，完成后客户端会自动读取一次性绑定结果。"
+                    : "桌面端不会嵌入网页。授权在系统浏览器中完成，完成后客户端会自动读取一次性登录结果。",
                 Font = Theme.Font(8.7F),
                 ForeColor = Theme.Subtle,
                 AutoSize = false,
@@ -193,14 +202,17 @@ namespace EngineerCompass.Native
             _checkNow.Enabled = false;
             _progress.Visible = true;
             _status.ForeColor = Theme.Muted;
-            _status.Text = "正在创建安全登录请求…";
+            _status.Text = _bindMode ? "正在创建 GitHub 绑定请求…" : "正在创建安全登录请求…";
             _urlBox.Text = "正在获取授权地址…";
             _detail.Text = "正在向服务器申请一次性 GitHub 授权地址。";
-            Log("oauth-request-start");
+            Log((_bindMode ? "bind" : "login") + "-request-start");
 
             try
             {
-                Dictionary<string, object> result = await _state.Api.GetObjectAsync("/github/oauth/login?desktop=1");
+                string requestPath = _bindMode
+                    ? "/github/oauth/auth?desktop=1"
+                    : "/github/oauth/login?desktop=1";
+                Dictionary<string, object> result = await _state.Api.GetObjectAsync(requestPath);
                 string url = JsonUtil.Str(result, "url");
                 if (string.IsNullOrWhiteSpace(url)) throw new Exception("服务端未返回 GitHub 授权地址。");
                 _authUrl = url;
@@ -210,13 +222,13 @@ namespace EngineerCompass.Native
                 if (string.IsNullOrWhiteSpace(_oauthState)) throw new Exception("授权地址缺少 state 参数。");
                 _openAuth.Enabled = true;
                 _checkNow.Enabled = true;
-                Log("oauth-url-ready state=" + UiText.Short(_oauthState, 8));
+                Log((_bindMode ? "bind" : "login") + "-url-ready state=" + UiText.Short(_oauthState, 8));
                 StartPolling();
                 OpenAuthFromCurrentUrl();
             }
             catch (Exception ex)
             {
-                Log("oauth-request-error " + ex);
+                Log((_bindMode ? "bind" : "login") + "-request-error " + ex);
                 ShowError(ex.Message, true);
             }
         }
@@ -243,14 +255,16 @@ namespace EngineerCompass.Native
             {
                 _status.ForeColor = Theme.Muted;
                 _status.Text = "授权页已交给浏览器";
-                _detail.Text = "请在浏览器中完成 GitHub 授权。若浏览器没有出现在前台，请使用“复制链接”粘贴到任意浏览器。完成后回到此窗口，客户端会自动继续登录。";
+                _detail.Text = _bindMode
+                    ? "请在浏览器中完成 GitHub 授权。若浏览器没有出现在前台，请使用“复制链接”粘贴到任意浏览器。完成后回到此窗口，客户端会自动完成绑定。"
+                    : "请在浏览器中完成 GitHub 授权。若浏览器没有出现在前台，请使用“复制链接”粘贴到任意浏览器。完成后回到此窗口，客户端会自动继续登录。";
                 _openAuth.Text = "再次打开";
             }
             else
             {
                 _status.ForeColor = Theme.Accent;
                 _status.Text = "自动打开浏览器失败，请复制授权链接";
-                _detail.Text = "可以将上方链接复制到 Edge、Chrome 或其他浏览器打开。授权完成后点击“检查结果”即可继续登录。"
+                _detail.Text = "可以将上方链接复制到 Edge、Chrome 或其他浏览器打开。授权完成后点击“检查结果”即可继续。"
                     + (string.IsNullOrWhiteSpace(BrowserLauncher.LastError) ? "" : "\r\n" + UiText.Short(BrowserLauncher.LastError, 150));
                 _openAuth.Text = "再试一次";
             }
@@ -327,6 +341,25 @@ namespace EngineerCompass.Native
                 }
                 string token = JsonUtil.Str(result, "token");
                 Dictionary<string, object> user = JsonUtil.Dict(result, "user");
+                if (_bindMode && JsonUtil.Bool(result, "bound"))
+                {
+                    Log("bind-result-ok login=" + JsonUtil.Str(result, "login"));
+                    StopPolling();
+                    Bound = true;
+                    _progress.Visible = false;
+                    _checkNow.Enabled = false;
+                    _status.ForeColor = Theme.PrimaryDark;
+                    _status.Text = "GitHub 账号已绑定";
+                    _detail.Text = "绑定结果已同步，正在返回账号安全页…";
+                    DialogResult = DialogResult.OK;
+                    Close();
+                    return;
+                }
+                if (_bindMode)
+                {
+                    ShowError("GitHub 绑定结果无效，请重新获取授权链接。", true);
+                    return;
+                }
                 if (string.IsNullOrWhiteSpace(token))
                 {
                     ShowError("GitHub 登录结果无效，请重新获取授权链接。", true);
@@ -374,7 +407,7 @@ namespace EngineerCompass.Native
             StopPolling();
             _progress.Visible = false;
             _status.ForeColor = Theme.Danger;
-            _status.Text = "GitHub 登录未完成";
+            _status.Text = _bindMode ? "GitHub 绑定未完成" : "GitHub 登录未完成";
             _detail.Text = message;
             _openAuth.Enabled = canRetry;
             _openAuth.Text = "重新获取链接";
