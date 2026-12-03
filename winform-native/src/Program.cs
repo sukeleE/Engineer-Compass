@@ -42,14 +42,14 @@ namespace EngineerCompass.Native
                 string loginScreenshot = ArgValue(args, "--screenshot-login");
                 if (!string.IsNullOrWhiteSpace(loginScreenshot))
                 {
-                    RunLoginScreenshot(state, loginScreenshot, false);
+                    RunLoginScreenshot(state, loginScreenshot, false, ArgInt(args, "--width"), ArgInt(args, "--height"));
                     return;
                 }
 
                 string emailScreenshot = ArgValue(args, "--screenshot-login-email");
                 if (!string.IsNullOrWhiteSpace(emailScreenshot))
                 {
-                    RunLoginScreenshot(state, emailScreenshot, true);
+                    RunLoginScreenshot(state, emailScreenshot, true, ArgInt(args, "--width"), ArgInt(args, "--height"));
                     return;
                 }
 
@@ -89,9 +89,10 @@ namespace EngineerCompass.Native
             catch { }
         }
 
-        private static void RunLoginScreenshot(AppState state, string path, bool emailMode)
+        private static void RunLoginScreenshot(AppState state, string path, bool emailMode, int width, int height)
         {
             LoginForm form = new LoginForm(state);
+            if (width > 800 && height > 600) form.ClientSize = new Size(width, height);
             form.StartPosition = FormStartPosition.Manual;
             form.Location = new Point(-32000, -32000);
             form.ShowInTaskbar = false;
@@ -205,6 +206,12 @@ namespace EngineerCompass.Native
                     return args[i + 1];
             }
             return "";
+        }
+
+        private static int ArgInt(string[] args, string name)
+        {
+            int value;
+            return int.TryParse(ArgValue(args, name), out value) ? value : 0;
         }
     }
 }

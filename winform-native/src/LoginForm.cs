@@ -24,6 +24,13 @@ namespace EngineerCompass.Native
         private ModernButton _github;
         private Panel _emailPanel;
         private Panel _passwordPanel;
+        private Panel _brandPanel;
+        private RoundedPanel _loginCard;
+        private Label _title;
+        private Label _subtitle;
+        private Label _brandTitle;
+        private Label _forgot;
+        private Label _guestLink;
         private readonly Timer _timer;
         private bool _emailModeActive = true;
         private bool _githubConfigured;
@@ -35,7 +42,7 @@ namespace EngineerCompass.Native
             Text = "Engineer-Compass 登录";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1140, 760);
-            MinimumSize = new Size(1060, 700);
+            MinimumSize = new Size(980, 660);
             BackColor = Theme.Background;
             Font = Theme.Font(9.5F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -43,6 +50,13 @@ namespace EngineerCompass.Native
 
             Controls.Add(BuildFormArea());
             Controls.Add(BuildBrandArea());
+            Resize += (s, e) => {
+                if (_brandPanel != null)
+                    _brandPanel.Width = Math.Max(310, Math.Min(400, (int)(ClientSize.Width * 0.34)));
+                if (_brandTitle != null)
+                    _brandTitle.Font = Theme.Font(_brandPanel != null && _brandPanel.Width < 365 ? 17F : 20F, FontStyle.Bold);
+                LayoutLoginCard();
+            };
 
             _timer = new Timer { Interval = 1000 };
             _timer.Tick += (s, e) => {
@@ -75,6 +89,7 @@ namespace EngineerCompass.Native
         private Control BuildBrandArea()
         {
             Panel brand = new Panel { Dock = DockStyle.Left, Width = 374, BackColor = Theme.Sidebar };
+            _brandPanel = brand;
             Label mark = new Label
             {
                 Text = "EC",
@@ -93,6 +108,7 @@ namespace EngineerCompass.Native
                 AutoSize = true,
                 Location = new Point(40, 138)
             };
+            _brandTitle = title;
             Label cn = new Label
             {
                 Text = "工科竞赛导航桌面工作台",
@@ -131,8 +147,11 @@ namespace EngineerCompass.Native
         {
             Panel area = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Padding = new Padding(52, 44, 52, 44) };
             RoundedPanel card = new RoundedPanel { Dock = DockStyle.Fill, Padding = new Padding(46, 38, 46, 36) };
+            _loginCard = card;
             Label title = new Label { Text = "登录桌面工作台", Font = Theme.Font(19F, FontStyle.Bold), ForeColor = Theme.Text, AutoSize = true, Location = new Point(46, 24) };
             Label sub = new Label { Text = "账号与网站、小程序同步，登录后立即读取实时数据。", Font = Theme.Font(9.1F), ForeColor = Theme.Muted, AutoSize = true, Location = new Point(48, 64) };
+            _title = title;
+            _subtitle = sub;
             _emailMode = ModeButton("邮箱验证码", 48, 103, 154, true);
             _passwordMode = ModeButton("邮箱 + 密码", 210, 103, 154, false);
             _emailMode.Click += (s, e) => SwitchMode(true);
@@ -204,6 +223,7 @@ namespace EngineerCompass.Native
                 AutoSize = true,
                 Location = new Point(500, 420)
             };
+            _forgot = forgot;
             forgot.Click += (s, e) => ResetPassword();
             _github = new ModernButton
             {
@@ -235,14 +255,47 @@ namespace EngineerCompass.Native
                 Cursor = Cursors.Hand,
                 Location = new Point(450, 501)
             };
+            _guestLink = guestLink;
             guestLink.Click += (s, e) => OpenMain(false);
 
             card.Controls.AddRange(new Control[] {
                 title, sub, _emailMode, _passwordMode, _emailPanel, _passwordPanel,
                 _error, _login, forgot, _github, _hint, guestLink
             });
+            card.Resize += (s, e) => LayoutLoginCard();
             area.Controls.Add(card);
+            card.HandleCreated += (s, e) => LayoutLoginCard();
             return area;
+        }
+
+        private void LayoutLoginCard()
+        {
+            if (_loginCard == null || _emailPanel == null || _login == null) return;
+            int available = Math.Max(420, _loginCard.ClientSize.Width - 92);
+            int contentWidth = Math.Min(620, available);
+            int left = (_loginCard.ClientSize.Width - contentWidth) / 2;
+            int verticalOffset = Math.Max(0, (_loginCard.ClientSize.Height - 548) / 2);
+
+            _title.Location = new Point(left, 24 + verticalOffset);
+            _subtitle.Location = new Point(left + 2, 64 + verticalOffset);
+            _emailMode.Location = new Point(left, 103 + verticalOffset);
+            _passwordMode.Location = new Point(left + _emailMode.Width + 8, 103 + verticalOffset);
+            _emailPanel.SetBounds(left, 157 + verticalOffset, contentWidth, 176);
+            _passwordPanel.SetBounds(left, 157 + verticalOffset, contentWidth, 176);
+
+            _email.Width = contentWidth;
+            int codeWidth = Math.Max(220, contentWidth - 176);
+            _code.Width = codeWidth;
+            _sendCode.Left = codeWidth + 10;
+            _passwordEmail.Width = contentWidth;
+            _password.Width = contentWidth;
+
+            _error.SetBounds(left, 337 + verticalOffset, contentWidth, 30);
+            _login.SetBounds(left, 368 + verticalOffset, contentWidth, 42);
+            _forgot.Location = new Point(left + contentWidth - _forgot.Width, 420 + verticalOffset);
+            _github.SetBounds(left, 446 + verticalOffset, contentWidth, 42);
+            _hint.Location = new Point(left, 501 + verticalOffset);
+            _guestLink.Location = new Point(left + contentWidth - _guestLink.Width, 501 + verticalOffset);
         }
 
         private Label InputLabel(string text, int x, int y)
