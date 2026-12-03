@@ -20,6 +20,17 @@ namespace EngineerCompass.Native
         private readonly ModernButton _newResource;
         private readonly ModernButton _approveButton;
         private readonly ModernButton _rejectButton;
+        private readonly ModernButton _editProject;
+        private readonly ModernButton _deleteProject;
+        private readonly ModernButton _editResource;
+        private readonly ModernButton _deleteResource;
+        private readonly ModernButton _archiveResource;
+        private readonly ModernButton _consumeResource;
+        private readonly ModernButton _temporaryBorrow;
+        private readonly ModernButton _completeBooking;
+        private readonly ModernButton _cancelBooking;
+        private readonly ModernButton _timelineButton;
+        private readonly ModernButton _borrowRecordsButton;
         private readonly Label _status;
         private Dictionary<string, object> _currentProject;
         private List<Dictionary<string, object>> _resources = new List<Dictionary<string, object>>();
@@ -31,12 +42,12 @@ namespace EngineerCompass.Native
             BackColor = Theme.Background;
 
             TableLayoutPanel root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Theme.Background };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
 
             RoundedPanel toolbar = new RoundedPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 10) };
-            Label hint = new Label { Text = "资源预约：选择项目 → 查看资源与预约台账 → 新建预约或处理审批。", Font = Theme.Font(8.5F), ForeColor = Theme.Muted, AutoSize = true, Location = new Point(16, 17) };
+            Label hint = new Label { Text = "资源预约：选择项目 → 查看资源与预约台账 → 新建预约或处理审批。", Font = Theme.Font(8.5F), ForeColor = Theme.Muted, AutoSize = true, Location = new Point(16, 9) };
             _newButton = ActionButton("＋ 新建预约", 0, 100);
             _newButton.Click += async (s, e) => await CreateBookingAsync();
             _newProject = ActionButton("＋ 预约项目", 0, 100);
@@ -47,13 +58,22 @@ namespace EngineerCompass.Native
             _approveButton.Click += async (s, e) => await ReviewAsync(true);
             _rejectButton = ActionButton("驳回", 0, 70);
             _rejectButton.Click += async (s, e) => await ReviewAsync(false);
+            _timelineButton = ActionButton("周时间轴", 0, 82);
+            _timelineButton.Click += async (s, e) => await ShowTimelineAsync();
+            _borrowRecordsButton = ActionButton("借用记录", 0, 82);
+            _borrowRecordsButton.Click += (s, e) => ShowBorrowRecords();
             _newButton.Enabled = _newProject.Enabled = _newResource.Enabled = _approveButton.Enabled = _rejectButton.Enabled = false;
-            toolbar.Controls.AddRange(new Control[] { hint, _newButton, _newProject, _newResource, _approveButton, _rejectButton });
+            _timelineButton.Enabled = false;
+            _borrowRecordsButton.Enabled = false;
+            toolbar.Controls.AddRange(new Control[] { hint, _newButton, _newProject, _newResource, _timelineButton, _borrowRecordsButton, _approveButton, _rejectButton });
             toolbar.Resize += (s, e) => {
                 int right = toolbar.ClientSize.Width - 16;
+                _newButton.Top = _newProject.Top = _newResource.Top = _timelineButton.Top = _borrowRecordsButton.Top = _approveButton.Top = _rejectButton.Top = 43;
                 _rejectButton.Left = right - _rejectButton.Width;
                 _approveButton.Left = _rejectButton.Left - 8 - _approveButton.Width;
-                _newButton.Left = _approveButton.Left - 8 - _newButton.Width;
+                _borrowRecordsButton.Left = _approveButton.Left - 8 - _borrowRecordsButton.Width;
+                _timelineButton.Left = _borrowRecordsButton.Left - 8 - _timelineButton.Width;
+                _newButton.Left = _timelineButton.Left - 8 - _newButton.Width;
                 _newResource.Left = _newButton.Left - 8 - _newResource.Width;
                 _newProject.Left = _newResource.Left - 8 - _newProject.Width;
             };
@@ -65,6 +85,15 @@ namespace EngineerCompass.Native
             _projectGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "pending", HeaderText = "待审", FillWeight = 16 });
             _projectGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "resources", HeaderText = "资源", FillWeight = 16 });
             _projectGrid.SelectionChanged += async (s, e) => await LoadProjectAsync();
+            Panel projectBar = BottomBar();
+            _editProject = BarButton("编辑项目", 82);
+            _editProject.Click += async (s, e) => await EditProjectAsync();
+            _deleteProject = BarButton("删除项目", 82);
+            _deleteProject.ForeColor = Theme.Danger;
+            _deleteProject.Click += async (s, e) => await DeleteProjectAsync();
+            projectBar.Controls.Add(_editProject);
+            projectBar.Controls.Add(_deleteProject);
+            projectCard.Controls.Add(projectBar);
             projectCard.Controls.Add(_projectGrid);
             split.Panel1.Controls.Add(projectCard);
 
@@ -80,7 +109,26 @@ namespace EngineerCompass.Native
             _resourceGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "kind", HeaderText = "类型", FillWeight = 20 });
             _resourceGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "stock", HeaderText = "容量 / 库存", FillWeight = 20 });
             _resourceGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "mode", HeaderText = "审批方式", FillWeight = 20 });
-            resCard.Resize += (s, e) => _resourceGrid.Size = new Size(resCard.ClientSize.Width - 24, resCard.ClientSize.Height - 52);
+            _resourceGrid.SelectionChanged += (s, e) => UpdateResourceButtons();
+            resCard.Resize += (s, e) => _resourceGrid.Size = new Size(resCard.ClientSize.Width - 24, Math.Max(80, resCard.ClientSize.Height - 104));
+            Panel resourceBar = BottomBar();
+            _editResource = BarButton("编辑", 58);
+            _editResource.Click += async (s, e) => await EditResourceAsync();
+            _deleteResource = BarButton("删除", 58);
+            _deleteResource.ForeColor = Theme.Danger;
+            _deleteResource.Click += async (s, e) => await DeleteResourceAsync();
+            _archiveResource = BarButton("归档/恢复", 80);
+            _archiveResource.Click += async (s, e) => await ArchiveResourceAsync();
+            _consumeResource = BarButton("耗材核销", 82);
+            _consumeResource.Click += async (s, e) => await ConsumeResourceAsync();
+            _temporaryBorrow = BarButton("临时借用", 82);
+            _temporaryBorrow.Click += async (s, e) => await TemporaryBorrowAsync();
+            resourceBar.Controls.Add(_editResource);
+            resourceBar.Controls.Add(_deleteResource);
+            resourceBar.Controls.Add(_archiveResource);
+            resourceBar.Controls.Add(_consumeResource);
+            resourceBar.Controls.Add(_temporaryBorrow);
+            resCard.Controls.Add(resourceBar);
             resCard.Controls.Add(_resourceGrid);
             resCard.Controls.Add(_resourceTitle);
 
@@ -95,7 +143,16 @@ namespace EngineerCompass.Native
             _bookingGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "状态", FillWeight = 12 });
             _bookingGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "purpose", HeaderText = "用途", FillWeight = 30 });
             _bookingGrid.SelectionChanged += (s, e) => UpdateApprovalButtons();
-            bookingCard.Resize += (s, e) => _bookingGrid.Size = new Size(bookingCard.ClientSize.Width - 24, bookingCard.ClientSize.Height - 52);
+            bookingCard.Resize += (s, e) => _bookingGrid.Size = new Size(bookingCard.ClientSize.Width - 24, Math.Max(80, bookingCard.ClientSize.Height - 104));
+            Panel bookingBar = BottomBar();
+            _completeBooking = BarButton("完成归还", 82);
+            _completeBooking.Click += async (s, e) => await CompleteBookingAsync();
+            _cancelBooking = BarButton("取消预约", 82);
+            _cancelBooking.ForeColor = Theme.Danger;
+            _cancelBooking.Click += async (s, e) => await CancelBookingAsync();
+            bookingBar.Controls.Add(_completeBooking);
+            bookingBar.Controls.Add(_cancelBooking);
+            bookingCard.Controls.Add(bookingBar);
             bookingCard.Controls.Add(_bookingGrid);
             bookingCard.Controls.Add(_bookingTitle);
             detail.Controls.Add(resCard, 0, 0);
@@ -129,6 +186,36 @@ namespace EngineerCompass.Native
             };
             b.Tag = b.BackColor;
             return b;
+        }
+
+        private Panel BottomBar()
+        {
+            return new FlowLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 48,
+                Padding = new Padding(10, 9, 10, 7),
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = Theme.Surface
+            };
+        }
+
+        private ModernButton BarButton(string text, int width)
+        {
+            ModernButton button = new ModernButton
+            {
+                Text = text,
+                Size = new Size(width, 32),
+                Margin = new Padding(0, 0, 7, 0),
+                Font = Theme.Font(8.3F, FontStyle.Bold),
+                BackColor = Theme.Surface,
+                ForeColor = Theme.PrimaryDark,
+                HoverColor = Theme.PrimarySoft,
+                BorderColor = Theme.Border
+            };
+            button.Tag = button.BackColor;
+            return button;
         }
 
         private DataGridView Grid()
@@ -173,6 +260,7 @@ namespace EngineerCompass.Native
                 return;
             }
             _newProject.Enabled = true;
+            _borrowRecordsButton.Enabled = true;
             _status.Text = "正在加载预约项目…";
             try
             {
@@ -207,6 +295,7 @@ namespace EngineerCompass.Native
             if (_projectGrid.SelectedRows.Count == 0) return;
             _currentProject = _projectGrid.SelectedRows[0].Tag as Dictionary<string, object>;
             if (_currentProject == null) return;
+            _timelineButton.Enabled = true;
             int id = JsonUtil.Int(_currentProject, "id");
             _resourceTitle.Text = JsonUtil.Str(_currentProject, "name") + " · 资源台账";
             _bookingTitle.Text = JsonUtil.Str(_currentProject, "name") + " · 预约台账";
@@ -221,12 +310,13 @@ namespace EngineerCompass.Native
                     string stock = JsonUtil.Bool(resource, "is_space")
                         ? "容量 " + JsonUtil.Int(resource, "capacity") + " 人"
                         : "库存 " + JsonUtil.Int(resource, "quantity") + " " + JsonUtil.Str(resource, "unit");
-                    _resourceGrid.Rows.Add(
+                    int resourceIndex = _resourceGrid.Rows.Add(
                         JsonUtil.Str(resource, "name"),
                         JsonUtil.Str(resource, "kind_label"),
                         stock,
                         JsonUtil.Str(resource, "approve_mode") == "first_come" ? "先到先得" : "需审批"
                     );
+                    _resourceGrid.Rows[resourceIndex].Tag = resource;
                 }
                 Dictionary<string, object> bookingResult = await _state.Api.GetObjectAsync("/booking/projects/" + id + "/bookings");
                 List<Dictionary<string, object>> bookings = JsonUtil.Rows(bookingResult, "bookings");
@@ -249,7 +339,11 @@ namespace EngineerCompass.Native
                 }
                 _newButton.Enabled = _resources.Count > 0;
                 _newResource.Enabled = JsonUtil.Bool(_currentProject, "canManage");
+                bool canManageProject = JsonUtil.Bool(_currentProject, "canManage");
+                _editProject.Enabled = canManageProject;
+                _deleteProject.Enabled = canManageProject;
                 _status.Text = "资源 " + _resources.Count + " 项 · 预约 " + bookings.Count + " 条";
+                UpdateResourceButtons();
                 UpdateApprovalButtons();
             }
             catch (Exception ex)
@@ -275,6 +369,43 @@ namespace EngineerCompass.Native
                 }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "创建项目失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             }
+        }
+
+        private async Task EditProjectAsync()
+        {
+            if (_currentProject == null) return;
+            using (EditBookingProjectDialog dialog = new EditBookingProjectDialog(_currentProject))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                try
+                {
+                    await _state.Api.PutObjectAsync("/booking/projects/" + JsonUtil.Int(_currentProject, "id"), new Dictionary<string, object>
+                    {
+                        { "name", dialog.ProjectName },
+                        { "description", dialog.Description },
+                        { "default_approve_mode", dialog.ApprovalMode },
+                        { "status", dialog.Status }
+                    });
+                    await LoadAsync();
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "保存项目失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            }
+        }
+
+        private async Task DeleteProjectAsync()
+        {
+            if (_currentProject == null) return;
+            string name = JsonUtil.Str(_currentProject, "name");
+            if (MessageBox.Show("确定删除预约项目「" + name + "」？\r\n\r\n项目下所有资源、组队、预约和日志都会删除，且不可恢复。",
+                "删除预约项目", MessageBoxButtons.YesNo, MessageBoxIcon.Error) != DialogResult.Yes) return;
+            try
+            {
+                Dictionary<string, object> result = await _state.Api.DeleteObjectAsync("/booking/projects/" + JsonUtil.Int(_currentProject, "id"));
+                MessageBox.Show(JsonUtil.Str(result, "message"), "项目已删除", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                _currentProject = null;
+                await LoadAsync();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "删除项目失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         private async Task CreateResourceAsync()
@@ -310,6 +441,119 @@ namespace EngineerCompass.Native
             }
         }
 
+        private async Task EditResourceAsync()
+        {
+            Dictionary<string, object> resource = SelectedResource();
+            if (resource == null || _currentProject == null) return;
+            using (EditBookingResourceDialog dialog = new EditBookingResourceDialog(resource))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                try
+                {
+                    Dictionary<string, object> body = new Dictionary<string, object>
+                    {
+                        { "name", dialog.NameText },
+                        { "spec", dialog.Spec },
+                        { "location", dialog.LocationText },
+                        { "approve_mode", dialog.ApprovalMode }
+                    };
+                    if (JsonUtil.Bool(resource, "is_space"))
+                    {
+                        body["capacity"] = dialog.Stock;
+                    }
+                    else
+                    {
+                        body["quantity"] = dialog.Stock;
+                        body["unit"] = dialog.Unit;
+                        body["damaged_qty"] = dialog.Damaged;
+                        body["usage_kind"] = dialog.UsageKind;
+                        body["allow_temporary"] = dialog.AllowTemporary;
+                    }
+                    await _state.Api.PutObjectAsync("/booking/resources/" + JsonUtil.Int(resource, "id"), body);
+                    await LoadProjectAsync();
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "保存资源失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            }
+        }
+
+        private async Task DeleteResourceAsync()
+        {
+            Dictionary<string, object> resource = SelectedResource();
+            if (resource == null) return;
+            if (MessageBox.Show("确定删除资源「" + JsonUtil.Str(resource, "name") + "」？已有预约或使用记录的资源只能归档。",
+                "删除资源", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            try
+            {
+                await _state.Api.DeleteObjectAsync("/booking/resources/" + JsonUtil.Int(resource, "id"));
+                await LoadProjectAsync();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "删除失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private async Task ArchiveResourceAsync()
+        {
+            Dictionary<string, object> resource = SelectedResource();
+            if (resource == null) return;
+            bool archived = JsonUtil.Str(resource, "status") == "archived";
+            try
+            {
+                string path = "/booking/resources/" + JsonUtil.Int(resource, "id") + (archived ? "/restore" : "/archive");
+                Dictionary<string, object> result = await _state.Api.PostObjectAsync(path, new Dictionary<string, object>());
+                MessageBox.Show(JsonUtil.Str(result, "message"), "资源状态已更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                await LoadProjectAsync();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "操作失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private async Task ConsumeResourceAsync()
+        {
+            Dictionary<string, object> resource = SelectedResource();
+            if (resource == null) return;
+            using (TextPromptDialog dialog = new TextPromptDialog("耗材核销", "使用数量", "输入本次使用数量"))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                int qty;
+                if (!int.TryParse(dialog.Value, out qty) || qty <= 0)
+                {
+                    MessageBox.Show("请输入正确的使用数量。", "数量错误", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                try
+                {
+                    Dictionary<string, object> result = await _state.Api.PostObjectAsync(
+                        "/booking/resources/" + JsonUtil.Int(resource, "id") + "/consume",
+                        new Dictionary<string, object> { { "qty", qty } });
+                    MessageBox.Show(JsonUtil.Str(result, "message"), "核销成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    await LoadProjectAsync();
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "核销失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            }
+        }
+
+        private async Task TemporaryBorrowAsync()
+        {
+            Dictionary<string, object> resource = SelectedResource();
+            if (resource == null || _currentProject == null) return;
+            using (TemporaryBorrowDialog dialog = new TemporaryBorrowDialog(resource))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                try
+                {
+                    Dictionary<string, object> result = await _state.Api.PostObjectAsync(
+                        "/booking/projects/" + JsonUtil.Int(_currentProject, "id") + "/temporary-borrow",
+                        new Dictionary<string, object>
+                        {
+                            { "resource_id", JsonUtil.Int(resource, "id") },
+                            { "qty", dialog.Quantity },
+                            { "purpose", dialog.Purpose }
+                        });
+                    MessageBox.Show(JsonUtil.Str(result, "message"), "临时借用成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    await LoadProjectAsync();
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "临时借用失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            }
+        }
+
         private void UpdateApprovalButtons()
         {
             Dictionary<string, object> booking = null;
@@ -318,6 +562,36 @@ namespace EngineerCompass.Native
             bool manager = _currentProject != null && JsonUtil.Bool(_currentProject, "canManage");
             _approveButton.Enabled = pending && manager;
             _rejectButton.Enabled = pending && manager;
+            bool confirmed = booking != null && JsonUtil.Str(booking, "status") == "confirmed";
+            bool mine = booking != null && (JsonUtil.Bool(booking, "mine")
+                || JsonUtil.Int(booking, "booker_id") == JsonUtil.Int(_state.User, "id"));
+            _completeBooking.Enabled = confirmed && (mine || manager);
+            _cancelBooking.Enabled = booking != null
+                && (JsonUtil.Str(booking, "status") == "pending" || confirmed)
+                && (mine || manager);
+        }
+
+        private void UpdateResourceButtons()
+        {
+            Dictionary<string, object> resource = SelectedResource();
+            bool manager = _currentProject != null && JsonUtil.Bool(_currentProject, "canManage");
+            bool active = resource != null && JsonUtil.Str(resource, "status") != "archived";
+            bool consumable = resource != null && JsonUtil.Str(resource, "usage_kind") == "consumable"
+                && !JsonUtil.Bool(resource, "is_space");
+            bool temporary = resource != null && JsonUtil.Bool(resource, "allow_temporary")
+                && !JsonUtil.Bool(resource, "is_space") && !consumable;
+            _editResource.Enabled = resource != null && manager;
+            _deleteResource.Enabled = resource != null && manager;
+            _archiveResource.Enabled = resource != null && manager;
+            _archiveResource.Text = resource != null && JsonUtil.Str(resource, "status") == "archived" ? "恢复资源" : "归档资源";
+            _consumeResource.Enabled = consumable && active;
+            _temporaryBorrow.Enabled = (temporary || (resource != null && JsonUtil.Bool(resource, "is_space"))) && active;
+        }
+
+        private Dictionary<string, object> SelectedResource()
+        {
+            if (_resourceGrid.SelectedRows.Count == 0) return null;
+            return _resourceGrid.SelectedRows[0].Tag as Dictionary<string, object>;
         }
 
         private async Task CreateBookingAsync()
@@ -337,7 +611,20 @@ namespace EngineerCompass.Native
                         { "purpose", dialog.Purpose },
                         { "source", "solo" }
                     };
-                    Dictionary<string, object> result = await _state.Api.PostObjectAsync("/booking/projects/" + JsonUtil.Int(_currentProject, "id") + "/bookings", body);
+                    string projectPath = "/booking/projects/" + JsonUtil.Int(_currentProject, "id");
+                    Dictionary<string, object> conflicts = await _state.Api.PostObjectAsync(projectPath + "/conflicts", body);
+                    List<Dictionary<string, object>> rows = JsonUtil.Rows(conflicts, "conflicts");
+                    if (rows.Count > 0)
+                    {
+                        List<string> messages = new List<string>();
+                        foreach (Dictionary<string, object> row in rows)
+                            messages.Add("· " + JsonUtil.Str(row, "start_time") + " ~ " + JsonUtil.Str(row, "end_time")
+                                + "  " + JsonUtil.Str(row, "booker_name") + "  " + JsonUtil.Str(row, "status"));
+                        MessageBox.Show("检测到预约冲突：\r\n\r\n" + string.Join("\r\n", messages.ToArray())
+                            + "\r\n\r\n请调整时段、数量或资源。", "预约冲突", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    Dictionary<string, object> result = await _state.Api.PostObjectAsync(projectPath + "/bookings", body);
                     MessageBox.Show(JsonUtil.Str(result, "message"), "预约已提交", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     await LoadProjectAsync();
                 }
@@ -376,6 +663,66 @@ namespace EngineerCompass.Native
             {
                 MessageBox.Show(ex.Message, "审批失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private async Task CompleteBookingAsync()
+        {
+            if (_bookingGrid.SelectedRows.Count == 0) return;
+            Dictionary<string, object> booking = _bookingGrid.SelectedRows[0].Tag as Dictionary<string, object>;
+            if (booking == null) return;
+            using (CompleteBookingDialog dialog = new CompleteBookingDialog(booking))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                try
+                {
+                    Dictionary<string, object> result = await _state.Api.PostObjectAsync(
+                        "/booking/bookings/" + JsonUtil.Int(booking, "id") + "/complete",
+                        new Dictionary<string, object>
+                        {
+                            { "return_image", dialog.ReturnImage },
+                            { "comment", dialog.Purpose }
+                        });
+                    MessageBox.Show(JsonUtil.Str(result, "message"), "归还登记成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    await LoadProjectAsync();
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "归还登记失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            }
+        }
+
+        private async Task CancelBookingAsync()
+        {
+            if (_bookingGrid.SelectedRows.Count == 0) return;
+            Dictionary<string, object> booking = _bookingGrid.SelectedRows[0].Tag as Dictionary<string, object>;
+            if (booking == null) return;
+            if (MessageBox.Show("确定取消这条预约？", "取消预约", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            try
+            {
+                Dictionary<string, object> result = await _state.Api.PostObjectAsync(
+                    "/booking/bookings/" + JsonUtil.Int(booking, "id") + "/cancel",
+                    new Dictionary<string, object> { { "comment", "桌面端取消" } });
+                MessageBox.Show(JsonUtil.Str(result, "message"), "预约已取消", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                await LoadProjectAsync();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "取消失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private async Task ShowTimelineAsync()
+        {
+            if (_currentProject == null) return;
+            try
+            {
+                Dictionary<string, object> result = await _state.Api.GetObjectAsync(
+                    "/booking/projects/" + JsonUtil.Int(_currentProject, "id") + "/timeline?days=7");
+                using (BookingTimelineDialog dialog = new BookingTimelineDialog(result))
+                    dialog.ShowDialog(FindForm());
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "时间轴加载失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private void ShowBorrowRecords()
+        {
+            using (BookingBorrowRecordsDialog dialog = new BookingBorrowRecordsDialog(_state))
+                dialog.ShowDialog(FindForm());
         }
     }
 }
