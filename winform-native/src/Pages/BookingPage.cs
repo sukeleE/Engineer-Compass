@@ -27,6 +27,7 @@ namespace EngineerCompass.Native
         private readonly ModernButton _archiveResource;
         private readonly ModernButton _consumeResource;
         private readonly ModernButton _temporaryBorrow;
+        private readonly ModernButton _importResources;
         private readonly ModernButton _completeBooking;
         private readonly ModernButton _cancelBooking;
         private readonly ModernButton _timelineButton;
@@ -123,11 +124,15 @@ namespace EngineerCompass.Native
             _consumeResource.Click += async (s, e) => await ConsumeResourceAsync();
             _temporaryBorrow = BarButton("临时借用", 82);
             _temporaryBorrow.Click += async (s, e) => await TemporaryBorrowAsync();
+            _importResources = BarButton("批量导入", 78);
+            _importResources.Click += async (s, e) => await ImportResourcesAsync();
             resourceBar.Controls.Add(_editResource);
             resourceBar.Controls.Add(_deleteResource);
             resourceBar.Controls.Add(_archiveResource);
             resourceBar.Controls.Add(_consumeResource);
             resourceBar.Controls.Add(_temporaryBorrow);
+            resourceBar.Controls.Add(_importResources);
+            _importResources.Enabled = false;
             resCard.Controls.Add(resourceBar);
             resCard.Controls.Add(_resourceGrid);
             resCard.Controls.Add(_resourceTitle);
@@ -317,6 +322,11 @@ namespace EngineerCompass.Native
                         JsonUtil.Str(resource, "approve_mode") == "first_come" ? "先到先得" : "需审批"
                     );
                     _resourceGrid.Rows[resourceIndex].Tag = resource;
+                    int available = JsonUtil.Int(resource, "available_qty", JsonUtil.Int(resource, "quantity"));
+                    if (JsonUtil.Str(resource, "status") == "archived")
+                        _resourceGrid.Rows[resourceIndex].DefaultCellStyle.ForeColor = Theme.Muted;
+                    else if (!JsonUtil.Bool(resource, "is_space") && available <= 0)
+                        _resourceGrid.Rows[resourceIndex].DefaultCellStyle.ForeColor = Theme.Danger;
                 }
                 Dictionary<string, object> bookingResult = await _state.Api.GetObjectAsync("/booking/projects/" + id + "/bookings");
                 List<Dictionary<string, object>> bookings = JsonUtil.Rows(bookingResult, "bookings");
@@ -340,6 +350,7 @@ namespace EngineerCompass.Native
                 _newButton.Enabled = _resources.Count > 0;
                 _newResource.Enabled = JsonUtil.Bool(_currentProject, "canManage");
                 bool canManageProject = JsonUtil.Bool(_currentProject, "canManage");
+                _importResources.Enabled = canManageProject;
                 _editProject.Enabled = canManageProject;
                 _deleteProject.Enabled = canManageProject;
                 _status.Text = "资源 " + _resources.Count + " 项 · 预约 " + bookings.Count + " 条";
@@ -551,6 +562,16 @@ namespace EngineerCompass.Native
                     await LoadProjectAsync();
                 }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "临时借用失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            }
+        }
+
+        private async Task ImportResourcesAsync()
+        {
+            if (_currentProject == null) return;
+            using (BookingImportDialog dialog = new BookingImportDialog(_state, JsonUtil.Int(_currentProject, "id")))
+            {
+                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
+                    await LoadProjectAsync();
             }
         }
 

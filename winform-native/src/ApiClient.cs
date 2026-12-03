@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -75,6 +76,53 @@ namespace EngineerCompass.Native
         public Task<Dictionary<string, object>> DeleteObjectAsync(string path, int timeoutSeconds = 45)
         {
             return SendAsync("DELETE", path, null, timeoutSeconds);
+        }
+
+        public async Task<Dictionary<string, object>> PostFileAsync(string path, string fieldName, string filePath,
+            Dictionary<string, string> fields, int timeoutSeconds = 120)
+        {
+            string url = BaseUrl + (path.StartsWith("/") ? path : "/" + path);
+            using (HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Post, url))
+            using (MultipartFormDataContent form = new MultipartFormDataContent())
+            using (CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds)))
+            {
+                if (!string.IsNullOrWhiteSpace(_token))
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+                if (fields != null)
+                {
+                    foreach (KeyValuePair<string, string> pair in fields)
+                        form.Add(new StringContent(pair.Value ?? ""), pair.Key);
+                }
+                byte[] bytes = System.IO.File.ReadAllBytes(filePath);
+                ByteArrayContent content = new ByteArrayContent(bytes);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                form.Add(content, fieldName, System.IO.Path.GetFileName(filePath));
+                req.Content = form;
+                try
+                {
+                    HttpResponseMessage resp = await _http.SendAsync(req, cts.Token);
+                    using (resp)
+                    {
+                        string text = await resp.Content.ReadAsStringAsync();
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            string message = "请求失败（" + (int)resp.StatusCode + "）";
+                            try
+                            {
+                                Dictionary<string, object> err = JsonUtil.ParseObject(text);
+                                if (!string.IsNullOrWhiteSpace(JsonUtil.Str(err, "error"))) message = JsonUtil.Str(err, "error");
+                            }
+                            catch { }
+                            throw new ApiException(message, (int)resp.StatusCode);
+                        }
+                        return JsonUtil.ParseObject(text);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new Exception("上传或解析超时，请重试。");
+                }
+            }
         }
 
         public async Task<byte[]> GetBytesAsync(string path, int timeoutSeconds = 60)
