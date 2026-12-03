@@ -176,7 +176,7 @@ namespace EngineerCompass.Native
             };
             _sendCode.Tag = _sendCode.BackColor;
             _sendCode.Click += async (s, e) => await SendCodeAsync();
-            Label emailTip = new Label { Text = "未注册邮箱会自动创建账号。", Font = Theme.Font(8.2F), ForeColor = Theme.Subtle, AutoSize = true, Location = new Point(0, 166) };
+            Label emailTip = new Label { Text = "未注册邮箱会自动创建账号。", Font = Theme.Font(8.2F), ForeColor = Theme.Subtle, AutoSize = true, Location = new Point(0, 150) };
             _emailPanel.Controls.Add(codeLabel);
             _emailPanel.Controls.Add(_code);
             _emailPanel.Controls.Add(_sendCode);
@@ -195,7 +195,7 @@ namespace EngineerCompass.Native
                 ForeColor = Theme.PrimaryDark,
                 Cursor = Cursors.Hand,
                 AutoSize = true,
-                Location = new Point(0, 164)
+                Location = new Point(0, 150)
             };
             register.Click += (s, e) => RegisterAccount();
             _passwordPanel.Controls.Add(InputLabel("邮箱", 0, 0));
