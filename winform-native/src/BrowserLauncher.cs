@@ -1,12 +1,20 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace EngineerCompass.Native
 {
     internal static class BrowserLauncher
     {
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int command);
+
         public static bool Open(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return false;
@@ -47,14 +55,18 @@ namespace EngineerCompass.Native
         {
             try
             {
+                DateTime startedAt = DateTime.Now;
                 ProcessStartInfo info = new ProcessStartInfo
                 {
                     FileName = executable,
-                    Arguments = "--user-data-dir=\"" + profile + "\" --no-first-run --new-window \"" + url.Replace("\"", "%22") + "\"",
+                    Arguments = "--user-data-dir=\"" + profile + "\""
+                        + " --no-first-run --no-default-browser-check --disable-sync"
+                        + " --app=\"" + url.Replace("\"", "%22") + "\"",
                     UseShellExecute = false,
                     WorkingDirectory = Path.GetDirectoryName(executable)
                 };
                 Process.Start(info);
+                FocusBrowserWindow(Path.GetFileNameWithoutExtension(executable), startedAt);
                 return true;
             }
             catch (Exception ex)
@@ -69,6 +81,34 @@ namespace EngineerCompass.Native
             foreach (string path in paths)
                 if (!string.IsNullOrWhiteSpace(path) && File.Exists(path)) return path;
             return "";
+        }
+
+        private static void FocusBrowserWindow(string processName, DateTime startedAt)
+        {
+            ThreadPool.QueueUserWorkItem(delegate {
+                for (int attempt = 0; attempt < 20; attempt++)
+                {
+                    Thread.Sleep(400);
+                    try
+                    {
+                        foreach (Process process in Process.GetProcessesByName(processName))
+                        {
+                            try
+                            {
+                                if (process.StartTime < startedAt.AddSeconds(-2)) continue;
+                                process.Refresh();
+                                if (process.MainWindowHandle == IntPtr.Zero) continue;
+                                ShowWindow(process.MainWindowHandle, 9);
+                                SetForegroundWindow(process.MainWindowHandle);
+                                return;
+                            }
+                            catch { }
+                            finally { process.Dispose(); }
+                        }
+                    }
+                    catch { }
+                }
+            });
         }
     }
 }
