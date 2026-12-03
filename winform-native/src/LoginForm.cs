@@ -34,8 +34,8 @@ namespace EngineerCompass.Native
             _state = state;
             Text = "Engineer-Compass 登录";
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(1080, 710);
-            MinimumSize = new Size(1000, 680);
+            ClientSize = new Size(1140, 760);
+            MinimumSize = new Size(1060, 700);
             BackColor = Theme.Background;
             Font = Theme.Font(9.5F);
             AutoScaleMode = AutoScaleMode.Dpi;
