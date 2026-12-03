@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -99,12 +100,16 @@ namespace EngineerCompass.Native
             ModernButton feishuRef = Btn("引用飞书资源", 108, true);
             feishuRef.Location = new Point(22, 232);
             feishuRef.Click += async (s, e) => await ReferenceFeishuAsync();
+            ModernButton feishuImport = Btn("导入飞书内容", 108, false);
+            feishuImport.Location = new Point(138, 232);
+            feishuImport.Click += async (s, e) => await ImportFeishuAsync();
             feishuPage.Controls.Add(urlLabel);
             feishuPage.Controls.Add(_feishuUrl);
             feishuPage.Controls.Add(nameLabel);
             feishuPage.Controls.Add(_feishuName);
             feishuPage.Controls.Add(hint);
             feishuPage.Controls.Add(feishuRef);
+            feishuPage.Controls.Add(feishuImport);
 
             tabs.TabPages.Add(resourcePage);
             tabs.TabPages.Add(feishuPage);
@@ -187,6 +192,50 @@ namespace EngineerCompass.Native
             catch (Exception ex) { MessageBox.Show(ex.Message, "引用失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
+        private async Task ImportFeishuAsync()
+        {
+            string url = (_feishuUrl.Text ?? "").Trim();
+            string name = (_feishuName.Text ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(name))
+            {
+                MessageBox.Show("请填写飞书链接和显示名称。", "信息不完整", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            Match match = Regex.Match(url, @"/(docx|docs?|sheet|sheets|slides|wiki|wikis|file|files|base|bitable|mindnotes|drive)/([A-Za-z0-9_-]+)",
+                RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                MessageBox.Show("无法从链接识别飞书资源类型，请改用“引用飞书资源”。", "链接格式不支持",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string type = match.Groups[1].Value.ToLowerInvariant();
+            if (type == "docs" || type == "doc") type = "docx";
+            if (type == "files") type = "file";
+            if (type == "wikis") type = "wiki";
+            if (type == "bitable") type = "base";
+            if (type == "drive") type = "file";
+            string token = match.Groups[2].Value;
+            try
+            {
+                Dictionary<string, object> result = await _state.Api.PostObjectAsync(
+                    "/team/" + _teamId + "/file/feishu-import",
+                    new Dictionary<string, object>
+                    {
+                        { "url", url },
+                        { "token", token },
+                        { "name", name },
+                        { "file_name", name },
+                        { "feishu_type", type }
+                    }, 120);
+                MessageBox.Show(FirstNonEmpty(JsonUtil.Str(result, "message"), "飞书资源已导入。"),
+                    "导入完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "导入失败", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
         private static DataGridView Grid()
         {
             DataGridView grid = new DataGridView
@@ -246,6 +295,12 @@ namespace EngineerCompass.Native
             if (bytes >= 1024 * 1024) return Math.Round(bytes / 1024.0 / 1024.0, 1) + " MB";
             if (bytes >= 1024) return Math.Round(bytes / 1024.0, 1) + " KB";
             return bytes + " B";
+        }
+
+        private static string FirstNonEmpty(params string[] values)
+        {
+            foreach (string value in values) if (!string.IsNullOrWhiteSpace(value)) return value;
+            return "";
         }
     }
 }
