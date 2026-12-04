@@ -109,6 +109,25 @@ try {
       && preview3.teams.find((t) => t.name === '红队')?.members.length === 2,
     JSON.stringify(preview3));
 
+  const wb4 = XLSX.utils.book_new();
+  const wsWide = XLSX.utils.aoa_to_sheet([
+    ['队伍', '成员', '', '', ''],
+    [1, '甲一', '甲二', '甲三', '甲四'],
+    [2, '乙一', '乙二', '乙三', '乙四'],
+  ]);
+  wsWide['!merges'] = [XLSX.utils.decode_range('B1:E1')];
+  XLSX.utils.book_append_sheet(wb4, wsWide, '横向成员表');
+  const fd4 = new FormData();
+  fd4.append('file', new Blob([XLSX.write(wb4, { type: 'buffer', bookType: 'xlsx' })]), '横向成员.xlsx');
+  const preview4Res = await fetch(`${BASE}/expense/roster/preview`, {
+    method: 'POST', headers: { Authorization: `Bearer ${primary.token}` }, body: fd4,
+  });
+  const preview4 = await preview4Res.json();
+  ok('横向合并的多个成员列会全部读取',
+    preview4Res.ok && preview4.total_teams === 2 && preview4.total_members === 8
+      && preview4.teams.find((t) => t.name === '1队')?.members.length === 4,
+    JSON.stringify(preview4));
+
   const imported = await api('/expense', {
     method: 'POST', token: primary.token,
     body: { name: `导入名单${stamp}`, event: '导入测试', teams: preview.teams },

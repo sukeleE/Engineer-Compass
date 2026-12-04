@@ -15,7 +15,11 @@ const GENERIC_SHEET = /^(sheet\d*|工作表\d*|总表|名单|成员名单)$/i;
 const AI_MAX_ROWS = 800;
 
 const text = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
-const cleanTeamName = (value) => text(value).replace(/[：:]+$/, '').slice(0, 30);
+const cleanTeamName = (value) => {
+  const name = text(value).replace(/[：:]+$/, '').slice(0, 30);
+  if (/^\d+$/.test(name)) return `${name}队`;
+  return name;
+};
 const cleanMemberName = (value) => text(value).slice(0, 20);
 const splitMembers = (value) => text(value)
   .split(/[、,，;；\n\r]+/)
@@ -210,6 +214,10 @@ function compactForCheck(value) {
   return text(value).replace(/[\s、,，;；:：()（）【】\[\]_-]/g, '').toLowerCase();
 }
 
+function rosterTeamKey(value) {
+  return compactForCheck(value).replace(/(队伍|小队|队)$/g, '');
+}
+
 function aiPayload(sheets) {
   let remaining = AI_MAX_ROWS;
   let truncated = 0;
@@ -257,7 +265,7 @@ function parseAiRoster(raw, sheets) {
   const teams = [];
   for (const rawTeam of Array.isArray(data.teams) ? data.teams : []) {
     const name = cleanTeamName(rawTeam?.name) || '默认小队';
-    const teamKey = compactForCheck(name);
+    const teamKey = rosterTeamKey(name);
     const members = [];
     for (const rawMember of Array.isArray(rawTeam?.members) ? rawTeam.members : []) {
       for (const member of splitMembers(rawMember)) {
@@ -303,13 +311,15 @@ async function aiParseExpenseRoster(buffer) {
 function mergeAiWithRules(ai, rule) {
   if (!rule || rule.confidence === 'low') return ai;
   const teams = ai.teams.map((team) => ({ name: team.name, members: [...team.members] }));
-  const byName = new Map(teams.map((team) => [team.name, team]));
+  const byName = new Map(teams.map((team) => [rosterTeamKey(team.name), team]));
   let supplemented = 0;
   for (const ruleTeam of rule.teams) {
-    let team = byName.get(ruleTeam.name);
+    const key = rosterTeamKey(ruleTeam.name);
+    let team = byName.get(key);
     if (!team) {
+      if (!ruleTeam.members.length) continue;
       team = { name: ruleTeam.name, members: [] };
-      byName.set(ruleTeam.name, team);
+      byName.set(key, team);
       teams.push(team);
     }
     const have = new Set(team.members);
