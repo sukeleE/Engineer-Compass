@@ -7,7 +7,10 @@
         <h2>🛒 物料采购</h2>
         <p class="sub2">比赛/项目物料采购的申请、审批、发票与金额统计闭环。选择档案 → 填报明细（支持 BOM 识别）→ 负责人/老师审批 → 通过后传发票。</p>
       </div>
-      <el-button type="primary" @click="openCreate">＋ 新建采购申请</el-button>
+      <div class="hero-actions">
+        <el-button @click="openEventCreate(false)">＋ 创建采购项目</el-button>
+        <el-button type="primary" @click="openCreate">＋ 新建采购申请</el-button>
+      </div>
     </div>
 
     <!-- 顶部统计卡 -->
@@ -16,33 +19,52 @@
         <span class="sc-label">我的申请</span>
         <b class="sc-num">{{ mineAll.length }}</b><span class="sc-unit">份</span>
       </div>
-      <div class="stat-card ok">
-        <span class="sc-label">已通过金额</span>
-        <b class="sc-num">¥{{ mineApprovedAmount.toFixed(2) }}</b>
-      </div>
-      <div class="stat-card warn">
-        <span class="sc-label">待审批</span>
-        <b class="sc-num">{{ mineByStatus.pending.count }}</b><span class="sc-unit">份 / ¥{{ mineByStatus.pending.amount.toFixed(0) }}</span>
+      <div class="stat-card primary">
+        <span class="sc-label">待我审批</span>
+        <b class="sc-num">{{ pendingForMe }}</b><span class="sc-unit">份</span>
       </div>
       <div class="stat-card danger">
         <span class="sc-label">待传发票</span>
         <b class="sc-num">{{ mineByStatus.approved.count }}</b><span class="sc-unit">份 / ¥{{ mineByStatus.approved.amount.toFixed(0) }}</span>
       </div>
-      <div v-if="isApprover" class="stat-card primary">
-        <span class="sc-label">待我审批</span>
-        <b class="sc-num">{{ pendingForMe }}</b><span class="sc-unit">份</span>
+      <div class="stat-card ok">
+        <span class="sc-label">已通过金额</span>
+        <b class="sc-num">¥{{ mineApprovedAmount.toFixed(2) }}</b>
       </div>
     </div>
 
     <!-- chip 标签条 -->
     <div class="exp-tabbar">
+      <button class="tabchip" :class="{ on: tab === 'projects' }" @click="switchTab('projects')">📁 采购项目</button>
       <button class="tabchip" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">📋 我的申请</button>
       <button v-if="isApprover" class="tabchip" :class="{ on: tab === 'approve' }" @click="switchTab('approve')">
         ✅ 审批工作台<span v-if="pendingForMe" class="tab-badge">{{ pendingForMe }}</span>
       </button>
       <button v-if="isApprover" class="tabchip" :class="{ on: tab === 'stats' }" @click="switchTab('stats')">📊 金额统计</button>
-      <!-- 任何登录用户都可建档（建档后自动成为负责人），管理 tab 始终可见 -->
-      <button class="tabchip" :class="{ on: tab === 'events' }" @click="switchTab('events')">🗂️ 比赛·项目管理</button>
+    </div>
+
+    <!-- ============ Tab 0：采购项目 ============ -->
+    <div v-show="tab === 'projects'" class="pur-grid">
+      <article v-for="ev in events" :key="ev.id" class="pur-proj card" @click="enterProject(ev.id)">
+        <div class="bp-head">
+          <h3>{{ ev.kind === '项目' ? '📁' : '🏆' }} {{ ev.name }}</h3>
+          <el-tag :type="ev.status === 'open' ? 'success' : 'info'" size="small" effect="light">
+            {{ ev.status === 'open' ? '开放申请' : '已关闭' }}
+          </el-tag>
+        </div>
+        <p class="bp-desc">{{ ev.description || '暂无项目说明' }}</p>
+        <div class="bp-foot">
+          <span class="bp-stat">{{ ev.kind }}</span>
+          <span v-if="ev.myRole" class="bp-stat">我的身份：{{ ev.myRole === 'teacher' ? '老师' : '负责人' }}</span>
+          <span v-if="ev.canApprove" class="bp-stat warn">可审批</span>
+          <span class="bp-go">进入 →</span>
+        </div>
+      </article>
+      <div v-if="!events.length" class="empty-wrap proj-empty">
+        <el-empty description="还没有采购项目，先创建一个比赛或项目档案" :image-size="88">
+          <el-button type="primary" @click="openEventCreate(false)">＋ 创建采购项目</el-button>
+        </el-empty>
+      </div>
     </div>
 
     <!-- ============ Tab 1：我的申请 ============ -->
@@ -334,6 +356,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as echarts from 'echarts';
 import auth from '../../auth.js';
@@ -343,6 +366,7 @@ import AuthView from '../AuthView.vue';
 import RequestFormDialog from './RequestFormDialog.vue';
 import RequestDetailDialog from './RequestDetailDialog.vue';
 
+const router = useRouter();
 const STATUS_ZH = { pending: '待审批', approved: '待传发票', invoiced: '已传发票', rejected: '已驳回' };
 const statusType = (s) => ({ pending: 'warning', approved: 'danger', invoiced: 'success', rejected: 'info' }[s] || 'info');
 const fmtTime = (t) => (t ? String(t).slice(5, 16) : '');
@@ -360,13 +384,16 @@ async function loadEvents() {
 }
 
 // ==================== 标签 ====================
-const tab = ref('mine');
+const tab = ref('projects');
 async function switchTab(t) {
   tab.value = t;
   await nextTick();
   if (t === 'approve' && !apLoaded.value) loadApprove();
   if (t === 'stats') { await loadStats(); }
   if (t === 'events') loadAllApprovers();
+}
+function enterProject(id) {
+  router.push(`/purchase/${id}`);
 }
 
 // ==================== 我的申请 ====================
@@ -595,7 +622,9 @@ async function saveEvent(isEdit) {
         return;
       }
       ElMessage.success(r.message || '建档成功');
-      tab.value = 'events';
+      await loadEvents();
+      router.push(`/purchase/${r.event.id}`);
+      return;
     }
     await loadEvents();
     if (tab.value === 'events') await nextTick(loadAllApprovers);
@@ -633,8 +662,10 @@ function onEditDetail(d) {
   formDetail.value = d;
   formOpen.value = true;
 }
-async function onSaved() {
+async function onSaved(saved) {
   await refreshAfterChange();
+  const eventId = Number(saved?.event_id);
+  if (eventId) await router.push(`/purchase/${eventId}`);
 }
 async function refreshAfterChange() {
   await Promise.all([
@@ -705,9 +736,25 @@ h2 { margin: 0 0 6px; font-size: 20px; }
 h3 { margin: 0; font-size: 15px; }
 .sub2 { color: var(--text-2); font-size: 12.5px; margin: 4px 0 0; line-height: 1.6; }
 .pv-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.hero-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pur-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(300px,1fr)); gap: 14px; }
+.pur-proj { padding: 18px 20px; margin-bottom: 0; cursor: pointer; display: flex; flex-direction: column; gap: 10px;
+  transition: border-color .15s, transform .15s;
+  &:hover { border-color: var(--primary); transform: translateY(-2px); }
+}
+.bp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  h3 { margin: 0; font-size: 16.5px; }
+}
+.bp-desc { margin: 0; min-height: 42px; color: var(--text-2); font-size: 13px; line-height: 1.65;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.bp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--text-3); font-size: 12.5px; }
+.bp-stat.warn { color: var(--badge-fg); font-weight: 600; }
+.bp-go { margin-left: auto; color: var(--primary); font-weight: 600; }
+.proj-empty { grid-column: 1 / -1; }
 
 /* 统计卡 */
-.stat-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+.stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
 .stat-cards.compact { grid-template-columns: repeat(4, 1fr); margin: 12px 0; }
 .stat-card { background: var(--card-bg); border: 1px solid var(--border); border-left: 4px solid var(--border-2);
   border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -787,6 +834,8 @@ h3 { margin: 0; font-size: 15px; }
 
 @media (max-width: 768px) {
   .pv-hero { flex-direction: column; }
+  .hero-actions { width: 100%; justify-content: flex-start; }
+  .pur-grid { grid-template-columns: 1fr; }
   .stat-cards { grid-template-columns: repeat(2, 1fr); }
   .stat-cards.compact { grid-template-columns: repeat(2, 1fr); }
   .sc-num { font-size: 17px; }

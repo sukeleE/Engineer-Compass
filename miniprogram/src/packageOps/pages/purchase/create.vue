@@ -52,6 +52,7 @@ const openEvents = computed(() => events.value.filter((e) => e.status === 'open'
 const eventIndex = ref(0);
 const currentEvent = computed(() => openEvents.value[eventIndex.value] || null);
 const editId = ref(null);
+const initialEventId = ref(0);
 const submitting = ref(false);
 const bomBusy = ref(false);
 const form = reactive({ event_id: null, remark: '', items: [{ name: '', spec: '', qty: '', unit_price: '', link: '' }] });
@@ -177,8 +178,13 @@ async function submit() {
 }
 
 onLoad((o) => {
+  initialEventId.value = Number(o.event_id) || 0;
   loadEvents().then(() => {
-    form.event_id = openEvents.value.length ? openEvents.value[0].id : null;
+    const preferred = initialEventId.value
+      ? openEvents.value.find((e) => e.id === initialEventId.value)
+      : null;
+    form.event_id = preferred ? preferred.id : (openEvents.value.length ? openEvents.value[0].id : null);
+    eventIndex.value = Math.max(0, openEvents.value.findIndex((e) => e.id === form.event_id));
     if (o.id) loadEdit(Number(o.id));
   });
 });

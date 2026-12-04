@@ -111,6 +111,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log('[浏览器console.error]', m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) console.log('[浏览器HTTP]', r.status(), r.url()); });
   // 全站弹窗用 .el-dialog（ImageViewer/MessageBox 不是 .el-dialog），取当前可见的一个
   const dlg = () => page.locator('.el-dialog:visible');
 
@@ -122,6 +123,14 @@ try {
     }, { token: u.token, user: u.user });
     await page.goto(WEB + '/purchase');
     await page.getByRole('button', { name: '新建采购申请' }).waitFor({ timeout: 8000 });
+  }
+  async function enterFirstProject() {
+    const card = page.locator('.pur-proj').first();
+    await card.waitFor({ timeout: 8000 });
+    await card.click();
+    await page.waitForURL(/\/purchase\/\d+$/, { timeout: 8000 });
+    await page.locator('.rq-cards, .rq-table').first().waitFor({ timeout: 8000 }).catch(() => {});
+    return page.url();
   }
 
   // ===== 0. 未登录闸门 =====
@@ -163,11 +172,16 @@ try {
   await dlg().getByRole('button', { name: '提交申请' }).click();
   await page.getByText('申请已提交，等待审批').waitFor({ timeout: 8000 });
   ok('提交成功提示', true);
-  await sleep(300);
-  ok('列表出现 1 条、金额 22.00', (await page.locator('.rq-table tbody').innerText()).includes('22.00'));
-  ok('顶部卡：我的申请 1 / 待审批 1', await page.locator('.stat-cards').innerText().then((t) => t.includes('待审批') && true));
+  await page.waitForURL(/\/purchase\/\d+$/, { timeout: 8000 });
+  await page.locator('.rq-table tbody').filter({ hasText: '22.00' }).waitFor({ timeout: 8000 });
+  const projectUrl = page.url();
+  ok('提交后进入采购项目页并显示 1 条、金额 22.00', true);
+  await page.goto(WEB + '/purchase');
+  await page.locator('.stat-card').filter({ hasText: '我的申请' }).locator('.sc-num')
+    .filter({ hasText: /^1$/ }).waitFor({ timeout: 8000 });
+  ok('首页统计：我的申请 1 / 待传发票卡可见', await page.locator('.stat-cards').innerText().then((t) => t.includes('我的申请') && t.includes('待传发票')));
   const cardsText = await page.locator('.stat-cards').innerText();
-  ok('待我审批卡对学生不可见', !cardsText.includes('待我审批'));
+  ok('顶部待我审批卡显示 0', /待我审批\s*0/.test(cardsText.replace(/\n/g, ' ')));
 
   // ===== 2. 老师驳回 =====
   await login(teacher);
@@ -187,6 +201,7 @@ try {
 
   // ===== 3. 学生修改重提（截图保留）=====
   await login(student);
+  await enterFirstProject();
   await page.locator('.rq-table tbody tr').first().click();
   await dlg().getByRole('button', { name: '修改并重新提交' }).waitFor();
   await dlg().getByRole('button', { name: '修改并重新提交' }).click();
@@ -217,6 +232,7 @@ try {
 
   // ===== 5. 学生传发票（两张，删一张） =====
   await login(student);
+  await enterFirstProject();
   await page.locator('.rq-table tbody tr').first().click();
   await dlg().getByRole('button', { name: '上传发票' }).waitFor();
   await dlg().locator('input[accept*="pdf"]').setInputFiles([pngB, pngC]);
@@ -234,6 +250,8 @@ try {
   chips = dlg().locator('.inv-chip');
   ok('删一张后仍已传发票（剩 1 张）', await chips.count() === 1 && (await dlg().innerText()).includes('已传发票'));
   await dlg().locator('.el-dialog__headerbtn').click();
+  await page.goto(WEB + '/purchase');
+  await page.locator('.stat-card.ok .sc-num').filter({ hasText: '29.00' }).waitFor({ timeout: 8000 });
   const stuCards = await page.locator('.stat-cards').innerText();
   ok('学生卡：已通过金额 ¥29.00', stuCards.includes('29.00'));
 
@@ -257,11 +275,10 @@ try {
   ok('导出文件非空（>3KB）', statSync(dlPath).size > 3000, `${statSync(dlPath).size}B`);
 
   // ===== 7. 档案管理：审批人列表 =====
-  await page.getByRole('button', { name: '比赛·项目管理' }).click();
+  await page.goto(projectUrl);
+  await page.getByRole('button', { name: /项目设置/ }).click();
   await sleep(600);
-  const evCard = page.locator('.ev-card', { hasText: evName });
-  await evCard.waitFor();
-  const apText = await evCard.locator('.ap-list').innerText();
+  const apText = await page.locator('.approver-list').innerText();
   ok('审批人列表含负责人👑与老师', apText.includes('UI队长') && apText.includes('👑') && apText.includes(`UI老师${stamp}`));
 
   // ===== 8. 窄屏 390px：表格降卡片、无横溢（切回学生：他列表里有单）=====
@@ -292,8 +309,8 @@ try {
   await page.getByRole('button', { name: '新建采购申请' }).click();
   await dlg().locator('.el-dialog__title').filter({ hasText: '建立比赛/项目档案' }).waitFor({ timeout: 5000 });
   ok('零档案时点新建直接弹出建档弹窗', true);
-  // 管理 tab 对任何登录用户可见
-  ok('比赛·项目管理 tab 始终可见', await page.getByRole('button', { name: '比赛·项目管理' }).isVisible());
+  // 采购项目入口对任何登录用户可见
+  ok('采购项目入口始终可见', await page.getByRole('button', { name: '📁 采购项目' }).isVisible());
   await dlg().locator('input').first().fill(`UI新人赛${stamp}`);
   await dlg().getByRole('button', { name: '建档' }).click();
   await dlg().locator('.el-dialog__title').filter({ hasText: '新建采购申请' }).waitFor({ timeout: 5000 });

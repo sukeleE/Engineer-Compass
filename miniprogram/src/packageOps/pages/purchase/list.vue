@@ -1,39 +1,58 @@
 <template>
   <view class="page-wrap">
     <view class="toolbar">
-      <view v-if="canApproveAny" class="seg">
-        <view class="seg-item" :class="{ on: scope === 'mine' }" @click="switchScope('mine')">我的申请</view>
-        <view class="seg-item" :class="{ on: scope === 'approve' }" @click="switchScope('approve')">待我审批</view>
+      <view class="seg">
+        <view class="seg-item" :class="{ on: showProjects }" @click="openProjects">采购项目</view>
+        <view class="seg-item" :class="{ on: !showProjects && scope === 'mine' }" @click="openRequests('mine')">我的申请</view>
+        <view v-if="canApproveAny" class="seg-item" :class="{ on: !showProjects && scope === 'approve' }" @click="openRequests('approve')">待我审批</view>
       </view>
       <view class="tool-btn" @click="openStats">📊 统计</view>
       <view class="tool-btn" @click="exportXlsx">{{ exporting ? "导出中…" : "⬇ 导出" }}</view>
       <view class="tool-btn primary" @click="openEvent">＋ 档案</view>
     </view>
 
-    <view class="sub-bar">
-      <scroll-view scroll-x class="chips" :show-scrollbar="false">
-        <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="changeStatus(s.key)">{{ s.label }}</view>
-      </scroll-view>
-      <view class="manage-entry" @click="openEventList">档案管理 ›</view>
-    </view>
-
-    <EmptyState v-if="!loading && !rows.length" icon="🛒" text="暂无采购申请" btnText="新建采购申请" @action="goCreate" />
-
-    <view v-for="r in rows" :key="r.id" class="card req" @click="openDetail(r)">
-      <view class="r-head">
-        <text class="r-title ellipsis">{{ r.event_name }}</text>
-        <text class="tag" :class="statusCls(r.status)">{{ statusLabel(r.status) }}</text>
+    <block v-if="showProjects">
+      <EmptyState v-if="!loading && !events.length" icon="🛒" text="暂无采购项目" btnText="创建采购项目" @action="openEvent" />
+      <view v-for="e in events" :key="e.id" class="card purchase-project" @click="openProject(e)">
+        <view class="pp-head">
+          <text class="pp-name ellipsis">{{ e.kind === '项目' ? '📁' : '🏆' }} {{ e.name }}</text>
+          <text class="tag" :class="e.status === 'open' ? 'tag-green' : 'tag-gray'">{{ e.status === 'open' ? '开放申请' : '已关闭' }}</text>
+        </view>
+        <text class="pp-desc ellipsis-2">{{ e.description || '暂无项目说明' }}</text>
+        <view class="pp-foot">
+          <text>{{ e.kind }}</text>
+          <text v-if="e.myRole">我的身份：{{ e.myRole === 'teacher' ? '老师' : '负责人' }}</text>
+          <text v-if="e.canApprove" class="tag-blue">可审批</text>
+          <text class="pp-go">进入 ›</text>
+        </view>
       </view>
-      <view class="r-line">申请人：{{ r.applicant_name }} · {{ r.item_count }} 项物料</view>
-      <view v-if="r.remark" class="r-line ellipsis">备注：{{ r.remark }}</view>
-      <view v-if="r.status === 'rejected' && r.reject_reason" class="r-reject">驳回理由：{{ r.reject_reason }}</view>
-      <view class="r-foot">
-        <text class="r-amount">¥{{ r.amount }}</text>
-        <text class="r-time">{{ String(r.submit_time || r.update_time).slice(5, 16) }}</text>
+    </block>
+    <block v-else>
+      <view class="sub-bar">
+        <scroll-view scroll-x class="chips" :show-scrollbar="false">
+          <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="changeStatus(s.key)">{{ s.label }}</view>
+        </scroll-view>
+        <view class="manage-entry" @click="openEventList">档案管理 ›</view>
       </view>
-    </view>
 
-    <view class="fab" @click="goCreate">＋</view>
+      <EmptyState v-if="!loading && !rows.length" icon="🛒" text="暂无采购申请" btnText="新建采购申请" @action="goCreate" />
+
+      <view v-for="r in rows" :key="r.id" class="card req" @click="openDetail(r)">
+        <view class="r-head">
+          <text class="r-title ellipsis">{{ r.event_name }}</text>
+          <text class="tag" :class="statusCls(r.status)">{{ statusLabel(r.status) }}</text>
+        </view>
+        <view class="r-line">申请人：{{ r.applicant_name }} · {{ r.item_count }} 项物料</view>
+        <view v-if="r.remark" class="r-line ellipsis">备注：{{ r.remark }}</view>
+        <view v-if="r.status === 'rejected' && r.reject_reason" class="r-reject">驳回理由：{{ r.reject_reason }}</view>
+        <view class="r-foot">
+          <text class="r-amount">¥{{ r.amount }}</text>
+          <text class="r-time">{{ String(r.submit_time || r.update_time).slice(5, 16) }}</text>
+        </view>
+      </view>
+    </block>
+
+    <view class="fab" @click="showProjects ? openEvent() : goCreate()">＋</view>
 
     <!-- 新建档案 -->
     <view v-if="eventOpen" class="modal-mask" @click="eventOpen = false">
@@ -178,6 +197,7 @@ const statuses = [
   { key: 'rejected', label: '已驳回' },
 ];
 const kinds = ['比赛', '项目'];
+const showProjects = ref(true);
 const scope = ref('mine');
 const status = ref('');
 const rows = ref([]);
@@ -203,7 +223,9 @@ async function load() {
     loading.value = false;
   }
 }
-function switchScope(s) { scope.value = s; load(); }
+function openProjects() { showProjects.value = true; loadEvents(); }
+function openRequests(s) { showProjects.value = false; scope.value = s; load(); }
+function openProject(e) { uni.navigateTo({ url: '/packageOps/pages/purchase/project?id=' + e.id }); }
 function changeStatus(s) { status.value = s; load(); }
 const exporting = ref(false);
 async function exportXlsx() {
@@ -231,10 +253,10 @@ function openDetail(r) { uni.navigateTo({ url: '/packageOps/pages/purchase/detai
 function onKind(e) { kindIndex.value = Number(e.detail.value); evForm.kind = kinds[kindIndex.value]; }
 async function submitEvent() {
   if (!evForm.name.trim()) return toast('请填写名称');
-  await api.purchaseEventCreate({ name: evForm.name.trim(), kind: evForm.kind, description: evForm.description.trim() });
+  const r = await api.purchaseEventCreate({ name: evForm.name.trim(), kind: evForm.kind, description: evForm.description.trim() });
   eventOpen.value = false;
-  toast('档案已创建', 'success');
-  loadEvents();
+  toast('采购项目已创建', 'success');
+  uni.navigateTo({ url: '/packageOps/pages/purchase/project?id=' + r.event.id });
 }
 
 // ============ 档案管理 ============
@@ -340,7 +362,10 @@ async function openStats() {
   }
 }
 
-onShow(() => { loadEvents(); load(); });
+onShow(() => {
+  loadEvents();
+  if (!showProjects.value) load();
+});
 </script>
 
 <style lang="scss" scoped>
@@ -355,6 +380,13 @@ onShow(() => { loadEvents(); load(); });
 .chip { display: inline-block; background: #fff; border: 1rpx solid #e2e8f0; color: #475569; font-size: 24rpx; border-radius: 28rpx; padding: 10rpx 24rpx; margin-right: 12rpx; }
 .chip.on { background: #eff6ff; border-color: #2563eb; color: #2563eb; font-weight: 700; }
 .manage-entry { flex: none; font-size: 23rpx; color: #2563eb; background: #eff6ff; border-radius: 24rpx; padding: 10rpx 20rpx; }
+.purchase-project { display: flex; flex-direction: column; gap: 12rpx; }
+.pp-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }
+.pp-name { flex: 1; color: #1e293b; font-size: 29rpx; font-weight: 800; }
+.pp-desc { color: #64748b; font-size: 23rpx; line-height: 1.6; min-height: 36rpx; }
+.pp-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx 18rpx; color: #94a3b8; font-size: 21rpx; }
+.pp-foot .tag-blue { color: #2563eb; }
+.pp-go { margin-left: auto; color: #2563eb; font-weight: 700; }
 .req .r-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }
 .r-title { font-size: 29rpx; font-weight: 700; color: #1e293b; flex: 1; }
 .r-line { font-size: 24rpx; color: #64748b; margin-top: 8rpx; }

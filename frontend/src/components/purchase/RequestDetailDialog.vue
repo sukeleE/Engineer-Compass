@@ -72,8 +72,7 @@
         </div>
         <div v-if="d.invoices.length" class="inv-list">
           <div v-for="f in d.invoices" :key="f.id" class="inv-chip">
-            <img v-if="isImage(f)" class="thumb sm" :src="thumbUrl(f)" alt="" @click="previewFile(f)" />
-            <span v-else class="pdf-ic" @click="previewFile(f)">📄</span>
+            <span class="pdf-ic" @click="previewFile(f)">{{ isImage(f) ? '🖼️' : '📄' }}</span>
             <a class="inv-name" @click="previewFile(f)">{{ f.orig_name }}</a>
             <span class="inv-del" v-if="d.perm.canInvoice || auth.user?.is_admin" @click="delInvoice(f)">✕</span>
           </div>

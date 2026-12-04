@@ -18,6 +18,7 @@ import ExpenseGuide from './components/ExpenseGuide.vue';
 import ManualView from './components/manual/ManualView.vue';
 import ManualPrintView from './components/manual/ManualPrintView.vue';
 import PurchaseView from './components/purchase/PurchaseView.vue';
+import PurchaseProjectView from './components/purchase/PurchaseProjectView.vue';
 import BookingView from './components/booking/BookingView.vue';
 import BookingProjectView from './components/booking/BookingProjectView.vue';
 import HonorView from './components/HonorView.vue';
@@ -112,6 +113,7 @@ const router = createRouter({
     { path: '/manual-print', name: 'manual-print', component: ManualPrintView, meta: { bare: true, skipRealNameGate: true } },
     // 物料采购：学生申请/负责人·老师按档案审批/发票上传（登录制；实名硬门禁）
     { path: '/purchase', name: 'purchase', component: PurchaseView, meta: { requiresRealName: true } },
+    { path: '/purchase/:id', name: 'purchase-project', component: PurchaseProjectView, meta: { requiresRealName: true } },
     // 资源预约：大厅 + 项目页（周视图甘特/资源台账/固定组队/预约审批）；必须在 /:username 兜底之前；实名硬门禁
     { path: '/booking', name: 'booking', component: BookingView, meta: { requiresRealName: true } },
     { path: '/booking/:id', name: 'booking-project', component: BookingProjectView, meta: { requiresRealName: true } },

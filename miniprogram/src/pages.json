@@ -74,6 +74,7 @@
         { "path": "pages/expense/list", "style": { "navigationBarTitleText": "报销整理", "enablePullDownRefresh": true } },
         { "path": "pages/expense/detail", "style": { "navigationBarTitleText": "报销项目", "enablePullDownRefresh": true } },
         { "path": "pages/purchase/list", "style": { "navigationBarTitleText": "物料采购" } },
+        { "path": "pages/purchase/project", "style": { "navigationBarTitleText": "采购项目" } },
         { "path": "pages/purchase/detail", "style": { "navigationBarTitleText": "采购申请详情" } },
         { "path": "pages/purchase/create", "style": { "navigationBarTitleText": "新建采购申请" } },
         { "path": "pages/booking/projects", "style": { "navigationBarTitleText": "资源预约" } },

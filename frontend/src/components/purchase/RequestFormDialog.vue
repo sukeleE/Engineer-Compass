@@ -117,6 +117,7 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   events: { type: Array, default: () => [] },
   detail: { type: Object, default: null }, // 传入 = 编辑（pending/rejected）
+  initialEventId: { type: Number, default: 0 },
 });
 const emit = defineEmits(['update:modelValue', 'saved']);
 
@@ -272,7 +273,7 @@ watch(() => props.modelValue, (open) => {
       qty: it.qty, unit_price: it.unit_price, link: it.link || '', shot: it.shot, pendingShot: null, pendingUrl: '',
     }));
   } else {
-    form.event_id = props.events.find((e) => e.status === 'open')?.id || null;
+    form.event_id = props.initialEventId || props.events.find((e) => e.status === 'open')?.id || null;
     form.remark = '';
     form.items = [blankRow()];
   }
