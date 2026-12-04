@@ -33,14 +33,16 @@ const API = `http://localhost:${PORT}/api`, WEB = `http://localhost:${VITEP}`;
 
 const work = mkdtempSync(path.join(os.tmpdir(), 'probe_claim_'));
 const dbPath = path.join(work, 'cl.db');
-const rosterPath = path.join(work, '分队名单.xlsx');
-{
+const rosterPath = process.env.PROBE_ROSTER_FILE || path.join(work, '分队名单.xlsx');
+if (!process.env.PROBE_ROSTER_FILE) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
     ['小队', '姓名'], ['探针一队', '成员甲'], ['探针一队', '成员乙'], ['探针二队', '成员丙'],
   ]), '分队伍名单');
   XLSX.writeFile(wb, rosterPath);
 }
+const rosterExpectedTeams = Number(process.env.PROBE_ROSTER_TEAMS) || 2;
+const rosterExpectedMembers = Number(process.env.PROBE_ROSTER_MEMBERS) || 3;
 const serverEnv = {
   PATH: process.env.PATH,
   SystemRoot: process.env.SystemRoot,
@@ -209,8 +211,10 @@ try {
   await rosterPreview.waitFor({ timeout: 15000 });
   const previewText = await rosterPreview.innerText();
   ok('创建项目弹窗可导入并预览 Excel 分队伍名单',
-    previewText.includes('2 队') && previewText.includes('3 人')
-      && previewText.includes('探针一队') && previewText.includes('探针二队'));
+    previewText.includes(`${rosterExpectedTeams} 队`) && previewText.includes(`${rosterExpectedMembers} 人`)
+      && (process.env.PROBE_ROSTER_FILE
+        || (previewText.includes('探针一队') && previewText.includes('探针二队'))),
+    previewText.slice(0, 300));
   await page.locator('.el-dialog:visible').getByRole('button', { name: '取消' }).click();
   await ownerCard.click();
   await page.waitForURL(new RegExp(`/expense/${C}$`), { timeout: 10000 });

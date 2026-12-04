@@ -310,6 +310,34 @@ async function aiParseExpenseRoster(buffer) {
 
 function mergeAiWithRules(ai, rule) {
   if (!rule || rule.confidence === 'low') return ai;
+  if (rule.confidence === 'high') {
+    const teams = rule.teams.map((team) => ({ name: team.name, members: [...team.members] }));
+    const byName = new Map(teams.map((team) => [rosterTeamKey(team.name), team]));
+    let supplemented = 0;
+    for (const aiTeam of ai.teams) {
+      const team = byName.get(rosterTeamKey(aiTeam.name));
+      if (!team) continue;
+      const have = new Set(team.members);
+      for (const member of aiTeam.members) {
+        if (!have.has(member)) {
+          team.members.push(member);
+          have.add(member);
+          supplemented += 1;
+        }
+      }
+    }
+    const normalized = normalizeRosterTeams(teams);
+    return {
+      ...ai,
+      ...normalized,
+      confidence: 'high',
+      warnings: [
+        '标准表格已由规则锁定队伍结构，AI 仅核验并补充遗漏成员',
+        ...(supplemented ? [`AI 核验补充了 ${supplemented} 名成员，请核对`] : []),
+        ...normalized.warnings,
+      ],
+    };
+  }
   const teams = ai.teams.map((team) => ({ name: team.name, members: [...team.members] }));
   const byName = new Map(teams.map((team) => [rosterTeamKey(team.name), team]));
   let supplemented = 0;
