@@ -83,13 +83,20 @@
         <input v-model="form.name" class="modal-input" maxlength="40" placeholder="项目名称（必填，如：电赛省赛报销）" />
         <input v-model="form.event" class="modal-input" maxlength="60" placeholder="关联竞赛（选填）" />
         <view class="roster-import">
-          <button class="mini-action" :loading="rosterLoading" @click="chooseRoster">导入分队伍名单</button>
+          <button class="mini-action" :loading="rosterLoading" @click="chooseRoster">
+            {{ rosterLoading ? 'AI 识别中…' : 'AI 智能识别 Excel' }}
+          </button>
           <text class="roster-hint">支持 Excel：每表一队，或“队伍 + 姓名”两列</text>
         </view>
         <view v-if="roster" class="roster-preview">
           <view class="roster-head">
             <text class="roster-file ellipsis">{{ roster.file_name }}</text>
-            <text class="roster-count">{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</text>
+            <view class="roster-head-meta">
+              <text class="tag" :class="roster.source === 'ai' ? 'tag-blue' : 'tag-green'">
+                {{ roster.source === 'ai' ? 'AI 识别' : '规则识别' }}
+              </text>
+              <text class="roster-count">{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</text>
+            </view>
           </view>
           <view v-for="team in roster.teams.slice(0, 8)" :key="team.name" class="roster-row">
             <text class="roster-team">{{ team.name }}</text>
@@ -188,7 +195,8 @@ function chooseRoster() {
       rosterLoading.value = true;
       try {
         roster.value = await api.expenseRosterPreview(file.path);
-        toast(`已识别 ${roster.value.total_teams} 队、${roster.value.total_members} 人`, 'success');
+        const mode = roster.value.source === 'ai' ? 'AI' : '规则';
+        toast(`${mode}已识别 ${roster.value.total_teams} 队、${roster.value.total_members} 人`, 'success');
       } catch (e) {
         roster.value = null;
       } finally {
@@ -299,6 +307,7 @@ onPullDownRefresh(async () => {
 .roster-preview { border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 16rpx; margin-bottom: 16rpx; background: #f8fafc; }
 .roster-head { display: flex; justify-content: space-between; gap: 14rpx; padding-bottom: 10rpx; border-bottom: 1rpx dashed #cbd5e1; }
 .roster-file { flex: 1; color: #1e293b; font-size: 23rpx; font-weight: 700; }
+.roster-head-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5rpx; }
 .roster-count { flex: none; color: #64748b; font-size: 21rpx; }
 .roster-row { display: flex; gap: 12rpx; padding: 9rpx 0; border-bottom: 1rpx solid #e2e8f0; font-size: 22rpx; }
 .roster-team { width: 120rpx; flex: none; color: #2563eb; font-weight: 700; }

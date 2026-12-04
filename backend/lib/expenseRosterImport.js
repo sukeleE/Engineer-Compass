@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { callDeepSeek } from '../routes/ai.js';
 
 export class ExpenseRosterImportError extends Error {
   constructor(message, hint = '') {
@@ -11,6 +12,7 @@ export class ExpenseRosterImportError extends Error {
 const TEAM_KEYS = /队伍|小队|队名|团队|组别|分组/;
 const MEMBER_KEYS = /姓名|成员|队员|名字|人员/;
 const GENERIC_SHEET = /^(sheet\d*|工作表\d*|总表|名单|成员名单)$/i;
+const AI_MAX_ROWS = 800;
 
 const text = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const cleanTeamName = (value) => text(value).replace(/[：:]+$/, '').slice(0, 30);
@@ -110,6 +112,7 @@ export function parseExpenseRosterWorkbook(buffer) {
 
   const rawTeams = [];
   const warnings = [];
+  let confidence = 'high';
   for (const sheetName of wb.SheetNames || []) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {
       header: 1, blankrows: false, raw: false, defval: '',
@@ -124,6 +127,7 @@ export function parseExpenseRosterWorkbook(buffer) {
     if (memberCol < 0 && rows[0]?.length >= 2 && looksLikeTeamColumn(rows, 0)) {
       teamCol = 0;
       memberCol = 1;
+      confidence = 'medium';
     }
 
     if (memberCol >= 0) {
@@ -139,6 +143,7 @@ export function parseExpenseRosterWorkbook(buffer) {
     }
 
     const teamName = GENERIC_SHEET.test(sheetName) ? '默认小队' : cleanTeamName(sheetName);
+    confidence = 'low';
     const names = [];
     for (const row of rows) {
       const candidate = (row || []).map(cleanMemberName).find(Boolean);
@@ -160,5 +165,152 @@ export function parseExpenseRosterWorkbook(buffer) {
     ...normalized,
     warnings: [...warnings, ...normalized.warnings],
     source: 'xlsx',
+    recognition: 'rules',
+    confidence,
   };
+}
+
+function readRosterSheets(buffer) {
+  let wb;
+  try {
+    wb = XLSX.read(buffer, { type: 'buffer' });
+  } catch (error) {
+    throw new ExpenseRosterImportError(
+      `Excel 解析失败：${String(error?.message || error).slice(0, 120)}`,
+      '请确认文件为 .xlsx/.xls/.csv，且没有损坏',
+    );
+  }
+  return (wb.SheetNames || []).map((name) => ({
+    name,
+    rows: XLSX.utils.sheet_to_json(wb.Sheets[name], {
+      header: 1, blankrows: false, raw: false, defval: '',
+    }).map((cells, index) => ({
+      row: index + 1,
+      cells: (Array.isArray(cells) ? cells : []).map(text),
+    })).filter((row) => row.cells.some(Boolean)),
+  }));
+}
+
+function compactForCheck(value) {
+  return text(value).replace(/[\s、,，;；:：()（）【】\[\]_-]/g, '').toLowerCase();
+}
+
+function aiPayload(sheets) {
+  let remaining = AI_MAX_ROWS;
+  let truncated = 0;
+  const compact = sheets.map((sheet) => {
+    const rows = [];
+    for (const row of sheet.rows) {
+      if (remaining <= 0) {
+        truncated += 1;
+        continue;
+      }
+      rows.push([row.row, ...row.cells.slice(0, 12).map((cell) => cell.slice(0, 80))]);
+      remaining -= 1;
+    }
+    return { name: sheet.name, rows };
+  });
+  return { payload: { sheets: compact }, truncated };
+}
+
+const AI_ROSTER_PROMPT = `你是竞赛报销项目的“分队伍名单”表格识别器。
+输入是一个或多个工作表，每行第一个数字是 Excel 原始行号，后面是单元格。
+请识别所有小队及成员姓名。支持：
+1) 每个工作表代表一个小队；
+2) 单表包含“队伍/小队/组别”和“姓名/成员/队员”两列；
+3) 标题、合并单元格、空白列、分组标题、说明文字等不规则布局。
+严禁编造表格中不存在的姓名或小队。跳过表头、合计、备注、序号。
+如果单元格用顿号、逗号、换行分隔多个姓名，请拆成多个成员。
+输出严格 JSON，不要 Markdown：
+{"teams":[{"name":"硬件队","members":["张三","李四"]}],"warnings":["跳过了第2行表头"]}`;
+
+function parseAiRoster(raw, sheets) {
+  const value = String(raw || '').replace(/^```json\s*|```$/g, '').trim();
+  const match = value.match(/\{[\s\S]*\}/);
+  if (!match) throw new ExpenseRosterImportError('AI 未返回可解析的名单');
+  let data;
+  try {
+    data = JSON.parse(match[0]);
+  } catch {
+    throw new ExpenseRosterImportError('AI 返回的名单不是合法 JSON');
+  }
+  const allText = compactForCheck(sheets.map((sheet) =>
+    `${sheet.name}\n${sheet.rows.map((row) => row.cells.join(' ')).join('\n')}`).join('\n'));
+  const warnings = Array.isArray(data.warnings)
+    ? data.warnings.map((item) => text(item).slice(0, 100)).filter(Boolean).slice(0, 20)
+    : [];
+  const teams = [];
+  for (const rawTeam of Array.isArray(data.teams) ? data.teams : []) {
+    const name = cleanTeamName(rawTeam?.name) || '默认小队';
+    const teamKey = compactForCheck(name);
+    const members = [];
+    for (const rawMember of Array.isArray(rawTeam?.members) ? rawTeam.members : []) {
+      for (const member of splitMembers(rawMember)) {
+        const key = compactForCheck(member);
+        if (!key || !allText.includes(key)) {
+          warnings.push(`AI 识别的「${member}」无法在原表中定位，已丢弃`);
+          continue;
+        }
+        members.push(member);
+      }
+    }
+    if (!members.length) continue;
+    if (teamKey && !allText.includes(teamKey)) warnings.push(`队伍名「${name}」为 AI 归纳名称，请核对`);
+    teams.push({ name, members });
+  }
+  const normalized = normalizeRosterTeams(teams);
+  return { ...normalized, warnings: [...warnings, ...normalized.warnings] };
+}
+
+async function aiParseExpenseRoster(buffer) {
+  const sheets = readRosterSheets(buffer);
+  const { payload, truncated } = aiPayload(sheets);
+  const raw = await callDeepSeek([
+    { role: 'system', content: AI_ROSTER_PROMPT },
+    { role: 'user', content: `请识别以下分队伍名单：\n${JSON.stringify(payload)}` },
+  ], { json: true, timeoutMs: 120000 });
+  const parsed = parseAiRoster(raw, sheets);
+  if (!parsed.teams.length) throw new ExpenseRosterImportError('AI 没有识别到有效队伍和成员');
+  return {
+    ...parsed,
+    source: 'ai',
+    recognition: 'ai',
+    confidence: 'medium',
+    ai_used: true,
+    warnings: [
+      `AI 已识别 ${parsed.teams.length} 个队伍、${parsed.total_members} 名成员，请预览核对`,
+      ...(truncated ? [`单次最多交给 AI ${AI_MAX_ROWS} 行，已忽略后续 ${truncated} 行`] : []),
+      ...parsed.warnings,
+    ],
+  };
+}
+
+export async function autoParseExpenseRosterWorkbook(buffer) {
+  let rule = null;
+  let ruleError = null;
+  try {
+    rule = parseExpenseRosterWorkbook(buffer);
+  } catch (error) {
+    ruleError = error;
+  }
+  if (rule && rule.confidence === 'high') {
+    return { ...rule, ai_used: false, warnings: ['已使用规则识别标准表格，未调用 AI', ...rule.warnings] };
+  }
+  try {
+    return await aiParseExpenseRoster(buffer);
+  } catch (aiError) {
+    if (rule) {
+      return {
+        ...rule,
+        source: 'rules_fallback',
+        recognition: 'rules',
+        ai_used: false,
+        warnings: [`AI 识别暂不可用，已使用规则结果：${text(aiError.message).slice(0, 100)}`, ...rule.warnings],
+      };
+    }
+    throw new ExpenseRosterImportError(
+      `智能识别失败：${text(aiError.message).slice(0, 120)}`,
+      ruleError?.hint || '请确认表格中有队伍和姓名，或改用“每个工作表一队 / 队伍+姓名两列”的标准格式',
+    );
+  }
 }

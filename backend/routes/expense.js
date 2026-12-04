@@ -24,7 +24,7 @@ import {
 } from '../lib/expenseMeta.js';
 import { buildZip } from '../lib/zipStore.js';
 import { buildExpenseWorkbook } from '../lib/expenseExcel.js';
-import { ExpenseRosterImportError, normalizeRosterTeams, parseExpenseRosterWorkbook } from '../lib/expenseRosterImport.js';
+import { ExpenseRosterImportError, autoParseExpenseRosterWorkbook, normalizeRosterTeams } from '../lib/expenseRosterImport.js';
 import { callVision, callVisionText, VisionError } from '../lib/vision.js';
 import { pdfToRecognizeInput, PdfInputError, textUsable } from '../lib/pdfDoc.js';
 import { callGlmOcr, OcrError } from '../lib/ocr.js';
@@ -771,20 +771,20 @@ const rosterUpload = multer({
 });
 
 // POST /api/expense/roster/preview —— 创建项目前解析 Excel 分队名单，不落库
-r.post('/roster/preview', rosterUpload.single('file'), (req, res) => {
+r.post('/roster/preview', rosterUpload.single('file'), async (req, res, next) => {
   if (!req.file) return res.status(400).json({ error: '请选择 Excel 名单文件' });
   const ext = String(req.file.originalname || '').split('.').pop().toLowerCase();
   if (!['xlsx', 'xls', 'csv'].includes(ext)) {
     return res.status(400).json({ error: '仅支持 .xlsx / .xls / .csv 名单文件' });
   }
   try {
-    const out = parseExpenseRosterWorkbook(req.file.buffer);
+    const out = await autoParseExpenseRosterWorkbook(req.file.buffer);
     res.json({ ...out, file_name: req.file.originalname });
   } catch (error) {
     if (error instanceof ExpenseRosterImportError) {
       return res.status(400).json({ error: error.message, hint: error.hint });
     }
-    throw error;
+    next(error);
   }
 });
 

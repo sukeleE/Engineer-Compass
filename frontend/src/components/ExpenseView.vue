@@ -117,13 +117,20 @@
         <el-form-item label="分队伍名单">
           <input ref="rosterFileInput" type="file" accept=".xlsx,.xls,.csv" hidden @change="onRosterFile" />
           <div class="roster-import">
-            <el-button :loading="rosterLoading" @click="rosterFileInput?.click()">选择 Excel 名单</el-button>
+            <el-button type="primary" plain :loading="rosterLoading" @click="rosterFileInput?.click()">
+              {{ rosterLoading ? 'AI 识别中…' : 'AI 智能识别 Excel' }}
+            </el-button>
             <span class="roster-hint">支持每个工作表一队，或“队伍/小队 + 姓名/成员”两列</span>
             <el-button v-if="roster" link type="danger" @click="clearRoster">清除</el-button>
           </div>
           <div v-if="roster" class="roster-preview">
             <div class="roster-preview-head">
-              <b>{{ roster.file_name }}</b>
+              <span>
+                <b>{{ roster.file_name }}</b>
+                <el-tag size="small" :type="roster.source === 'ai' ? 'primary' : 'success'" effect="plain">
+                  {{ roster.source === 'ai' ? 'AI 智能识别' : '规则识别' }}
+                </el-tag>
+              </span>
               <span>{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</span>
             </div>
             <div v-for="team in roster.teams.slice(0, 8)" :key="team.name" class="roster-preview-row">
@@ -255,7 +262,8 @@ async function onRosterFile(event) {
   rosterLoading.value = true;
   try {
     roster.value = await api.expenseRosterPreview(file);
-    ElMessage.success(`已识别 ${roster.value.total_teams} 个队伍、${roster.value.total_members} 名成员`);
+    const mode = roster.value.source === 'ai' ? 'AI' : '规则';
+    ElMessage.success(`${mode}已识别 ${roster.value.total_teams} 个队伍、${roster.value.total_members} 名成员`);
   } catch (error) {
     roster.value = null;
     ElMessage.error(error.message + (error.hint ? `（${error.hint}）` : ''));
@@ -321,6 +329,7 @@ h2 { margin: 0 0 6px; font-size: 20px; }
 .roster-hint { color: var(--text-2); font-size: 12px; }
 .roster-preview { margin-top: 10px; width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); }
 .roster-preview-head { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
+.roster-preview-head > span { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
 .roster-preview-head span { color: var(--text-2); }
 .roster-preview-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: 12.5px; }
 .roster-preview-row span { color: var(--text-2); line-height: 1.5; }
