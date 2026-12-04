@@ -491,7 +491,7 @@ export const api = {
     return { blob: await res.blob() };
   },
   // ==================== 报销整理（/expense）====================
-  // 成员免登录：邀请码 code 即钥匙，打开 /expense?code=xxx 只读；认领后写操作带 X-Claim-Token
+  // 成员免登录：邀请码 code 即钥匙，打开 /expense/:code 只读；认领后写操作带 X-Claim-Token
   // claim token 存 localStorage（expense_claim_{code}），按项目独立 —— 一个浏览器/账户在一项目只占一个名字：
   // 已认领（request 带旧 token）再认领 = 原子换名（旧名自动释放）；release = 放弃认领后可认领任意空名；
   // 想认领他人已占的名字 → 409，需负责人重置（expenseMemberReset）

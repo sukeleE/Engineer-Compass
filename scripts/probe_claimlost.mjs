@@ -1,7 +1,7 @@
 // 浏览器探针（Playwright + Chromium）：报销「行卡片认领失效」链路回归 —— 2026-09-10 修复的守护测试
 //
 // 被测行为：成员在行卡片上触发写操作 → 服务端 403（认领已被负责人重置）→ RowCard emit('claim-lost')
-//   → ExpenseView.onClaimLost() 清掉本机认领 token + 软刷新 → 身份条回到「访客只读」并重新给出认领入口。
+//   → ExpenseProjectView.onClaimLost() 清掉本机认领 token + 软刷新 → 身份条回到「只读访客」并重新给出认领入口。
 //
 // 判别力（本探针存在的意义）：
 //   修复前 RowCard 既没在 defineEmits 声明该事件、父层也没监听 → emit 是静默 no-op：
@@ -82,7 +82,7 @@ const stamp = Date.now().toString().slice(-8);
 const EMAIL = `probe_claimlost_${stamp}@test.dev`;
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
-let browser = null, P = 0, C = '', ta = '', uid = 0;
+let browser = null, P = 0, C = '', ta = '', uid = 0, ownerUser = null;
 
 try {
   await waitUp(`${API}/health`);
@@ -93,7 +93,8 @@ try {
   // 用项目级 misc 行：其槽位 ticket 明确接受图片（train 的槽位偏 PDF），且成员认领后即可自理自己名下
   const ra = await api('/auth/register', { method: 'POST', body: { email: EMAIL, password: 'pass123456', nickname: '探针负责人' } });
   ta = ra.token; uid = Number(ra.user.id);
-  await api('/auth/real-name', { method: 'PUT', token: ta, body: { real_name: '探负责' } });
+  const rn = await api('/auth/real-name', { method: 'PUT', token: ta, body: { real_name: '探负责' } });
+  ownerUser = rn.user;
   const proj = await api('/expense', { method: 'POST', token: ta, body: { name: '认领失效探针', event: '电子设计大赛' } });
   P = Number(proj.id);
   C = proj.code;
@@ -116,14 +117,29 @@ try {
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
 
-  await page.goto(`${WEB}/expense?code=${C}`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.claim-box').waitFor({ state: 'visible', timeout: 20000 });
+  await page.goto(`${WEB}/expense`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '输入邀请码' }).click();
+  const inviteInput = page.locator('.el-dialog:visible input');
+  await inviteInput.fill(`${WEB}/expense?code=${C}`);
+  await page.getByRole('button', { name: '进入项目' }).click();
+  await page.waitForURL(new RegExp(`/expense/${C}$`), { timeout: 10000 });
+  await page.getByRole('button', { name: /票据明细/ }).waitFor({ timeout: 20000 });
+  ok('报销大厅输入邀请码后跳转到独立项目页', true);
+  await page.locator('.who:has-text("只读访客")').waitFor({ state: 'visible', timeout: 10000 });
   ok('匿名进入显示认领入口（访客只读态）', true);
+  ok('项目页显示票据明细/队伍名单/统计标签',
+    await page.getByRole('button', { name: /票据明细/ }).isVisible()
+    && await page.getByRole('button', { name: /队伍与名单/ }).isVisible()
+    && await page.getByRole('button', { name: /统计汇总/ }).isVisible());
+  await page.goto(`${WEB}/expense?code=${C}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(new RegExp(`/expense/${C}$`), { timeout: 10000 });
+  ok('旧 ?code= 邀请链接自动迁移到独立项目路由', true);
 
   const KEY = `expense_claim_${C}`;
   ok('进入时本机无认领 token', (await page.evaluate((k) => localStorage.getItem(k), KEY)) === null);
 
-  await page.locator('.claim-tag:has-text("王小明")').first().click();
+  await page.getByRole('button', { name: '认领我的姓名' }).click();
+  await page.locator('.el-dialog:visible .claim-tag:has-text("王小明")').first().click();
   await page.locator('.who:has-text("已认领")').waitFor({ state: 'visible', timeout: 15000 });
   const tok = await page.evaluate((k) => localStorage.getItem(k), KEY);
   ok('认领王小明成功：身份条显示「已认领」且本机存下 token', !!tok && tok.length === 32);
@@ -149,16 +165,37 @@ try {
   const cleared = await page.waitForFunction((k) => localStorage.getItem(k) === null, KEY, { timeout: 10000 }).then(() => true).catch(() => false);
   ok('★ localStorage 认领 token 被清除（claim-lost → onClaimLost 真正跑通）', cleared);
 
-  const backToGuest = await page.locator('.claim-box').waitFor({ state: 'visible', timeout: 10000 }).then(() => true).catch(() => false);
+  const backToGuest = await page.locator('.who:has-text("只读访客")').waitFor({ state: 'visible', timeout: 10000 }).then(() => true).catch(() => false);
   ok('★ 身份条回落「访客只读」并重新给出认领入口', backToGuest);
   ok('离开已认领态（不再显示「已认领」）', (await page.locator('.who:has-text("已认领")').count()) === 0);
 
   ok('错误提示告知用户原因（toast 含「请先认领」）', await toastP);
 
   // ---------- 收尾：重新认领仍可用（链路没把页面搞死）----------
-  await page.locator('.claim-tag:has-text("王小明")').first().click();
+  await page.getByRole('button', { name: '认领我的姓名' }).click();
+  await page.locator('.el-dialog:visible .claim-tag:has-text("王小明")').first().click();
   const back = await page.locator('.who:has-text("已认领")').waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false);
   ok('可重新认领（页面状态干净，未卡死）', back);
+
+  await sleep(1800);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /票据明细/ }).waitFor();
+  const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  ok('390px 窄屏项目工作区无横向溢出', noOverflow);
+  await page.screenshot({ path: path.join(ROOT, 'scripts', '.probe_expense_mobile.png'), fullPage: true });
+
+  await page.evaluate(({ token, user }) => {
+    localStorage.setItem('ec_token', token);
+    localStorage.setItem('ec_user', JSON.stringify(user));
+  }, { token: ta, user: ownerUser });
+  await page.goto(`${WEB}/expense`, { waitUntil: 'domcontentloaded' });
+  const ownerCard = page.locator('.ex-proj:has-text("认领失效探针")');
+  await ownerCard.waitFor({ timeout: 10000 });
+  ok('负责人大厅显示报销项目卡片', true);
+  await ownerCard.click();
+  await page.waitForURL(new RegExp(`/expense/${C}$`), { timeout: 10000 });
+  await page.getByRole('button', { name: /项目设置/ }).waitFor({ timeout: 10000 });
+  ok('负责人项目页显示项目设置标签', true);
 
   ok('全程无未捕获的前端异常', pageErrors.length === 0);
   if (pageErrors.length) console.log(`      ↳ ${pageErrors.slice(0, 3).join(' | ')}`);

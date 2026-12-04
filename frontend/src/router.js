@@ -14,6 +14,7 @@ import UserProjectsView from './components/repo/UserProjectsView.vue';
 import ProjectView from './components/repo/ProjectView.vue';
 import ShareRedirectView from './components/repo/ShareRedirectView.vue';
 import ExpenseView from './components/ExpenseView.vue';
+import ExpenseProjectView from './components/ExpenseProjectView.vue';
 import ExpenseGuide from './components/ExpenseGuide.vue';
 import ManualView from './components/manual/ManualView.vue';
 import ManualPrintView from './components/manual/ManualPrintView.vue';
@@ -66,7 +67,7 @@ async function competitionGuard(to, _from, next) {
 
 // —— 滚动行为 ——
 // 详情改子路由后必须管滚动：不加的话 /share → /share/123 会停在上一页的滚动位置。
-// 但**不能无脑回顶** —— /schedule?tab=、/team?team=、/expense?code=、/share?post= 这些
+// 但**不能无脑回顶** —— /schedule?tab=、/team?team=、/expense/:code、/share?post= 这些
 // 都是「同页 query 变化」，弹回顶部是明显回归，故同 path 一律不动。
 //
 // 后退还原为什么自己记、**完全不吃** vue-router 的 saved：
@@ -103,10 +104,11 @@ const router = createRouter({
     { path: '/share/html/:fid', name: 'share-html-frame', component: HtmlFrameView, meta: { bare: true } },
     // 旧数字详情链：取到项目后 replace 到 /:username/:slug（消息通知/收藏/书签无感迁移）
     { path: '/share/:id', name: 'share-post', component: ShareRedirectView },
-    // 报销整理：队长/负责人建项目发邀请码，队员免登录认领填报（可带 ?code=xxx 直达项目）
+    // 报销整理：项目大厅 + 项目工作区；旧 ?code=xxx 链接由大厅自动迁移到 /expense/:code
     { path: '/expense', name: 'expense', component: ExpenseView },
     // 报销整理使用教程（静态文档页，任何人可看）
     { path: '/expense/guide', name: 'expense-guide', component: ExpenseGuide },
+    { path: '/expense/:code', name: 'expense-project', component: ExpenseProjectView },
     // 全量使用说明书：公开访问，支持整本打印与单篇深链
     { path: '/manual', name: 'manual', component: ManualView, meta: { bare: true, skipRealNameGate: true } },
     { path: '/manual/:articleId', name: 'manual-article', component: ManualView, meta: { bare: true, skipRealNameGate: true } },
@@ -170,10 +172,11 @@ const router = createRouter({
   ],
 });
 
-// 未登录可看的页面：登录页、公开项目/分享页（GitHub 风分享链接）、报销教程与邀请认领、
+// 未登录可看的页面：登录页、公开项目/分享页（GitHub 风分享链接）、报销大厅与邀请认领、报销教程、
 // 荣誉墙。其余路由（含首页 / 与 /lab）一律先登录，不再出现「逛到一半被拦」。
 const PUBLIC_ROUTES = new Set([
-  'login', 'expense-guide', 'manual', 'manual-article', 'manual-print', 'honor', 'share-post', 'share-html-frame',
+  'login', 'expense', 'expense-project', 'expense-guide', 'manual', 'manual-article', 'manual-print',
+  'honor', 'share-post', 'share-html-frame',
   'public-resource-use', 'user-projects', 'project', 'project-tree', 'project-blob',
 ]);
 
@@ -189,7 +192,7 @@ router.beforeEach(async (to, from) => {
   scrollMemo.set(from.fullPath, window.scrollY);
   if (scrollMemo.size > 100) scrollMemo.delete(scrollMemo.keys().next().value);
 
-  if (!auth.token && !PUBLIC_ROUTES.has(to.name) && !(to.name === 'expense' && to.query.code)) {
+  if (!auth.token && !PUBLIC_ROUTES.has(to.name)) {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
 
