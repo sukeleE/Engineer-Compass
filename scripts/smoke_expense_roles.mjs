@@ -1,0 +1,146 @@
+// 报销整理：共同负责人 / 组员自建小队 / 队长添加成员 角色冒烟。
+import { DEFAULT_API, openProbeDb } from './lib/probeDb.mjs';
+
+const BASE = process.env.PROBE_API || DEFAULT_API;
+const stamp = Date.now().toString().slice(-8);
+let pass = 0, fail = 0;
+const ok = (name, cond, extra = '') => cond
+  ? (pass++, console.log(`✅ ${name}`))
+  : (fail++, console.log(`❌ ${name}${extra ? ` ← ${extra}` : ''}`));
+
+const req = async (path, opts = {}) => {
+  const res = await fetch(BASE + path, {
+    method: opts.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+      ...(opts.headers || {}),
+    },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+};
+const api = async (path, opts = {}) => {
+  const out = await req(path, opts);
+  if (!out.res.ok) throw new Error(`${opts.method || 'GET'} ${path} → ${out.res.status} ${JSON.stringify(out.data)}`);
+  return out.data;
+};
+const expect = (path, status, opts = {}) => req(path, opts)
+  .then((out) => ({ ok: out.res.status === status, got: out.res.status, data: out.data }));
+
+let db;
+try {
+  const register = async (key, nick, real) => {
+    const user = await api('/auth/register', {
+      method: 'POST',
+      body: { email: `exp_role_${key}_${stamp}@test.dev`, password: 'pass123456', nickname: nick },
+    });
+    const named = await api('/auth/real-name', {
+      method: 'PUT', token: user.token, body: { real_name: real },
+    });
+    return { ...user, user: named.user };
+  };
+  const primary = await register('primary', '主负责人', '赵主');
+  const manager = await register('manager', '共同负责人', '钱共');
+  const leader = await register('leader', '自建队长', '孙队');
+  const outsider = await register('outsider', '无关人员', '李外');
+
+  const project = await api('/expense', {
+    method: 'POST', token: primary.token,
+    body: { name: `角色冒烟${stamp}`, event: '角色测试' },
+  });
+  const pid = Number(project.id);
+  const code = project.code;
+  ok('创建报销项目，默认不允许组员自建小队', project.code && !project.allow_member_teams);
+
+  let got = await expect(`/expense/o/${code}/team`, 403, {
+    method: 'POST', token: outsider.token, body: { name: '越权小队' },
+  });
+  ok('未开放自建时，组员不能创建小队', got.ok);
+
+  const searchBefore = await api(`/expense/users/search?q=${encodeURIComponent('共同负责人')}&project_id=${pid}`, {
+    token: primary.token,
+  });
+  ok('主负责人可搜索需添加的负责人', searchBefore.users.some((u) => Number(u.id) === Number(manager.user.id)));
+
+  const added = await api(`/expense/${pid}/managers`, {
+    method: 'POST', token: primary.token, body: { user_id: manager.user.id },
+  });
+  ok('主负责人可添加共同负责人', added.managers.some((m) => Number(m.id) === Number(manager.user.id)));
+  const searchAfter = await api(`/expense/users/search?q=${encodeURIComponent('共同负责人')}&project_id=${pid}`, {
+    token: primary.token,
+  });
+  ok('负责人搜索会排除已添加成员', !searchAfter.users.some((u) => Number(u.id) === Number(manager.user.id)));
+
+  const managerList = await api('/expense', { token: manager.token });
+  const managedProject = managerList.find((p) => Number(p.id) === pid);
+  ok('共同负责人项目列表包含该项目且标记非创建者', managedProject && managedProject.is_primary === 0);
+
+  const managerPayload = await api(`/expense/${pid}`, { token: manager.token });
+  ok('共同负责人进入 owner 管理态但非主负责人',
+    managerPayload.me.role === 'owner' && managerPayload.me.canManage === true && managerPayload.me.isPrimary === false);
+
+  got = await expect(`/expense/${pid}/managers`, 403, {
+    method: 'POST', token: manager.token, body: { user_id: leader.user.id },
+  });
+  ok('共同负责人不能继续添加负责人', got.ok);
+
+  await api(`/expense/${pid}`, {
+    method: 'PATCH', token: manager.token, body: { allow_member_teams: true },
+  });
+  const enabled = await api(`/expense/o/${code}`, { token: primary.token });
+  ok('共同负责人可开启组员自建小队', enabled.project.allow_member_teams === true);
+
+  const managedTeam = await api(`/expense/${pid}/team`, {
+    method: 'POST', token: manager.token, body: { name: '负责人小队' },
+  });
+  const managedTeamRow = (await api(`/expense/o/${code}`, { token: manager.token }))
+    .teams.find((t) => Number(t.id) === Number(managedTeam.id));
+  ok('共同负责人创建小队后自动成为队长',
+    managedTeamRow && Number(managedTeamRow.leader_user_id) === Number(manager.user.id) && managedTeamRow.isLeader);
+
+  const selfTeam = await api(`/expense/o/${code}/team`, {
+    method: 'POST', token: leader.token, body: { name: '组员自建小队' },
+  });
+  const leaderView = await api(`/expense/o/${code}`, { token: leader.token });
+  const selfTeamRow = leaderView.teams.find((t) => Number(t.id) === Number(selfTeam.team.id));
+  ok('组员自建小队后成为队长且拥有加成员权限',
+    selfTeamRow && selfTeamRow.isLeader === true && selfTeamRow.canAddMember === true && selfTeamRow.canManage === false);
+
+  const ownMember = await api(`/expense/${pid}/team/${selfTeam.team.id}/member`, {
+    method: 'POST', token: leader.token, body: { name: '队长添加成员甲' },
+  });
+  ok('队长可向自己的小队添加成员', Number(ownMember.team_id) === Number(selfTeam.team.id));
+
+  got = await expect(`/expense/${pid}/team/${managedTeam.id}/member`, 403, {
+    method: 'POST', token: leader.token, body: { name: '越权添加成员' },
+  });
+  ok('队长不能向其他小队添加成员', got.ok);
+
+  const managerMember = await api(`/expense/${pid}/team/${managedTeam.id}/member`, {
+    method: 'POST', token: manager.token, body: { name: '负责人添加成员乙' },
+  });
+  ok('共同负责人可向任意小队添加成员', Number(managerMember.team_id) === Number(managedTeam.id));
+
+  const removed = await api(`/expense/${pid}/managers/${manager.user.id}`, {
+    method: 'DELETE', token: primary.token,
+  });
+  ok('主负责人可移除共同负责人', !removed.managers.some((m) => Number(m.id) === Number(manager.user.id)));
+  got = await expect(`/expense/${pid}`, 403, { token: manager.token });
+  ok('被移除后立即失去项目管理权', got.ok);
+
+  await api(`/expense/${pid}`, { method: 'DELETE', token: primary.token });
+  db = openProbeDb(BASE);
+  const ids = [primary.user.id, manager.user.id, leader.user.id, outsider.user.id].map(Number);
+  for (const id of ids) db.prepare('DELETE FROM user WHERE id = ?').run(id);
+  ok('测试项目与用户已清理', true);
+} catch (error) {
+  fail++;
+  console.error('❌ 异常中断:', error.stack || error.message);
+} finally {
+  try { db?.close(); } catch { /* ignore */ }
+}
+
+console.log(`\n结果: ${pass} 通过 / ${fail} 失败`);
+process.exit(fail ? 1 : 0);

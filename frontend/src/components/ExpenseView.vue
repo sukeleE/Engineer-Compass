@@ -59,6 +59,7 @@
             <span>🏁 {{ p.team_count }} 队</span>
             <span>👥 {{ p.member_count }} 人 · 已认领 {{ p.claimed_count }}</span>
             <span>🧾 {{ p.row_count }} 条记录</span>
+            <span v-if="Number(p.is_primary) === 0">共同负责人</span>
             <span class="ep-code">{{ p.code }}</span>
             <span class="ep-go">进入 →</span>
           </div>

@@ -560,18 +560,33 @@ CREATE TABLE IF NOT EXISTS expense_project (
   event       TEXT DEFAULT '',              -- 竞赛/活动名称（选填）
   code        TEXT NOT NULL,                -- 邀请码（genInviteCode 唯一循环）
   status      TEXT DEFAULT 'open',          -- open 填报中 / closed 已截止（成员写操作 403）
+  allow_member_teams INTEGER NOT NULL DEFAULT 0, -- 1=允许组员自建小队，创建者成为队长
   create_time TEXT DEFAULT (datetime('now','localtime')),
   update_time TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_code ON expense_project(code);
 CREATE INDEX IF NOT EXISTS idx_expense_owner ON expense_project(owner);
 
+-- 表39.1 报销整理·项目共同负责人（主负责人 owner 仍不可移除；共同负责人拥有项目级管理权）
+CREATE TABLE IF NOT EXISTS expense_project_manager (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL REFERENCES expense_project(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL,
+  add_by      INTEGER NOT NULL,
+  create_time TEXT DEFAULT (datetime('now','localtime')),
+  UNIQUE(project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_expense_manager_p ON expense_project_manager(project_id);
+CREATE INDEX IF NOT EXISTS idx_expense_manager_u ON expense_project_manager(user_id);
+
 -- 表40 报销整理·参赛队伍（一项目多队，队员名单按队管理）
 CREATE TABLE IF NOT EXISTS expense_team (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id  INTEGER NOT NULL REFERENCES expense_project(id) ON DELETE CASCADE,
   name        TEXT NOT NULL,                -- 队伍名（≤30 字）
-  ord         INTEGER DEFAULT 0             -- 展示序号
+  ord         INTEGER DEFAULT 0,            -- 展示序号
+  leader_user_id INTEGER,                   -- 创建者/队长 user_id（存量队伍回填为项目主负责人）
+  leader_name TEXT NOT NULL DEFAULT ''      -- 队长姓名快照
 );
 CREATE INDEX IF NOT EXISTS idx_expense_team_p ON expense_team(project_id);
 

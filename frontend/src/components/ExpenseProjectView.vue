@@ -7,6 +7,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api } from '../api.js';
+import auth from '../auth.js';
 import { CATEGORIES, rowMoney } from '../utils/expenseMeta.js';
 import RowCard from './expense/RowCard.vue';
 import RowFormDialog from './expense/RowFormDialog.vue';
@@ -32,6 +33,7 @@ function rememberProject(c, name) {
 }
 
 const isOwner = computed(() => pld.value?.me?.role === 'owner');
+const isPrimary = computed(() => !!pld.value?.me?.isPrimary);
 const myMember = computed(() => pld.value?.me?.member || null); // 成员=认领条目；负责人=自己的 is_owner 条目（可能同时是队员）
 const status = computed(() => pld.value?.project?.status || 'open');
 const myRole = computed(() => pld.value?.me?.role || 'guest');
@@ -318,13 +320,17 @@ function onSaved(msg) {
 
 // ---- 负责人管理工具 ----
 const inviteUrl = computed(() => `${location.origin}/expense/${code.value}`);
-const settings = reactive({ name: '', event: '', open: true });
+const settings = reactive({ name: '', event: '', open: true, allowMemberTeams: false });
 const savingSettings = ref(false);
+const managerPick = ref(null);
+const managerOptions = ref([]);
+const managerSearching = ref(false);
 watch(() => pld.value?.project, (project) => {
   if (!project) return;
   settings.name = project.name;
   settings.event = project.event || '';
   settings.open = project.status === 'open';
+  settings.allowMemberTeams = !!project.allow_member_teams;
 }, { immediate: true });
 async function saveSettings() {
   if (!settings.name.trim()) return ElMessage.warning('项目名称不能为空');
@@ -334,6 +340,7 @@ async function saveSettings() {
       name: settings.name.trim(),
       event: settings.event.trim(),
       status: settings.open ? 'open' : 'closed',
+      allow_member_teams: settings.allowMemberTeams,
     });
     ElMessage.success('项目设置已保存');
     await load(code.value);
@@ -341,6 +348,57 @@ async function saveSettings() {
     ElMessage.error(error.message);
   } finally {
     savingSettings.value = false;
+  }
+}
+async function searchManagers(query) {
+  if (!query?.trim()) {
+    managerOptions.value = [];
+    return;
+  }
+  managerSearching.value = true;
+  try {
+    managerOptions.value = (await api.expenseUserSearch(query.trim(), pld.value.project.id)).users || [];
+  } catch (error) {
+    ElMessage.error(error.message);
+  } finally {
+    managerSearching.value = false;
+  }
+}
+async function addManager() {
+  if (!managerPick.value) return ElMessage.warning('请先选择用户');
+  try {
+    await api.expenseManagerAdd(pld.value.project.id, managerPick.value);
+    managerPick.value = null;
+    managerOptions.value = [];
+    await load(code.value);
+    ElMessage.success('已添加项目负责人');
+  } catch (error) {
+    ElMessage.error(error.message);
+  }
+}
+async function removeManager(manager) {
+  if (manager.is_primary) return;
+  try {
+    await ElMessageBox.confirm(`移除项目负责人「${manager.display_name || manager.nickname || manager.username}」？`, '移除负责人', {
+      type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消',
+    });
+    await api.expenseManagerRemove(pld.value.project.id, manager.id);
+    await load(code.value);
+    ElMessage.success('已移除项目负责人');
+  } catch (error) {
+    if (error !== 'cancel' && error?.message) ElMessage.error(error.message);
+  }
+}
+async function createSelfTeam() {
+  if (!auth.token) return ElMessage.warning('请先登录后再创建小队');
+  const name = await promptText('自建小队名称');
+  if (name === null) return;
+  try {
+    await api.expenseSelfTeamCreate(code.value, name);
+    ElMessage.success('小队已创建，你是队长');
+    await load(code.value);
+  } catch (error) {
+    ElMessage.error(error.message);
   }
 }
 // 复制邀请链接：优先 navigator.clipboard（仅 https/localhost 可用）→ execCommand 降级（http 内网也能复制）
@@ -602,12 +660,16 @@ async function memberCmd(cmd, m) {
         <!-- 队伍 pane（每队一个标签）：当前激活队伍；单主体时无标签条、直接渲染这唯一一张队伍卡 -->
         <section v-else-if="activeTeam" class="team card">
           <div class="team-head">
-            <h3>🏁 {{ teamLabel(activeTeam.name) }} <span class="sub2">名单 {{ membersOf(activeTeam.id).length }} 人 · 已认领 {{ membersOf(activeTeam.id).filter((x) => x.claimed).length }}</span></h3>
+            <h3>
+              🏁 {{ teamLabel(activeTeam.name) }}
+              <span class="sub2">队长 {{ activeTeam.leader_name || '未记录' }} · 名单 {{ membersOf(activeTeam.id).length }} 人 · 已认领 {{ membersOf(activeTeam.id).filter((x) => x.claimed).length }}</span>
+            </h3>
             <div class="team-ops">
               <a v-if="isOwner" class="btn-link" :href="api.expenseZipUrl(code, activeTeam.id)" download>
                 <el-button size="small" type="success" plain>📦 附件 ZIP</el-button>
               </a>
               <el-button v-if="canAddIn(activeTeam)" size="small" type="primary" @click="openCreate(activeTeam.id)">＋ 添加记录</el-button>
+              <el-button v-if="activeTeam.canAddMember && !isOwner" size="small" @click="addMember(activeTeam)">＋ 添加成员</el-button>
               <el-dropdown v-if="isOwner" trigger="click" @command="(cmd) => { if (cmd === 'rename') renameTeam(activeTeam); if (cmd === 'del') delTeam(activeTeam); if (cmd === 'member') addMember(activeTeam); }">
                 <el-button size="small" plain>⚙ 管理</el-button>
                 <template #dropdown>
@@ -678,9 +740,12 @@ async function memberCmd(cmd, m) {
           <div class="card roster-head">
             <div>
               <h3>👥 队伍与名单</h3>
-              <p class="sub2">负责人预录队伍和成员姓名，队员认领后即可维护自己的费用记录。</p>
+              <p class="sub2">项目负责人可创建小队；开启组员自建后，组员也能创建小队并成为队长。</p>
             </div>
-            <el-button v-if="isOwner" type="primary" @click="addTeam">＋ 添加队伍</el-button>
+            <div class="roster-actions">
+              <el-button v-if="auth.token && !isOwner && pld.project.allow_member_teams" @click="createSelfTeam">＋ 自建小队</el-button>
+              <el-button v-if="isOwner" type="primary" @click="addTeam">＋ 创建小队</el-button>
+            </div>
           </div>
 
           <div class="roster-grid">
@@ -688,7 +753,10 @@ async function memberCmd(cmd, m) {
               <div class="team-head">
                 <div>
                   <h3>🏁 {{ teamLabel(team.name) }}</h3>
-                  <p class="sub2">名单 {{ membersOf(team.id).length }} 人 · 已认领 {{ membersOf(team.id).filter((x) => x.claimed).length }}</p>
+                  <p class="sub2">
+                    队长 {{ team.leader_name || '未记录' }} · 名单 {{ membersOf(team.id).length }} 人 ·
+                    已认领 {{ membersOf(team.id).filter((x) => x.claimed).length }}
+                  </p>
                 </div>
                 <el-dropdown v-if="isOwner" trigger="click"
                   @command="(cmd) => { if (cmd === 'rename') renameTeam(team); if (cmd === 'del') delTeam(team); if (cmd === 'member') addMember(team); }">
@@ -725,7 +793,7 @@ async function memberCmd(cmd, m) {
                 <p v-if="!membersOf(team.id).length" class="sub2">名单为空，负责人可先添加成员姓名。</p>
               </div>
               <div class="roster-foot">
-                <el-button v-if="isOwner" size="small" @click="addMember(team)">＋ 添加成员</el-button>
+                <el-button v-if="team.canAddMember" size="small" @click="addMember(team)">＋ 添加成员</el-button>
                 <a v-if="isOwner" class="btn-link" :href="api.expenseZipUrl(code, team.id)" download>
                   <el-button size="small" type="success" plain>附件 ZIP</el-button>
                 </a>
@@ -817,6 +885,10 @@ async function memberCmd(cmd, m) {
               <el-form-item label="填报状态">
                 <el-switch v-model="settings.open" active-text="收集中" inactive-text="已截止" />
               </el-form-item>
+              <el-form-item label="小队创建权限">
+                <el-switch v-model="settings.allowMemberTeams" active-text="允许组员自建小队" inactive-text="仅负责人建队" />
+                <p class="sub2 setting-hint">开启后，凭邀请码登录的组员可创建小队，创建者自动成为队长。</p>
+              </el-form-item>
               <el-button type="primary" :loading="savingSettings" @click="saveSettings">保存项目设置</el-button>
             </el-form>
           </div>
@@ -831,8 +903,28 @@ async function memberCmd(cmd, m) {
               <a class="btn-link" :href="api.expenseXlsxUrl(code)" download><el-button type="success" plain>导出 Excel</el-button></a>
               <a class="btn-link" :href="api.expenseZipUrl(code, 0)" download><el-button type="success" plain>全项目附件 ZIP</el-button></a>
             </div>
-            <el-divider />
-            <el-button type="danger" plain @click="deleteProject">删除报销项目</el-button>
+            <el-divider v-if="isPrimary" />
+            <el-button v-if="isPrimary" type="danger" plain @click="deleteProject">删除报销项目</el-button>
+          </div>
+          <div v-if="isPrimary" class="card manager-card">
+            <h3>项目负责人</h3>
+            <p class="sub2">共同负责人可管理全部小队、成员和费用记录；项目创建者不可移除。</p>
+            <div class="manager-list">
+              <span v-for="manager in pld.managers" :key="manager.id" class="manager-chip">
+                <el-tag size="small" :type="manager.is_primary ? 'primary' : 'info'" effect="plain">
+                  {{ manager.is_primary ? '创建者' : '负责人' }}
+                </el-tag>
+                <span>{{ manager.display_name || manager.nickname || manager.username }}</span>
+                <el-button v-if="!manager.is_primary" link type="danger" size="small" @click="removeManager(manager)">移除</el-button>
+              </span>
+            </div>
+            <div class="manager-add">
+              <el-select v-model="managerPick" filterable remote :remote-method="searchManagers"
+                :loading="managerSearching" clearable placeholder="搜索用户名、昵称或真实姓名">
+                <el-option v-for="user in managerOptions" :key="user.id" :label="user.display_name || user.username" :value="user.id" />
+              </el-select>
+              <el-button type="primary" plain @click="addManager">添加负责人</el-button>
+            </div>
           </div>
         </section>
 
@@ -979,6 +1071,7 @@ h3 { margin: 0; font-size: 16px; }
 .m-dot.ok { background: #22c55e; }
 .m-more { cursor: pointer; color: var(--text-2); padding: 0 2px; }
 .roster-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.roster-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .roster-team { margin-bottom: 0; }
 .roster-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
@@ -993,9 +1086,15 @@ h3 { margin: 0; font-size: 16px; }
 .money { color: var(--primary); font-variant-numeric: tabular-nums; }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 14px; }
 .setting-form { margin-top: 14px; }
+.setting-hint { width: 100%; margin-top: 5px; }
 .invite-box { display: flex; gap: 8px; margin-top: 14px; }
 .invite-box .el-input { flex: 1; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.manager-card { grid-column: 1 / -1; }
+.manager-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.manager-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 8px; font-size: 12.5px; }
+.manager-add { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.manager-add .el-select { flex: 1; min-width: 240px; }
 
 .cat-block { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
 .cat-head { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }

@@ -34,6 +34,7 @@
           <text>{{ p.team_count }} 队</text>
           <text>{{ p.member_count }} 人 · 认领 {{ p.claimed_count }}</text>
           <text>{{ p.row_count }} 条记录</text>
+          <text v-if="Number(p.is_primary) === 0">共同负责人</text>
         </view>
         <view class="project-foot">
           <text class="project-code">{{ p.code }}</text>

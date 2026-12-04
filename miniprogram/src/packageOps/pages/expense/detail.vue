@@ -186,30 +186,64 @@
           <text class="pane-title">项目设置</text>
           <text class="tag" :class="isOpen ? 'tag-green' : 'tag-gray'">{{ isOpen ? '收集中' : '已截止' }}</text>
         </view>
+        <view class="switch-row">
+          <view>
+            <text class="setting-name">允许组员自建小队</text>
+            <text class="pane-sub">开启后，凭邀请码登录的组员可创建小队并成为队长。</text>
+          </view>
+          <switch :checked="data.project.allow_member_teams" color="#2563eb" @change="onAllowMemberTeams" />
+        </view>
         <view class="manage-actions">
           <button class="mini-action primary" @click="openTeamCreate">＋ 新建队伍</button>
           <button class="mini-action" @click="copyInvite">复制邀请码</button>
           <button class="mini-action" @click="toggleStatus">{{ isOpen ? '截止填报' : '重新开放' }}</button>
-          <button class="mini-action danger" @click="deleteProject">删除项目</button>
+          <button v-if="data.me.isPrimary" class="mini-action danger" @click="deleteProject">删除项目</button>
         </view>
       </view>
-      <EmptyState v-else icon="⚙️" text="仅项目负责人可修改设置" />
+      <view v-if="data.me.isPrimary" class="card">
+        <view class="manage-head">
+          <text class="pane-title">项目负责人</text>
+          <text class="tag tag-blue">{{ data.managers.length }} 人</text>
+        </view>
+        <text class="pane-sub">共同负责人可管理全部小队、成员和费用记录。</text>
+        <view class="manager-list">
+          <view v-for="m in data.managers" :key="m.id" class="manager-row">
+            <view class="approver-main">
+              <text class="approver-name">{{ m.display_name || m.nickname || m.username }}</text>
+              <text class="approver-role">{{ m.is_primary ? '项目创建者' : '共同负责人' }}</text>
+            </view>
+            <text v-if="!m.is_primary" class="mini-btn danger" @click="removeManager(m)">移除</text>
+          </view>
+        </view>
+        <view class="approver-add">
+          <input v-model="managerQuery" class="modal-input" placeholder="搜索用户名、昵称或真实姓名" @confirm="searchManagers" />
+          <view v-for="u in managerHits" :key="u.id" class="approver-row">
+            <view class="approver-main">
+              <text class="approver-name">{{ u.display_name || u.nickname || u.username }}</text>
+              <text class="approver-role">@{{ u.username }}</text>
+            </view>
+            <text class="mini-btn" @click="addManager(u)">添加</text>
+          </view>
+        </view>
+      </view>
+      <EmptyState v-if="!isOwner" icon="⚙️" text="仅项目负责人可修改设置" />
     </block>
 
     <block v-else>
       <view class="card roster-head">
         <view>
           <text class="pane-title">队伍与名单</text>
-          <text class="pane-sub">负责人预录成员，队员认领后即可填报。</text>
+          <text class="pane-sub">负责人可创建小队；开启自建权限后，组员也能创建小队并成为队长。</text>
         </view>
-        <button v-if="isOwner" class="mini-action primary" @click="openTeamCreate">＋ 新建队伍</button>
+        <button v-if="auth.token && !isOwner && data.project.allow_member_teams" class="mini-action primary" @click="openSelfTeamCreate">＋ 自建小队</button>
+        <button v-else-if="isOwner" class="mini-action primary" @click="openTeamCreate">＋ 新建队伍</button>
       </view>
 
       <view v-for="t in data.teams" :key="t.id" class="card team-card">
         <view class="team-head">
           <view>
             <text class="team-name">{{ teamLabel(t.name) }}</text>
-            <text class="team-sub">{{ membersOf(t.id).length }} 人 · 已认领 {{ claimedCount(t.id) }} · 记录 {{ teamRows(t.id).length }}</text>
+            <text class="team-sub">队长 {{ t.leader_name || '未记录' }} · {{ membersOf(t.id).length }} 人 · 已认领 {{ claimedCount(t.id) }} · 记录 {{ teamRows(t.id).length }}</text>
           </view>
           <view v-if="isOwner" class="team-actions">
             <text class="text-action" @click="openTeamRename(t)">改名</text>
@@ -230,7 +264,7 @@
         </view>
 
         <view class="team-foot">
-          <button v-if="isOwner" class="mini-action" @click="openMemberCreate(t)">＋ 添加成员</button>
+          <button v-if="t.canAddMember" class="mini-action" @click="openMemberCreate(t)">＋ 添加成员</button>
           <button v-if="isOwner && teamRows(t.id).length" class="mini-action" @click="exportZip(t.id)">附件 ZIP</button>
         </view>
       </view>
@@ -298,6 +332,7 @@ import { computed, ref, watch } from 'vue';
 import { onLoad, onPullDownRefresh, onShow, onShareAppMessage } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { BASE_URL } from '../../../env.js';
+import auth from '../../../utils/auth.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { downloadAndOpen } from '../../utils/download.js';
 import { CATEGORIES, rowMoney } from '../../utils/expenseMeta.js';
@@ -329,6 +364,8 @@ const inputMax = ref(30);
 const inputKind = ref('');
 const inputTeam = ref(null);
 const inputMember = ref(null);
+const managerQuery = ref('');
+const managerHits = ref([]);
 
 const projectCode = computed(() => data.value?.project?.code || code.value);
 const role = computed(() => data.value?.me?.role || 'guest');
@@ -535,6 +572,12 @@ function openTeamCreate() {
   openInput('team-create', '新建队伍', '', '队伍名称，如：电赛一队', 30);
 }
 
+function openSelfTeamCreate() {
+  if (!auth.token) return toast('请先登录后再创建小队');
+  inputTeam.value = null;
+  openInput('team-self-create', '自建小队', '', '小队名称，如：算法一队', 30);
+}
+
 function openTeamRename(t) {
   inputTeam.value = t;
   openInput('team-rename', '修改队伍名称', t.name, '队伍名称', 30);
@@ -551,6 +594,8 @@ async function submitInput() {
   try {
     if (inputKind.value === 'team-create') {
       await api.expenseTeamAdd(data.value.project.id, { name: value });
+    } else if (inputKind.value === 'team-self-create') {
+      await api.expenseSelfTeamAdd(projectCode.value, { name: value });
     } else if (inputKind.value === 'team-rename') {
       await api.expenseTeamRename(inputTeam.value.id, { name: value });
     } else if (inputKind.value === 'member-create') {
@@ -562,6 +607,44 @@ async function submitInput() {
     toast('已保存', 'success');
     await load();
   } catch (e) { /* request already shows error */ }
+}
+
+async function onAllowMemberTeams(e) {
+  try {
+    await api.expensePatch(data.value.project.id, { allow_member_teams: !!e.detail.value });
+    toast(e.detail.value ? '已允许组员自建小队' : '已关闭组员自建小队', 'success');
+    await load();
+  } catch (err) { /* request already shows error */ }
+}
+
+async function searchManagers() {
+  const q = managerQuery.value.trim();
+  if (!q) return;
+  try {
+    const res = await api.expenseUserSearch(q, data.value.project.id);
+    managerHits.value = res.users || [];
+    if (!managerHits.value.length) toast('未找到可添加的用户');
+  } catch (err) { /* handled */ }
+}
+
+async function addManager(user) {
+  try {
+    await api.expenseManagerAdd(data.value.project.id, user.id);
+    managerQuery.value = '';
+    managerHits.value = [];
+    toast('已添加项目负责人', 'success');
+    await load();
+  } catch (err) { /* handled */ }
+}
+
+async function removeManager(manager) {
+  if (manager.is_primary) return;
+  if (!(await confirm('移除项目负责人「' + (manager.display_name || manager.nickname || manager.username) + '」？', '移除负责人'))) return;
+  try {
+    await api.expenseManagerRemove(data.value.project.id, manager.id);
+    toast('已移除项目负责人', 'success');
+    await load();
+  } catch (err) { /* handled */ }
 }
 
 async function deleteTeam(t) {
@@ -771,6 +854,14 @@ onShareAppMessage(() => ({
 .manage-head { justify-content: space-between; gap: 16rpx; }
 .manage-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10rpx; margin-top: 16rpx; }
 .manage-actions .mini-action { width: 100%; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-top: 20rpx; padding: 18rpx 0; border-top: 1rpx solid #f1f5f9; }
+.setting-name { display: block; color: #334155; font-size: 25rpx; font-weight: 700; }
+.manager-list { margin-top: 14rpx; }
+.manager-row, .approver-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 14rpx 0; border-bottom: 1rpx solid #f1f5f9; }
+.approver-main { display: flex; flex-direction: column; gap: 4rpx; min-width: 0; }
+.approver-name { color: #1e293b; font-size: 25rpx; }
+.approver-role { color: #94a3b8; font-size: 21rpx; }
+.approver-add { margin-top: 16rpx; display: flex; flex-direction: column; gap: 12rpx; }
 .roster-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .team-foot { flex-wrap: wrap; gap: 10rpx; margin-top: 16rpx; }
 .team-head { justify-content: space-between; align-items: flex-start; gap: 12rpx; }

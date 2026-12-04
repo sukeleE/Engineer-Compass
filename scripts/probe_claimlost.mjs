@@ -196,6 +196,10 @@ try {
   await page.waitForURL(new RegExp(`/expense/${C}$`), { timeout: 10000 });
   await page.getByRole('button', { name: /项目设置/ }).waitFor({ timeout: 10000 });
   ok('负责人项目页显示项目设置标签', true);
+  await page.getByRole('button', { name: /项目设置/ }).click();
+  await page.getByText('允许组员自建小队').waitFor({ timeout: 10000 });
+  await page.getByText('项目负责人', { exact: true }).waitFor({ timeout: 10000 });
+  ok('项目设置显示自建小队开关与负责人管理', true);
 
   ok('全程无未捕获的前端异常', pageErrors.length === 0);
   if (pageErrors.length) console.log(`      ↳ ${pageErrors.slice(0, 3).join(' | ')}`);

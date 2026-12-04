@@ -56,13 +56,48 @@ function loadProject(code) {
   return p || null;
 }
 // 负责人本人的队员身份（is_owner 条目：负责人可能同时是队员——登录即占用，无 claim token）
-function selfMember(p) {
-  return db.prepare('SELECT * FROM expense_member WHERE project_id = ? AND is_owner = 1').get(p.id) || null;
+function selfMember(p, user = null) {
+  const primary = db.prepare('SELECT * FROM expense_member WHERE project_id = ? AND is_owner = 1').get(p.id);
+  if (primary || !user) return primary || null;
+  const names = [...selfAliases(user)].filter(Boolean);
+  if (!names.length) return null;
+  return db.prepare(
+    `SELECT * FROM expense_member WHERE project_id = ? AND name IN (${names.map(() => '?').join(',')}) LIMIT 1`
+  ).get(p.id, ...names) || null;
+}
+function projectManagerRow(p, userId) {
+  if (!userId) return null;
+  return db.prepare('SELECT * FROM expense_project_manager WHERE project_id = ? AND user_id = ?')
+    .get(p.id, Number(userId)) || null;
+}
+function isProjectManager(p, userId) {
+  return !!userId && (String(p.owner) === String(userId) || !!projectManagerRow(p, userId));
+}
+function managersOf(p) {
+  const owner = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar
+       FROM user u WHERE u.id = CAST(? AS INTEGER)`
+  ).get(p.owner);
+  const rows = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar, m.create_time
+       FROM expense_project_manager m JOIN user u ON u.id = m.user_id
+      WHERE m.project_id = ? ORDER BY m.id`
+  ).all(p.id);
+  return [
+    ...(owner ? [{ ...owner, is_primary: true, display_name: displayNameOf(owner), create_time: p.create_time }] : []),
+    ...rows.map((u) => ({ ...u, is_primary: false, display_name: displayNameOf(u) })),
+  ];
 }
 function identity(req, p) {
-  // 登录的负责人：owner 态同时带上自己的队员身份（member=自己 is_owner 条目或 null），
-  // 便于前端显示「我/本人合计」；owner 分支的写权限不依赖 member，故无副作用
-  if (req.user && String(req.user.id) === String(p.owner)) return { role: 'owner', member: selfMember(p) };
+  // 主负责人和共同负责人统一使用 owner 管理态；isPrimary 仅用于负责人列表/删除项目等主负责人专属操作。
+  if (req.user && isProjectManager(p, req.user.id)) {
+    return {
+      role: 'owner',
+      member: selfMember(p, req.user),
+      userId: Number(req.user.id),
+      isPrimary: String(req.user.id) === String(p.owner),
+    };
+  }
   const tok = String(req.headers['x-claim-token'] || '');
   if (tok && tok.length <= 128) {
     const m = db.prepare(
@@ -70,9 +105,9 @@ function identity(req, p) {
        JOIN expense_team t ON t.id = m.team_id
        WHERE m.claim_token = ? AND t.project_id = ?`
     ).get(tok, p.id);
-    if (m) return { role: 'member', member: m };
+    if (m) return { role: 'member', member: m, userId: req.user ? Number(req.user.id) : null, isPrimary: false };
   }
-  return { role: 'guest', member: null };
+  return { role: 'guest', member: null, userId: req.user ? Number(req.user.id) : null, isPrimary: false };
 }
 // member 可写行校验：返回 null=放行，否则 {status,error}
 // 2026-09-06 收紧（第三波）：成员只能新增/改/删/传附件「自己名下」的行 —— 队伍行与项目级行
@@ -104,7 +139,9 @@ function attsOf(rowId) {
 function projectPayload(code, ctx = null) {
   const p = loadProject(code);
   if (!p) return null;
-  const teams = db.prepare('SELECT id, name, ord FROM expense_team WHERE project_id = ? ORDER BY ord, id').all(p.id);
+  const teams = db.prepare(
+    'SELECT id, name, ord, leader_user_id, leader_name FROM expense_team WHERE project_id = ? ORDER BY ord, id'
+  ).all(p.id);
   const members = db.prepare('SELECT * FROM expense_member WHERE project_id = ? ORDER BY ord, id').all(p.id);
   const rows = db.prepare('SELECT * FROM expense_row WHERE project_id = ? ORDER BY id').all(p.id);
   const atts = db.prepare('SELECT * FROM expense_attach WHERE project_id = ? ORDER BY id').all(p.id);
@@ -116,16 +153,31 @@ function projectPayload(code, ctx = null) {
   const perMember = new Map();
   for (const x of rows) perMember.set(x.owner_name, (perMember.get(x.owner_name) || 0) + 1);
   return {
-    project: { id: p.id, name: p.name, event: p.event, code: p.code, status: p.status, create_time: p.create_time },
-    me: { role: ctx?.role || 'guest', member: ctx?.member || null },
-    teams,
+    project: {
+      id: p.id, name: p.name, event: p.event, code: p.code, status: p.status,
+      allow_member_teams: !!p.allow_member_teams, create_time: p.create_time,
+    },
+    me: {
+      role: ctx?.role || 'guest',
+      member: ctx?.member || null,
+      isPrimary: !!ctx?.isPrimary,
+      canManage: (ctx?.role || 'guest') === 'owner',
+    },
+    managers: managersOf(p),
+    teams: teams.map((team) => ({
+      ...team,
+      leader_name: team.leader_name || '',
+      isLeader: !!(ctx?.userId && Number(team.leader_user_id) === Number(ctx.userId)),
+      canManage: (ctx?.role || 'guest') === 'owner',
+      canAddMember: (ctx?.role || 'guest') === 'owner'
+        || !!(ctx?.userId && Number(team.leader_user_id) === Number(ctx.userId)),
+    })),
     members: members.map((m) => ({
       id: m.id, team_id: m.team_id, name: m.name,
       isOwner: !!m.is_owner,           // 负责人本人的队员身份（登录占用、不可认领）
       claimed: !!(m.claim_token || m.is_owner), // is_owner 条目恒为已认领（占用权=负责人登录态）
       rowCount: perMember.get(m.name) || 0,
-      me: !!(ctx && ((ctx.role === 'member' && m.id === ctx.member.id)
-        || (ctx.role === 'owner' && m.is_owner))), // owner 态下自己的队员条目也打「我」
+      me: !!(ctx && ctx.member && m.id === ctx.member.id),
     })),
     rows: rows.map((x) => rowOut(x, attsByRow.get(x.id) || [])),
   };
@@ -192,6 +244,33 @@ o.post('/:code/release', (req, res) => {
   db.prepare('UPDATE expense_member SET claim_token = NULL, claim_at = NULL WHERE id = ?').run(m.id);
   audit(req, 'expense-claim-release', m.name, { mid: m.id });
   res.json({ message: `已放弃「${m.name}」，可重新认领其他名字` });
+});
+
+// POST /o/:code/team —— 组员凭邀请码自建小队；创建者即队长。
+o.post('/:code/team', authRequired, realNameRequired, (req, res) => {
+  const p = loadProject(req.params.code);
+  if (!p) return res.status(404).json({ error: '邀请码不存在' });
+  if (!p.allow_member_teams) return res.status(403).json({ error: '项目负责人尚未开放组员自建小队' });
+  if (String(p.status) !== 'open') return res.status(403).json({ error: '该项目已截止，不能新建小队' });
+  const name = String((req.body || {}).name || '').trim().slice(0, 30);
+  if (!name) return res.status(400).json({ error: '请填写小队名称' });
+  if (db.prepare('SELECT id FROM expense_team WHERE project_id = ? AND name = ?').get(p.id, name)) {
+    return res.status(409).json({ error: '已有同名小队' });
+  }
+  const mx = db.prepare('SELECT COALESCE(MAX(ord),0) AS n FROM expense_team WHERE project_id = ?').get(p.id).n;
+  const leaderName = displayNameOf(req.user).slice(0, 40);
+  const ins = db.prepare(
+    'INSERT INTO expense_team (project_id, name, ord, leader_user_id, leader_name) VALUES (?,?,?,?,?)'
+  ).run(p.id, name, mx + 1, Number(req.user.id), leaderName);
+  touch(p);
+  audit(req, 'expense-team-self-create', name, { pid: p.id, tid: Number(ins.lastInsertRowid), leader: req.user.id });
+  res.status(201).json({
+    team: {
+      id: Number(ins.lastInsertRowid), project_id: p.id, name, leader_user_id: Number(req.user.id),
+      leader_name: leaderName, isLeader: true, canManage: false, canAddMember: true,
+    },
+    message: '小队已创建，你是队长',
+  });
 });
 
 // 行写操作通用装配：查项目/行/身份 → 校验 → 返回 ctx,row 或已响应
@@ -685,12 +764,21 @@ r.use('/o', o);
 r.use(authRequired);
 r.use(realNameRequired);   // 实名硬门禁：负责人建项/录入需实名（管理员不豁免）；/o 邀请码匿名只读链路在其之前挂载，不受影响
 
-// 找本人负责的项目；不属于自己 → 403（不泄漏他人项目存在性）
+// 项目主负责人和共同负责人都进入 owner 管理态；主负责人专属操作另行校验。
 function ownProject(req, res) {
   const id = intParam(req.params.id);
   const p = id ? db.prepare('SELECT * FROM expense_project WHERE id = ?').get(id) : null;
   if (!p) return res.status(404).json({ error: '项目不存在' });
-  if (String(p.owner) !== String(req.user.id)) return res.status(403).json({ error: '仅项目负责人可操作' });
+  if (!isProjectManager(p, req.user.id)) return res.status(403).json({ error: '仅项目负责人可操作' });
+  return p;
+}
+function primaryProject(req, res) {
+  const p = ownProject(req, res);
+  if (!p) return null;
+  if (String(p.owner) !== String(req.user.id)) {
+    res.status(403).json({ error: '仅项目创建者可执行此操作' });
+    return null;
+  }
   return p;
 }
 const ownerAudit = (req, action, target, detail) => logAudit(req, action, target, detail);
@@ -714,24 +802,103 @@ r.post('/', (req, res) => {
   res.status(500).json({ error: '邀请码生成失败，请重试' });
 });
 
-// GET /api/expense —— 我的项目列表（含队伍数/条数概览）
+// GET /api/expense —— 我负责/共同负责的项目列表（含队伍数/条数概览）
 r.get('/', (req, res) => {
   const list = db.prepare(
     `SELECT ep.*,
+            CASE WHEN ep.owner = ? THEN 1 ELSE 0 END AS is_primary,
             (SELECT COUNT(*) FROM expense_team et WHERE et.project_id = ep.id) AS team_count,
+            (SELECT COUNT(*) FROM expense_project_manager pm WHERE pm.project_id = ep.id) AS manager_count,
             (SELECT COUNT(*) FROM expense_member em WHERE em.project_id = ep.id) AS member_count,
             (SELECT COUNT(*) FROM expense_member em2 WHERE em2.project_id = ep.id AND em2.claim_token IS NOT NULL) AS claimed_count,
             (SELECT COUNT(*) FROM expense_row er WHERE er.project_id = ep.id) AS row_count
-     FROM expense_project ep WHERE ep.owner = ? ORDER BY ep.id DESC`
-  ).all(String(req.user.id));
+     FROM expense_project ep
+     WHERE ep.owner = ? OR EXISTS (
+       SELECT 1 FROM expense_project_manager pm WHERE pm.project_id = ep.id AND pm.user_id = ?
+     )
+     ORDER BY ep.id DESC`
+  ).all(String(req.user.id), String(req.user.id), Number(req.user.id));
   res.json(list);
+});
+
+// GET /api/expense/users/search —— 添加共同负责人时搜索站内实名用户
+r.get('/users/search', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) return res.json({ users: [] });
+  const projectId = intParam(req.query.project_id) || 0;
+  if (projectId) {
+    const project = db.prepare('SELECT * FROM expense_project WHERE id = ?').get(projectId);
+    if (!project) return res.status(404).json({ error: '项目不存在' });
+    if (!isProjectManager(project, req.user.id)) return res.status(403).json({ error: '仅项目负责人可搜索' });
+  }
+  const like = `%${q}%`;
+  const rows = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar
+       FROM user u
+      WHERE COALESCE(u.status,0) = 0
+        AND (u.username LIKE ? OR u.nickname LIKE ? OR u.real_name LIKE ?)
+        AND (? = 0 OR u.id != (SELECT owner FROM expense_project WHERE id = ?))
+        AND (? = 0 OR NOT EXISTS (
+          SELECT 1 FROM expense_project_manager pm WHERE pm.project_id = ? AND pm.user_id = u.id
+        ))
+      ORDER BY CASE WHEN u.real_name = ? THEN 0 ELSE 1 END, u.id
+      LIMIT 20`
+  ).all(like, like, like, projectId, projectId, projectId, projectId, q);
+  res.json({ users: rows.map((u) => ({ ...u, display_name: displayNameOf(u) })) });
+});
+
+// GET /api/expense/:id/managers —— 主负责人 + 共同负责人
+r.get('/:id/managers', (req, res) => {
+  const p = ownProject(req, res);
+  if (!p) return;
+  res.json({
+    managers: managersOf(p),
+    can_edit: String(req.user.id) === String(p.owner),
+  });
+});
+
+// POST /api/expense/:id/managers —— 仅主负责人可添加共同负责人
+r.post('/:id/managers', (req, res) => {
+  const p = primaryProject(req, res);
+  if (!p) return;
+  const userId = intParam((req.body || {}).user_id);
+  if (!userId) return res.status(400).json({ error: '请选择用户' });
+  const user = db.prepare('SELECT id, username, nickname, real_name, avatar FROM user WHERE id = ?').get(userId);
+  if (!user) return res.status(404).json({ error: '用户不存在' });
+  if (String(userId) === String(p.owner)) return res.status(409).json({ error: '该用户是项目创建者，无需重复添加' });
+  if (projectManagerRow(p, userId)) return res.status(409).json({ error: '该用户已经是项目负责人' });
+  const n = db.prepare('SELECT COUNT(*) AS n FROM expense_project_manager WHERE project_id = ?').get(p.id).n;
+  if (n >= 20) return res.status(400).json({ error: '共同负责人最多 20 人' });
+  db.prepare('INSERT INTO expense_project_manager (project_id, user_id, add_by) VALUES (?,?,?)')
+    .run(p.id, userId, Number(req.user.id));
+  ownerAudit(req, 'expense-manager-add', displayNameOf(user), { pid: p.id, uid: userId });
+  res.status(201).json({ message: '已添加项目负责人', managers: managersOf(p) });
+});
+
+// DELETE /api/expense/:id/managers/:uid —— 仅主负责人可移除共同负责人
+r.delete('/:id/managers/:uid', (req, res) => {
+  const p = primaryProject(req, res);
+  if (!p) return;
+  const userId = intParam(req.params.uid);
+  if (!userId) return res.status(400).json({ error: '用户参数不正确' });
+  if (String(userId) === String(p.owner)) return res.status(400).json({ error: '项目创建者不可移除' });
+  const row = projectManagerRow(p, userId);
+  if (!row) return res.status(404).json({ error: '该用户不是项目负责人' });
+  db.prepare('DELETE FROM expense_project_manager WHERE id = ?').run(row.id);
+  ownerAudit(req, 'expense-manager-remove', `user#${userId}`, { pid: p.id, uid: userId });
+  res.json({ message: '已移除项目负责人', managers: managersOf(p) });
 });
 
 // GET /api/expense/:id —— 完整 payload（与 /o/:code 同构，负责人视角 member=自己 is_owner 条目或 null）
 r.get('/:id', (req, res) => {
   const p = ownProject(req, res);
   if (!p) return;
-  res.json(projectPayload(p.code, { role: 'owner', member: selfMember(p), id: p.id }));
+  res.json(projectPayload(p.code, {
+    role: 'owner',
+    member: selfMember(p, req.user),
+    userId: Number(req.user.id),
+    isPrimary: String(req.user.id) === String(p.owner),
+  }));
 });
 
 // PATCH /api/expense/:id —— 改名/竞赛名/截止与重开
@@ -739,7 +906,7 @@ r.patch('/:id', (req, res) => {
   const p = ownProject(req, res);
   if (!p) return;
   const body = req.body || {};
-  let name = p.name, event = p.event, status = p.status;
+  let name = p.name, event = p.event, status = p.status, allowMemberTeams = !!p.allow_member_teams;
   if (body.name !== undefined) {
     name = String(body.name).trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: '项目名称不能为空' });
@@ -749,15 +916,21 @@ r.patch('/:id', (req, res) => {
     if (!['open', 'closed'].includes(body.status)) return res.status(400).json({ error: '状态只能为 open / closed' });
     status = body.status;
   }
-  db.prepare("UPDATE expense_project SET name = ?, event = ?, status = ?, update_time = datetime('now','localtime') WHERE id = ?")
-    .run(name, event, status, p.id);
-  ownerAudit(req, 'expense-update', name, { pid: p.id, status });
-  res.json({ id: p.id, name, event, status });
+  if (body.allow_member_teams !== undefined) {
+    if (typeof body.allow_member_teams !== 'boolean') return res.status(400).json({ error: 'allow_member_teams 需为布尔值' });
+    allowMemberTeams = body.allow_member_teams;
+  }
+  db.prepare(`UPDATE expense_project
+      SET name = ?, event = ?, status = ?, allow_member_teams = ?, update_time = datetime('now','localtime')
+      WHERE id = ?`)
+    .run(name, event, status, allowMemberTeams ? 1 : 0, p.id);
+  ownerAudit(req, 'expense-update', name, { pid: p.id, status, allow_member_teams: allowMemberTeams });
+  res.json({ id: p.id, name, event, status, allow_member_teams: allowMemberTeams });
 });
 
 // DELETE /api/expense/:id —— 删项目（清整目录 + DB 级联）
 r.delete('/:id', (req, res) => {
-  const p = ownProject(req, res);
+  const p = primaryProject(req, res);
   if (!p) return;
   rmDir(join(EXPENSE_ROOT, p.code));
   db.prepare('DELETE FROM expense_project WHERE id = ?').run(p.id);
@@ -775,18 +948,29 @@ r.post('/:id/team', (req, res) => {
     return res.status(409).json({ error: '已有同名队伍' });
   }
   const mx = db.prepare('SELECT COALESCE(MAX(ord),0) AS n FROM expense_team WHERE project_id = ?').get(p.id).n;
-  const ins = db.prepare('INSERT INTO expense_team (project_id, name, ord) VALUES (?,?,?)').run(p.id, name, mx + 1);
-  ownerAudit(req, 'expense-team-create', name, { pid: p.id, tid: Number(ins.lastInsertRowid) });
-  res.status(201).json({ id: Number(ins.lastInsertRowid), name });
+  const leaderName = displayNameOf(req.user).slice(0, 40);
+  const ins = db.prepare(
+    'INSERT INTO expense_team (project_id, name, ord, leader_user_id, leader_name) VALUES (?,?,?,?,?)'
+  ).run(p.id, name, mx + 1, Number(req.user.id), leaderName);
+  ownerAudit(req, 'expense-team-create', name, { pid: p.id, tid: Number(ins.lastInsertRowid), leader: req.user.id });
+  res.status(201).json({
+    id: Number(ins.lastInsertRowid), name, leader_user_id: Number(req.user.id),
+    leader_name: leaderName, isLeader: true, canManage: true, canAddMember: true,
+  });
 });
 
 // 通用：查本人项目下的队伍/成员
-function ownTeam(req, res, tid) {
+function ownTeam(req, res, tid, { allowLeader = false } = {}) {
   const t = db.prepare(
-    `SELECT t.*, p.code, p.owner FROM expense_team t JOIN expense_project p ON p.id = t.project_id WHERE t.id = ?`
+    `SELECT t.*, p.code, p.owner, p.status AS project_status
+       FROM expense_team t JOIN expense_project p ON p.id = t.project_id WHERE t.id = ?`
   ).get(tid);
   if (!t) return res.status(404).json({ error: '队伍不存在' });
-  if (String(t.owner) !== String(req.user.id)) return res.status(403).json({ error: '仅项目负责人可操作' });
+  const asManager = isProjectManager({ id: t.project_id, owner: t.owner }, req.user.id);
+  const asLeader = allowLeader && Number(t.leader_user_id) === Number(req.user.id);
+  if (!asManager && !asLeader) {
+    return res.status(403).json({ error: allowLeader ? '仅项目负责人或本队队长可操作' : '仅项目负责人可操作' });
+  }
   return t;
 }
 function ownMember(req, res, mid) {
@@ -795,7 +979,9 @@ function ownMember(req, res, mid) {
      JOIN expense_project p ON p.id = m.project_id WHERE m.id = ?`
   ).get(mid);
   if (!m) return res.status(404).json({ error: '成员不存在' });
-  if (String(m.owner) !== String(req.user.id)) return res.status(403).json({ error: '仅项目负责人可操作' });
+  if (!isProjectManager({ id: m.project_id, owner: m.owner }, req.user.id)) {
+    return res.status(403).json({ error: '仅项目负责人可操作' });
+  }
   return m;
 }
 
@@ -827,12 +1013,11 @@ r.delete('/team/:tid', (req, res) => {
 // POST /api/expense/:id/team/:tid/member — 预录名单成员（项目内重名 409）
 // 负责人可能同时是队员：姓名=本人昵称/用户名时自动标 is_owner（登录占用，队员不可认领该名，防止伪冒）
 r.post('/:id/team/:tid/member', (req, res) => {
-  const p = ownProject(req, res);
-  if (!p) return;
   const tid = intParam(req.params.tid);
-  if (!db.prepare('SELECT id FROM expense_team WHERE id = ? AND project_id = ?').get(tid, p.id)) {
-    return res.status(404).json({ error: '队伍不存在' });
-  }
+  const t = ownTeam(req, res, tid, { allowLeader: true });
+  if (!t) return;
+  if (String(t.project_status) !== 'open') return res.status(403).json({ error: '该项目已截止，不能添加成员' });
+  const p = db.prepare('SELECT * FROM expense_project WHERE id = ?').get(t.project_id);
   const rawName = String((req.body || {}).name || '').trim();
   const name = rawName.slice(0, 20);
   if (!name) return res.status(400).json({ error: '请填写姓名' });
@@ -844,7 +1029,7 @@ r.post('/:id/team/:tid/member', (req, res) => {
     .run(p.id, tid, name, mx + 1);
   // 本人快捷标记：姓名命中负责人账号别名（真名/昵称/用户名/组合名）→ 互斥置 is_owner（项目内仅一个负责人条目）
   const aliases = selfAliases(req.user);
-  const isMe = aliases.has(name) || aliases.has(rawName);
+  const isMe = String(req.user.id) === String(p.owner) && (aliases.has(name) || aliases.has(rawName));
   if (isMe) {
     db.prepare('UPDATE expense_member SET is_owner = 0 WHERE project_id = ? AND id != ?').run(p.id, Number(ins.lastInsertRowid));
     db.prepare('UPDATE expense_member SET is_owner = 1 WHERE id = ?').run(Number(ins.lastInsertRowid));
