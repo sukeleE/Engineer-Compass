@@ -10,17 +10,18 @@ const API_ORIGIN = process.env.GITHUB_API_ORIGIN || 'https://api.github.com';
 // ⚠️ GITHUB_API_ORIGIN 同时改站点源与 API 源（测试 mock 用）：假服务器必须在同端口伺候
 //   POST /login/oauth/access_token、GET /user、GET /user/emails 三条路径。
 const FETCH_TIMEOUT_MS = 15000;
-const CONNECT_IP = String(process.env.GITHUB_CONNECT_IP || '').trim();
+const CONNECT_IPS = [...new Set(String(
+  process.env.GITHUB_CONNECT_IPS || process.env.GITHUB_CONNECT_IP || ''
+).split(',').map((x) => x.trim()).filter(Boolean))];
+const OAUTH_ATTEMPT_TIMEOUT_MS = 8000;
 
 export const configured = () => !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
 export const clientId = () => process.env.GITHUB_CLIENT_ID || '';
 export const webOrigin = () => APP_ORIGIN;
 
-async function postJson(url, body, headers = {}) {
-  const target = new URL(url);
-  const payload = JSON.stringify(body);
+function postJsonOnce(target, payload, headers, connectIp) {
+  const isHttps = target.protocol === 'https:';
   return new Promise((resolve, reject) => {
-    const isHttps = target.protocol === 'https:';
     const client = isHttps ? https : http;
     const req = client.request({
       protocol: target.protocol,
@@ -35,14 +36,14 @@ async function postJson(url, body, headers = {}) {
         'Content-Length': Buffer.byteLength(payload),
         ...headers,
       },
-      ...(CONNECT_IP && isHttps && target.hostname === 'github.com' ? {
+      ...(connectIp && isHttps && target.hostname === 'github.com' ? {
         lookup(hostname, options, callback) {
           if (typeof options === 'function') {
             callback = options;
             options = {};
           }
-          if (options?.all) return callback(null, [{ address: CONNECT_IP, family: 4 }]);
-          return callback(null, CONNECT_IP, 4);
+          if (options?.all) return callback(null, [{ address: connectIp, family: 4 }]);
+          return callback(null, connectIp, 4);
         },
       } : {}),
     }, (resp) => {
@@ -59,11 +60,32 @@ async function postJson(url, body, headers = {}) {
         resolve(json);
       });
     });
-    req.setTimeout(FETCH_TIMEOUT_MS, () => req.destroy(new Error('GitHub OAuth 连接超时')));
+    req.setTimeout(connectIp ? OAUTH_ATTEMPT_TIMEOUT_MS : FETCH_TIMEOUT_MS,
+      () => req.destroy(new Error('GitHub OAuth 连接超时')));
     req.on('error', reject);
     req.write(payload);
     req.end();
   });
+}
+
+async function postJson(url, body, headers = {}) {
+  const target = new URL(url);
+  const payload = JSON.stringify(body);
+  const candidates = CONNECT_IPS.length && target.protocol === 'https:' && target.hostname === 'github.com'
+    ? CONNECT_IPS
+    : [''];
+  let lastError;
+  for (const connectIp of candidates) {
+    try {
+      return await postJsonOnce(target, payload, headers, connectIp);
+    } catch (error) {
+      lastError = error;
+      if (!/超时|timeout|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(String(error?.message || error))) {
+        throw error;
+      }
+    }
+  }
+  throw lastError || new Error('GitHub OAuth 连接失败');
 }
 
 // code → access_token（Web application flow）
