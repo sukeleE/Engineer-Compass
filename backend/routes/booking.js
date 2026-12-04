@@ -180,7 +180,7 @@ function parsePublicFields(value) {
     return [];
   }
 }
-const publicGuestUrl = (token) => `${PUBLIC_SITE_URL}/public/resource-use/${encodeURIComponent(token)}`;
+const publicGuestUrl = (token) => `${PUBLIC_SITE_URL}/resource-use.html?token=${encodeURIComponent(token)}`;
 const guestExpireSlot = () => fmtSlot(new Date(parseSlot(nowSlot()).getTime() + GUEST_USE_HOURS * 60 * 60 * 1000));
 
 const resourceOut = (rs) => {

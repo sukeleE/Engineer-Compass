@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>资源临时使用登记</title>
+  <style>
+    :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#0f172a;background:#f2f8f7}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(160deg,#eef6ff 0%,#f8fafc 44%,#eef7f2 100%)}
+    button,input,textarea{font:inherit}button{-webkit-tap-highlight-color:transparent}
+    .shell{width:min(560px,100%);margin:0 auto;padding:20px 12px 34px}
+    .brand{display:flex;align-items:center;gap:10px;margin-bottom:16px}.logo{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:#0f766e;color:#fff;font-size:13px;font-weight:800}
+    .brand b{display:block;font-size:15px}.brand span{display:block;margin-top:2px;color:#64748b;font-size:12px}
+    .center{min-height:52vh;display:grid;place-content:center;gap:12px;text-align:center;color:#64748b}.spinner{width:24px;height:24px;margin:auto;border:3px solid #cbd5e1;border-top-color:#0f766e;border-radius:50%;animation:s .8s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+    .error-title{margin:0;color:#0f172a;font-size:21px}.error-text{margin:0;line-height:1.6}
+    .hero{display:flex;align-items:center;gap:13px;padding:17px;border:1px solid #dbe5ee;border-radius:8px;background:#fff;box-shadow:0 10px 28px rgba(15,23,42,.06)}
+    .mark{width:48px;height:48px;display:grid;place-items:center;border-radius:8px;background:#ecfdf5;font-size:25px;flex:none}.hero-copy{min-width:0;flex:1}.hero-copy small{font-size:12px;color:#64748b}.hero-copy h1{margin:3px 0 5px;font-size:clamp(21px,7vw,28px);line-height:1.25;overflow-wrap:anywhere}.hero-copy p{margin:0;font-size:13px;line-height:1.5;color:#64748b}.badge{display:none;align-self:flex-start;padding:4px 9px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:11px;white-space:nowrap}
+    .panel{margin-top:12px;padding:19px;border:1px solid #dbe5ee;border-radius:8px;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.05)}
+    .eyebrow{color:#0f766e;font-size:11.5px;font-weight:700;letter-spacing:.04em}.panel h2{margin:6px 0 7px;font-size:21px}.panel>p{margin:0;color:#64748b;font-size:13px;line-height:1.65}
+    .choices{display:grid;gap:10px;margin-top:16px}.choice{display:flex;align-items:center;gap:12px;width:100%;padding:15px;border:1px solid #dbe5ee;border-radius:8px;background:#fff;color:#0f172a;text-align:left;cursor:pointer}
+    .choice.website{border-color:#bfdbfe;background:#f8fbff}.choice:hover:not(:disabled){border-color:#0f766e;background:#f0fdfa}.choice:disabled{opacity:.5;cursor:not-allowed}.choice-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:8px;background:#e2e8f0;font-size:20px;flex:none}
+    .choice-copy{display:flex;flex-direction:column;gap:4px;min-width:0}.choice-copy b{font-size:14.5px}.choice-copy em{font-style:normal;color:#64748b;font-size:12px;line-height:1.5}
+    .back{padding:9px 0;margin:2px 0 0;border:0;background:transparent;color:#0f766e;font-size:12.5px;cursor:pointer}
+    .status{margin-top:12px;padding:14px 16px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;display:flex;align-items:center;gap:12px}.status.done{border-color:#bbf7d0;background:#f0fdf4}.status-dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#2563eb;color:#fff;font-weight:800;flex:none}.status.done .status-dot{background:#16a34a}.status-main{min-width:0;flex:1}.status h3{margin:0;font-size:16px}.status p{margin:4px 0 0;color:#64748b;font-size:12.5px;line-height:1.5}
+    .compact{padding:9px 12px;border:0;border-radius:7px;background:#0f766e;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px;border-radius:8px;background:#f1f5f9}.tabs button{padding:10px;border:0;border-radius:6px;background:transparent;color:#64748b;font-size:14px;cursor:pointer}.tabs button.on{background:#fff;color:#0f766e;font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+    .note{margin:12px 0 16px;color:#64748b;font-size:12.5px;line-height:1.6}.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}.field>span{color:#334155;font-size:13px;font-weight:600}.field i{color:#dc2626;font-style:normal;font-size:11px;margin-left:3px}.field em{color:#94a3b8;font-style:normal;font-size:11px;margin-left:3px}
+    .field input,.field textarea{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;font-size:14px;outline:none}.field input:focus,.field textarea:focus{border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.1)}.field textarea{resize:vertical}
+    .photo{min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:12px;border:1px dashed #94a3b8;border-radius:8px;background:#f8fafc;color:#0f766e;text-align:center;cursor:pointer}.photo img{width:100%;max-height:220px;object-fit:contain}.photo span{color:#94a3b8;font-size:12px}
+    .submit{width:100%;margin-top:16px;padding:13px 18px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:15px;font-weight:700;cursor:pointer}.submit:disabled{opacity:.55;cursor:wait}.rule{margin:10px 0 0;text-align:center;color:#94a3b8;font-size:11.5px;line-height:1.55}
+    .message{margin:12px 0 0;padding:10px 12px;border-radius:7px;font-size:13px}.message.error{color:#b91c1c;background:#fef2f2}.message.ok{color:#166534;background:#f0fdf4}
+    .footer{display:flex;justify-content:space-between;gap:12px;margin-top:18px;color:#94a3b8;font-size:12px}.footer button{padding:0;border:0;background:transparent;color:#0f766e;font:inherit;cursor:pointer}
+    @media(min-width:600px){.badge{display:inline-flex}}
+    @media(max-width:520px){.shell{padding:16px 10px 28px}.hero{align-items:flex-start;padding:14px}.form{grid-template-columns:1fr}.field.full{grid-column:auto}.status{align-items:flex-start;flex-wrap:wrap}.compact{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand"><div class="logo">EC</div><div><b>工科竞赛导航</b><span>资源临时使用登记</span></div></header>
+    <div id="app"><div class="center"><div class="spinner"></div><span>正在读取资源信息…</span></div></div>
+  </main>
+  <script>
+    (() => {
+      const token = new URLSearchParams(location.search).get('token') || '';
+      const app = document.getElementById('app');
+      const storageKey = `ec_guest_use_${token}`;
+      const state = { resource: null, authenticated: false, redirect: '', identityMode: '', active: null, completed: false, mode: 'start', returnImage: '', error: '', message: '', busy: false };
+      const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const hasField = (key) => Array.isArray(state.resource?.form_fields) && state.resource.form_fields.includes(key);
+      const apiHeaders = () => {
+        const tokenValue = localStorage.getItem('ec_token');
+        return { 'Content-Type': 'application/json', ...(tokenValue ? { Authorization: `Bearer ${tokenValue}` } : {}) };
+      };
+      async function api(path, options = {}) {
+        const response = await fetch(`/api/public/booking/resource-use/${encodeURIComponent(token)}${path}`, {
+          method: options.method || 'GET',
+          headers: apiHeaders(),
+          body: options.body === undefined ? undefined : JSON.stringify(options.body),
+          cache: 'no-store',
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const error = new Error(data.error || `请求失败（${response.status}）`);
+          error.data = data;
+          error.status = response.status;
+          throw error;
+        }
+        return data;
+      }
+      function readSession() {
+        try { return JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { return null; }
+      }
+      function cacheResource(resource) {
+        try { sessionStorage.setItem(`ec_guest_resource_${token}`, JSON.stringify(resource)); } catch {}
+      }
+      function cachedResource() {
+        try { return JSON.parse(sessionStorage.getItem(`ec_guest_resource_${token}`) || 'null'); } catch { return null; }
+      }
+      function websiteTarget() {
+        return state.redirect || `/booking/${state.resource?.project_id || ''}?resource=${state.resource?.resource_id || ''}&use=1`;
+      }
+      function goWebsite() {
+        const target = websiteTarget();
+        location.href = state.authenticated ? target : `/login?redirect=${encodeURIComponent(target)}`;
+      }
+      async function chooseGuest() {
+        if (state.authenticated) return;
+        state.identityMode = 'guest';
+        const saved = readSession();
+        if (saved?.session_token && saved?.name && saved?.student_no) {
+          try {
+            const data = await api('/lookup', { method: 'POST', body: {
+              guest_session_token: saved.session_token,
+              name: saved.name,
+              student_no: saved.student_no,
+            } });
+            state.active = data.booking;
+            state.mode = 'finish';
+          } catch {
+            localStorage.removeItem(storageKey);
+          }
+        }
+        render();
+      }
+      function hero() {
+        const r = state.resource;
+        return `<section class="hero"><div class="mark">${r.is_space ? '🏢' : '📦'}</div><div class="hero-copy"><small>${esc(r.project_name)}</small><h1>${esc(r.name)}</h1><p>${r.is_space ? '即时使用登记' : `可用库存 ${esc(r.available_qty)} ${esc(r.unit)}`}${r.location ? ` · ${esc(r.location)}` : ''}</p></div><span class="badge">扫码登记</span></section>`;
+      }
+      function identityView() {
+        return `${hero()}<section class="panel"><span class="eyebrow">请先选择使用身份</span><h2>你是否为网站用户？</h2><p>网站用户请登录后按正常预约/借用规则办理；非网站用户可填写信息临时使用。</p><div class="choices">
+          <button class="choice website" data-action="website"><span class="choice-icon">👤</span><span class="choice-copy"><b>我是网站用户</b><em>${state.authenticated ? '当前已登录，前往网站办理' : '登录后使用预约与借用功能'}</em></span></button>
+          <button class="choice" data-action="guest" ${state.authenticated ? 'disabled' : ''}><span class="choice-icon">📱</span><span class="choice-copy"><b>我不是网站用户</b><em>${state.authenticated ? '当前设备已登录，请使用网站流程' : '无需登录，填写姓名和学号临时使用'}</em></span></button>
+        </div></section><footer class="footer"><span>Engineer-Compass</span><button data-action="website">网站用户登录办理</button></footer>`;
+      }
+      function statusView() {
+        if (state.completed) return `<section class="status done"><span class="status-dot">✓</span><div class="status-main"><h3>使用已完成</h3><p>资源占用已释放，可以关闭此页面。</p></div></section>`;
+        if (state.active) return `<section class="status"><span class="status-dot">●</span><div class="status-main"><h3>正在使用中</h3><p>${esc(state.active.guest_name)} · 学号 ${esc(state.active.guest_student_no)}</p><p>开始时间：${esc(state.active.start_time)}${state.active.expire_time ? ` · 建议在 ${esc(state.active.expire_time)} 前完成` : ''}</p></div><button class="compact" data-action="finish">登记使用完成</button></section>`;
+        return '';
+      }
+      function guestView() {
+        const r = state.resource;
+        const fields = [
+          `<label class="field"><span>姓名 <i>必填</i></span><input data-field="name" autocomplete="name" maxlength="30" placeholder="请输入姓名" value="${esc(state.active?.guest_name || '')}"></label>`,
+          `<label class="field"><span>学号 <i>必填</i></span><input data-field="student_no" autocomplete="off" maxlength="40" placeholder="请输入学号" value="${esc(state.active?.guest_student_no || '')}"></label>`,
+        ];
+        if (state.mode === 'start' && !r.is_space && Number(r.available_qty) > 1) fields.push('<label class="field"><span>使用数量</span><input data-field="qty" type="number" min="1" inputmode="numeric" value="1"></label>');
+        if (hasField('phone')) fields.push('<label class="field"><span>手机号 <em>选填</em></span><input data-field="phone" autocomplete="tel" maxlength="30" inputmode="tel" placeholder="便于资源负责人联系"></label>');
+        if (hasField('org')) fields.push('<label class="field"><span>单位 / 班级 <em>选填</em></span><input data-field="org" maxlength="60" placeholder="如：机械学院 2024 级"></label>');
+        if (hasField('purpose')) fields.push('<label class="field full"><span>用途说明 <em>选填</em></span><textarea data-field="purpose" maxlength="200" rows="3" placeholder="简单说明使用用途"></textarea></label>');
+        if (state.mode === 'finish') fields.push(`<div class="field full"><span>使用完成照片 <em>选填</em></span><div class="photo" data-action="photo">${state.returnImage ? `<img src="${state.returnImage}" alt="使用完成照片">` : '<b>📷 上传使用完成照片</b><span>可以不上传直接完成</span>'}</div><input id="photo-input" type="file" accept="image/*" capture="environment" hidden></div>`);
+        return `<button class="back" data-action="back">← 重新选择身份</button>${statusView()}<section class="panel"><div class="tabs"><button class="${state.mode === 'start' ? 'on' : ''}" data-action="start-mode">开始使用</button><button class="${state.mode === 'finish' ? 'on' : ''}" data-action="finish-mode">结束使用</button></div><p class="note">${state.mode === 'start' ? '首次扫码填写信息开始临时使用；使用结束后再次扫码登记。' : '填写与开始使用时相同的姓名和学号，即可完成使用。'}</p><div class="form">${fields.join('')}</div>${state.error ? `<p class="message error">${esc(state.error)}</p>` : ''}${state.message ? `<p class="message ok">${esc(state.message)}</p>` : ''}<button class="submit" data-action="submit" ${state.busy ? 'disabled' : ''}>${state.busy ? '提交中…' : (state.mode === 'start' ? '确认开始使用' : '确认使用完成')}</button><p class="rule">姓名和学号用于匹配本次使用记录，请两次扫码时保持一致。</p></section><footer class="footer"><span>Engineer-Compass</span><button data-action="website">网站用户登录办理</button></footer>`;
+      }
+      function render() {
+        if (!state.resource && state.error) {
+          app.innerHTML = `<div class="center"><h1 class="error-title">二维码不可用</h1><p class="error-text">${esc(state.error)}</p></div>`;
+          return;
+        }
+        if (!state.resource) return;
+        app.innerHTML = state.identityMode === 'guest' ? guestView() : identityView();
+      }
+      function formValues() {
+        const result = {};
+        document.querySelectorAll('[data-field]').forEach((el) => { result[el.dataset.field] = el.value.trim(); });
+        return result;
+      }
+      async function submit() {
+        const values = formValues();
+        state.error = ''; state.message = '';
+        if (!values.name || !values.student_no) {
+          state.error = '姓名和学号必填';
+          render();
+          return;
+        }
+        state.busy = true;
+        render();
+        try {
+          if (state.mode === 'start') {
+            const data = await api('/start', { method: 'POST', body: {
+              name: values.name, student_no: values.student_no, phone: values.phone || '',
+              org: values.org || '', purpose: values.purpose || '', qty: Number(values.qty || 1),
+            } });
+            state.active = data.booking;
+            localStorage.setItem(storageKey, JSON.stringify({
+              session_token: data.booking.session_token,
+              name: data.booking.guest_name,
+              student_no: data.booking.guest_student_no,
+            }));
+            state.message = '使用已开始。完成使用后请再次扫描同一个二维码。';
+          } else {
+            const saved = readSession();
+            const data = await api('/complete', { method: 'POST', body: {
+              guest_session_token: saved?.session_token || '',
+              name: values.name, student_no: values.student_no, return_image: state.returnImage,
+            } });
+            state.active = data.booking;
+            state.completed = true;
+            localStorage.removeItem(storageKey);
+            state.message = data.message || '使用已完成';
+          }
+        } catch (error) {
+          state.error = error.message || '提交失败';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      }
+      async function choosePhoto() {
+        const input = document.getElementById('photo-input');
+        if (!input) return;
+        input.click();
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            const dataUrl = await compressPhoto(file);
+            state.returnImage = dataUrl;
+            render();
+          } catch (error) {
+            state.error = error.message || '照片处理失败';
+            render();
+          }
+        };
+      }
+      function readDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('照片读取失败'));
+          reader.readAsDataURL(file);
+        });
+      }
+      async function compressPhoto(file) {
+        const original = await readDataUrl(file);
+        if (original.length <= 380000) return original;
+        const image = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('照片读取失败'));
+          img.src = original;
+        });
+        const max = 1200;
+        const scale = Math.min(1, max / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+        if (compressed.length > 400000) throw new Error('照片过大，请选择更小的图片');
+        return compressed;
+      }
+      app.addEventListener('click', (event) => {
+        const target = event.target.closest('[data-action]');
+        if (!target) return;
+        const action = target.dataset.action;
+        if (action === 'website') return goWebsite();
+        if (action === 'guest') return chooseGuest();
+        if (action === 'back') { state.identityMode = ''; state.active = null; state.mode = 'start'; state.error = ''; return render(); }
+        if (action === 'start-mode') { state.mode = 'start'; state.error = ''; return render(); }
+        if (action === 'finish') { state.mode = 'finish'; return render(); }
+        if (action === 'finish-mode') { state.mode = 'finish'; state.error = ''; return render(); }
+        if (action === 'photo') return choosePhoto();
+        if (action === 'submit') return submit();
+      });
+      async function init() {
+        if (!token) {
+          state.error = '二维码地址缺少资源令牌';
+          render();
+          return;
+        }
+        const cached = cachedResource();
+        if (cached) { state.resource = cached; render(); }
+        try {
+          const data = await api('');
+          state.resource = data.resource;
+          state.authenticated = !!data.authenticated;
+          state.redirect = data.redirect || '';
+          cacheResource(data.resource);
+          render();
+        } catch (error) {
+          state.error = error.message || '二维码已失效';
+          if (!cached) render();
+        }
+      }
+      init();
+    })();
+  </script>
+</body>
+</html>

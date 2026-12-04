@@ -103,18 +103,18 @@ try {
   const anonymous = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await anonymous.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
-  const publicUrl = `${WEB}/public/resource-use/${qr.public_qr_token}`;
+  const publicUrl = `${WEB}/resource-use.html?token=${encodeURIComponent(qr.public_qr_token)}`;
   await page.goto(publicUrl);
   await page.getByRole('heading', { name: '游客扫码电钻' }).waitFor({ timeout: 8000 });
   ok('扫码后先显示网站用户 / 非网站用户身份选择，不直接展示表单',
     await page.getByRole('button', { name: /我是网站用户/ }).isVisible() &&
     await page.getByRole('button', { name: /我不是网站用户/ }).isVisible() &&
-    (await page.locator('.guest-form').count()) === 0);
+    (await page.locator('.form').count()) === 0);
   await page.getByRole('button', { name: /我不是网站用户/ }).click();
   ok('选择非网站用户后才显示临时使用表单',
     await page.locator('input[autocomplete="name"]').isVisible() &&
-    await page.locator('.guest-form label').filter({ hasText: '姓名' }).first().isVisible() &&
-    await page.locator('.guest-form label').filter({ hasText: '学号' }).first().isVisible());
+    await page.locator('.form .field').filter({ hasText: '姓名' }).first().isVisible() &&
+    await page.locator('.form .field').filter({ hasText: '学号' }).first().isVisible());
   ok('管理员选择的附加字段显示，未选择字段隐藏',
     await page.locator('input[autocomplete="tel"]').isVisible() &&
     await page.locator('textarea').isVisible() &&

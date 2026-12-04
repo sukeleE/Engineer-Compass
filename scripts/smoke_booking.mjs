@@ -263,6 +263,7 @@ try {
   ok('管理员生成游客二维码并过滤非法附加字段',
     g.ok && publicQr.public_use_enabled === true &&
     publicQr.qr_data_url.startsWith('data:image/png;base64,') &&
+    publicQr.public_url.includes('/resource-use.html?token=') &&
     JSON.stringify(publicQr.public_form_fields) === JSON.stringify(['phone', 'purpose']), publicQr);
   g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}`, 200);
   ok('游客公开资源信息无需登录可读取',

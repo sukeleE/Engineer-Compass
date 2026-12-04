@@ -20,7 +20,6 @@ import ManualPrintView from './components/manual/ManualPrintView.vue';
 import PurchaseView from './components/purchase/PurchaseView.vue';
 import BookingView from './components/booking/BookingView.vue';
 import BookingProjectView from './components/booking/BookingProjectView.vue';
-import PublicResourceUseView from './components/booking/PublicResourceUseView.vue';
 import HonorView from './components/HonorView.vue';
 import MyView from './components/MyView.vue';
 import AccountSecurityView from './components/account/AccountSecurityView.vue';
@@ -116,7 +115,8 @@ const router = createRouter({
     // 资源预约：大厅 + 项目页（周视图甘特/资源台账/固定组队/预约审批）；必须在 /:username 兜底之前；实名硬门禁
     { path: '/booking', name: 'booking', component: BookingView, meta: { requiresRealName: true } },
     { path: '/booking/:id', name: 'booking-project', component: BookingProjectView, meta: { requiresRealName: true } },
-    { path: '/public/resource-use/:token', name: 'public-resource-use', component: PublicResourceUseView,
+    { path: '/public/resource-use/:token', name: 'public-resource-use',
+      component: () => import('./components/booking/PublicResourceUseView.vue'),
       meta: { bare: true, skipRealNameGate: true } },
     // 旧入口兼容：借用登记已并入资源预约模块（项目页「借用登记」tab），/resources 与 /lab 统一收口到 /booking
     { path: '/resources', redirect: '/booking' },
