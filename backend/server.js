@@ -34,7 +34,7 @@ import wechat from './routes/wechat.js';
 import { configured as githubConfigured } from './lib/githubClient.js';
 import expense from './routes/expense.js';
 import purchase from './routes/purchase.js';
-import booking from './routes/booking.js';
+import booking, { publicBooking } from './routes/booking.js';
 import honor, { adminR as adminHonor } from './routes/honor.js';
 import { hasSMTP } from './routes/mailer.js';
 import { accessLog } from './routes/middleware.js';
@@ -87,6 +87,7 @@ app.use('/api/feishu', feishu);
 app.use('/api/github', github); // GitHub OAuth：账号绑定 + 一键登录（未配 env 时仅 configured/status 可用）
 app.use('/api/expense', expense);
 app.use('/api/purchase', purchase); // 物料采购申请（登录制：学生申请/负责人·老师按档案审批/发票上传）
+app.use('/api/public/booking', publicBooking); // 游客扫码临时使用（公开；姓名+学号匹配，复用预约库存冲突）
 app.use('/api/booking', booking); // 资源预约（项目资源台账：空间独占/物品库存池，资源级审批开关，甘特可视化）
 // 飞书互传工作台页面（独立静态工具页，不参与业务）
 app.use(express.static('public'));

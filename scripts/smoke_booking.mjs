@@ -225,6 +225,8 @@ try {
     body: { kind: 'item', name: '分组工具二', group_name: '批量性质组', quantity: 1, usage_kind: 'tool' } })).resource;
   const groupSpace = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
     body: { kind: 'space', name: '批量性质教室', group_name: '批量性质组', capacity: 8 } })).resource;
+  const publicTool = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
+    body: { kind: 'item', name: '游客扫码工具', quantity: 2, unit: '台', usage_kind: 'tool', allow_temporary: true } })).resource;
   g = await expect(`/booking/projects/${P.id}/resource-groups/usage`, 403, {
     method: 'PUT', token: tC,
     body: { group_name: '批量性质组', usage_kind: 'consumable', allow_temporary: false },
@@ -249,6 +251,82 @@ try {
     body: { group_name: '批量性质组', usage_kind: 'tool', allow_temporary: false },
   });
   ok('分组可批量改回工具并关闭临时借用', g.ok && g.data.updated === 2, g.data);
+  g = await expect(`/booking/resources/${publicTool.id}/public-qr`, 403, {
+    method: 'POST', token: tC, body: { enabled: true, fields: ['phone'] },
+  });
+  ok('非负责人不能生成游客二维码 403', g.ok, g.data);
+  g = await expect(`/booking/resources/${publicTool.id}/public-qr`, 200, {
+    method: 'POST', token: tA,
+    body: { enabled: true, fields: ['phone', 'purpose', 'invalid'] },
+  });
+  const publicQr = g.data;
+  ok('管理员生成游客二维码并过滤非法附加字段',
+    g.ok && publicQr.public_use_enabled === true &&
+    publicQr.qr_data_url.startsWith('data:image/png;base64,') &&
+    JSON.stringify(publicQr.public_form_fields) === JSON.stringify(['phone', 'purpose']), publicQr);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}`, 200);
+  ok('游客公开资源信息无需登录可读取',
+    g.ok && g.data.authenticated === false && g.data.resource.resource_id === publicTool.id &&
+    JSON.stringify(g.data.resource.form_fields) === JSON.stringify(['phone', 'purpose']), g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}`, 200, { token: tB });
+  ok('已登录用户扫码会返回网站办理跳转',
+    g.ok && g.data.authenticated === true && /resource=/.test(g.data.redirect), g.data);
+  db.prepare('UPDATE user SET student_no = ? WHERE id = ?').run('T2026001', A.id);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/start`, 409, {
+    method: 'POST', body: { name: '王甲', student_no: 'T2026001', qty: 1 },
+  });
+  ok('姓名学号匹配到网站用户时拒绝匿名流程并要求登录',
+    g.ok && g.data.code === 'REGISTERED_USER_USE_LOGIN', g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/start`, 400, {
+    method: 'POST', body: { name: '游客甲' },
+  });
+  ok('游客姓名学号缺一不可 400', g.ok && /姓名和学号/.test(g.data.error), g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/start`, 201, {
+    method: 'POST',
+    body: { name: '游客甲', student_no: 'G2026001', phone: '13800000000', org: '不应保存', purpose: '测试使用', qty: 1 },
+  });
+  const guestUse1 = g.data.booking;
+  ok('游客扫码开始临时使用并生成本地会话令牌',
+    g.ok && guestUse1.status === 'confirmed' && !!guestUse1.session_token &&
+    guestUse1.session_token.length > 20, g.data);
+  const guestRow = db.prepare('SELECT * FROM booking WHERE id = ?').get(guestUse1.id);
+  ok('游客记录复用预约表且只保存管理员启用的附加字段',
+    guestRow.source === 'guest' && guestRow.booker_id === null &&
+    guestRow.guest_phone === '13800000000' && guestRow.guest_org === '' &&
+    guestRow.purpose === '测试使用', guestRow);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/start`, 409, {
+    method: 'POST', body: { name: '游客甲', student_no: 'G2026001', qty: 1 },
+  });
+  ok('同一游客不能重复开始使用 409', g.ok, g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/start`, 409, {
+    method: 'POST', body: { name: '游客乙', student_no: 'G2026002', qty: 2 },
+  });
+  ok('游客临时使用同样受实时库存约束 409', g.ok, g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/lookup`, 404, {
+    method: 'POST', body: { name: '游客甲', student_no: '错误学号' },
+  });
+  ok('第二次扫码信息不一致不能查找记录', g.ok, g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/lookup`, 200, {
+    method: 'POST',
+    body: { guest_session_token: guestUse1.session_token, name: '游客甲', student_no: 'G2026001' },
+  });
+  ok('游客第二次扫码可匹配进行中的使用记录', g.ok && g.data.booking.id === guestUse1.id, g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/complete`, 200, {
+    method: 'POST', body: { guest_session_token: guestUse1.session_token, name: '游客甲', student_no: 'G2026001' },
+  });
+  ok('游客第二次扫码完成使用并释放库存',
+    g.ok && g.data.booking.status === 'completed' && !!g.data.booking.return_time, g.data);
+  g = await expect(`/public/booking/resource-use/${publicQr.public_qr_token}/start`, 201, {
+    method: 'POST', body: { name: '游客乙', student_no: 'G2026002', qty: 2 },
+  });
+  ok('前一位游客完成后库存释放，后续游客可继续使用',
+    g.ok && g.data.booking.qty === 2, g.data);
+  if (g.ok) {
+    await api(`/public/booking/resource-use/${publicQr.public_qr_token}/complete`, {
+      method: 'POST',
+      body: { guest_session_token: g.data.booking.session_token, name: '游客乙', student_no: 'G2026002' },
+    });
+  }
   const roomT = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,
     body: { kind: 'space', name: '时间窗教室', capacity: 10, approve_mode: 'approval' } })).resource;
   const roomS = (await api(`/booking/projects/${P.id}/resources`, { method: 'POST', token: tA,

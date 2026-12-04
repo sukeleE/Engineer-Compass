@@ -94,10 +94,21 @@ migCol('booking', 'return_time', 'ALTER TABLE booking ADD COLUMN return_time TEX
 migCol('booking', 'return_by_id', 'ALTER TABLE booking ADD COLUMN return_by_id INTEGER');
 migCol('booking', 'return_by_name', "ALTER TABLE booking ADD COLUMN return_by_name TEXT DEFAULT ''");
 migCol('booking', 'use_mode', "ALTER TABLE booking ADD COLUMN use_mode TEXT NOT NULL DEFAULT 'scheduled'");
+migCol('booking', 'guest_session_token', 'ALTER TABLE booking ADD COLUMN guest_session_token TEXT');
+migCol('booking', 'guest_phone', "ALTER TABLE booking ADD COLUMN guest_phone TEXT DEFAULT ''");
+migCol('booking', 'guest_org', "ALTER TABLE booking ADD COLUMN guest_org TEXT DEFAULT ''");
+migCol('booking', 'guest_ip', "ALTER TABLE booking ADD COLUMN guest_ip TEXT DEFAULT ''");
+migCol('booking', 'guest_user_agent', "ALTER TABLE booking ADD COLUMN guest_user_agent TEXT DEFAULT ''");
+migCol('booking', 'guest_expire_time', 'ALTER TABLE booking ADD COLUMN guest_expire_time TEXT');
 migCol('booking_resource', 'is_carrier', "ALTER TABLE booking_resource ADD COLUMN is_carrier INTEGER NOT NULL DEFAULT 0"); // 借用登记占位资源
 migCol('booking_resource', 'usage_kind', "ALTER TABLE booking_resource ADD COLUMN usage_kind TEXT NOT NULL DEFAULT 'tool'");
 migCol('booking_resource', 'allow_temporary', 'ALTER TABLE booking_resource ADD COLUMN allow_temporary INTEGER NOT NULL DEFAULT 1');
 migCol('booking_resource', 'consumed_qty', 'ALTER TABLE booking_resource ADD COLUMN consumed_qty INTEGER NOT NULL DEFAULT 0');
+migCol('booking_resource', 'public_qr_token', 'ALTER TABLE booking_resource ADD COLUMN public_qr_token TEXT');
+migCol('booking_resource', 'public_use_enabled', 'ALTER TABLE booking_resource ADD COLUMN public_use_enabled INTEGER NOT NULL DEFAULT 0');
+migCol('booking_resource', 'public_form_fields', "ALTER TABLE booking_resource ADD COLUMN public_form_fields TEXT NOT NULL DEFAULT '[]'");
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_resource_public_token ON booking_resource(public_qr_token) WHERE public_qr_token IS NOT NULL');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_booking_guest_token ON booking(guest_session_token) WHERE guest_session_token IS NOT NULL');
 db.exec("UPDATE booking_resource SET is_carrier = 1 WHERE name = '借用登记' AND is_carrier = 0"); // 老库按名占位资源一次性回填
 migCol('booking_resource', 'group_name', "ALTER TABLE booking_resource ADD COLUMN group_name TEXT NOT NULL DEFAULT ''"); // 表格导入分组（工作表名），空=未分组
 // 项目协同负责人关联表（新库 schema.sql 已含，老库此处补建；IF NOT EXISTS 幂等）
@@ -136,6 +147,9 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_bk_pm_user ON booking_project_manager(us
         usage_kind   TEXT NOT NULL DEFAULT 'tool',
         allow_temporary INTEGER NOT NULL DEFAULT 1,
         consumed_qty INTEGER NOT NULL DEFAULT 0,
+        public_qr_token TEXT,
+        public_use_enabled INTEGER NOT NULL DEFAULT 0,
+        public_form_fields TEXT NOT NULL DEFAULT '[]',
         approve_mode TEXT NOT NULL DEFAULT 'approval',
         status       TEXT NOT NULL DEFAULT 'active',
         is_carrier   INTEGER NOT NULL DEFAULT 0,
@@ -145,8 +159,8 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_bk_pm_user ON booking_project_manager(us
         UNIQUE (project_id, group_name, name)
       );`);
       db.exec(`INSERT INTO booking_resource_new
-        (id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, usage_kind, allow_temporary, consumed_qty, approve_mode, status, is_carrier, created_by, create_time, update_time)
-        SELECT id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, usage_kind, allow_temporary, consumed_qty, approve_mode, status, is_carrier, created_by, create_time, update_time
+        (id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, usage_kind, allow_temporary, consumed_qty, public_qr_token, public_use_enabled, public_form_fields, approve_mode, status, is_carrier, created_by, create_time, update_time)
+        SELECT id, project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, params, image, damaged_qty, usage_kind, allow_temporary, consumed_qty, public_qr_token, public_use_enabled, public_form_fields, approve_mode, status, is_carrier, created_by, create_time, update_time
         FROM booking_resource;`);
       db.exec('DROP TABLE booking_resource;');
       db.exec('ALTER TABLE booking_resource_new RENAME TO booking_resource;');
@@ -165,6 +179,7 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_bk_pm_user ON booking_project_manager(us
   }
 }
 db.exec('CREATE INDEX IF NOT EXISTS idx_bk_resource_pgroup ON booking_resource(project_id, group_name);'); // 分组索引（老库补列后建，新库 schema 已含列）
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_resource_public_token ON booking_resource(public_qr_token) WHERE public_qr_token IS NOT NULL');
 migCol('announcement', 'popup', 'ALTER TABLE announcement ADD COLUMN popup INTEGER NOT NULL DEFAULT 0'); // 公告弹窗强提醒（更新/维护通告）
 
 // ---- user_version 闸门：只对「升级前的老库」执行一次的存量数据回填 ----

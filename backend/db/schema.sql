@@ -838,6 +838,9 @@ CREATE TABLE IF NOT EXISTS booking_resource (
   usage_kind   TEXT NOT NULL DEFAULT 'tool',   -- 物品：tool 工具 / consumable 一次性耗材；空间恒 space
   allow_temporary INTEGER NOT NULL DEFAULT 1,  -- 是否允许临时借用（耗材恒 0）
   consumed_qty INTEGER NOT NULL DEFAULT 0,     -- 耗材累计已使用数量
+  public_qr_token TEXT,                        -- 游客扫码临时使用随机令牌
+  public_use_enabled INTEGER NOT NULL DEFAULT 0, -- 是否开放游客扫码临时使用
+  public_form_fields TEXT NOT NULL DEFAULT '[]', -- 游客附加字段 JSON：phone/org/purpose
   approve_mode TEXT NOT NULL DEFAULT 'approval', -- 资源级审批开关：approval / first_come
   status       TEXT NOT NULL DEFAULT 'active', -- active / archived（被预约引用后只能归档）
   is_carrier   INTEGER NOT NULL DEFAULT 0,     -- 1=借用登记占位资源（每项目至多一个，不进列表/甘特/库存）
@@ -913,6 +916,12 @@ CREATE TABLE IF NOT EXISTS booking (
   return_time    TEXT,                         -- 使用完成时间
   return_by_id   INTEGER,                      -- 提交使用完成的用户
   return_by_name TEXT DEFAULT '',              -- 提交使用完成时的署名快照
+  guest_session_token TEXT,                    -- 游客扫码临时使用会话令牌
+  guest_phone    TEXT DEFAULT '',              -- 游客手机号（管理员可选采集）
+  guest_org      TEXT DEFAULT '',              -- 游客单位/班级（管理员可选采集）
+  guest_ip       TEXT DEFAULT '',              -- 游客发起 IP（风控留档）
+  guest_user_agent TEXT DEFAULT '',            -- 游客浏览器标识（风控留档）
+  guest_expire_time TEXT,                      -- 游客建议归还截止时间
   approver_id    INTEGER,
   approver_name  TEXT DEFAULT '',
   approve_time   TEXT,

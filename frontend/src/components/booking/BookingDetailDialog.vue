@@ -24,6 +24,9 @@
             <dd>{{ b.is_space ? `👥 ${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}` }}</dd></div>
           <div><dt>预约人</dt><dd>{{ b.booker_name }}<span class="bd-src">{{ SRC_ZH[b.source] || '' }}</span></dd></div>
           <div v-if="b.purpose"><dt>用途</dt><dd>{{ b.purpose }}</dd></div>
+          <div v-if="b.source === 'guest' && b.guest_phone"><dt>手机号</dt><dd>{{ b.guest_phone }}</dd></div>
+          <div v-if="b.source === 'guest' && b.guest_org"><dt>单位/班级</dt><dd>{{ b.guest_org }}</dd></div>
+          <div v-if="b.source === 'guest' && b.guest_expire_time"><dt>建议归还</dt><dd>{{ b.guest_expire_time }}</dd></div>
           <div v-if="b.status === 'rejected' && b.reject_reason"><dt>驳回理由</dt><dd class="bd-reject">{{ b.reject_reason }}</dd></div>
           <div v-if="b.approver_name"><dt>审批</dt><dd>{{ b.approver_name }} · {{ b.approve_time }}</dd></div>
           <div v-if="b.status === 'canceled' && b.cancel_by_name"><dt>取消人</dt>
@@ -107,7 +110,7 @@ const logs = computed(() => data.value?.logs || []);
 const perm = computed(() => b.value?.perm || {});
 const isReg = computed(() => isRegBooking(b.value));
 
-const SRC_ZH = { solo: '（单人）', team: '（固定组队）', custom: '（临时组队）' };
+const SRC_ZH = { solo: '（单人）', team: '（固定组队）', custom: '（临时组队）', guest: '（游客扫码）' };
 const LOG_META = {
   created: { label: '提交预约', type: 'primary' },
   approved: { label: '审批通过', type: 'success' },

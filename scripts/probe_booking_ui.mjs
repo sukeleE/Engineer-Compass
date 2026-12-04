@@ -252,6 +252,12 @@ try {
   ok('物品卡：总库存3 + 先到先得', itemCardText.includes('总库存 3') && itemCardText.includes('先到先得'),
     itemCardText.replace(/\n/g, ' '));
   ok('物品卡回显所选记忆位置', itemCardText.includes('工程楼401'), itemCardText.replace(/\n/g, ' '));
+  await itemCard.getByRole('button', { name: '二维码' }).click();
+  await dlg(pageA).getByText('必填信息：姓名、学号').waitFor({ timeout: 5000 });
+  ok('管理员可打开资源二维码配置并选择游客附加字段',
+    await dlg(pageA).getByText('管理员可选附加信息：').isVisible() &&
+    await dlg(pageA).getByText('手机号', { exact: true }).isVisible());
+  await dlg(pageA).getByRole('button', { name: '取消' }).click();
   ok('工具卡合并为申请使用，不再直接暴露临时借用/预约按钮',
     (await itemCard.getByRole('button', { name: '申请使用' }).count()) === 1 &&
     (await itemCard.getByRole('button', { name: '临时借用' }).count()) === 0 &&
@@ -645,12 +651,14 @@ try {
   await dlg(pageA).locator('.el-radio-button', { hasText: '一次性耗材' }).click();
   await dlg(pageA).getByRole('button', { name: '应用到整个分组' }).click();
   await pageA.getByText(/已将分组内 2 项物品设为一次性耗材/).waitFor({ timeout: 8000 });
+  await n201ResourceGroup.locator('.el-tag', { hasText: '一次性耗材' }).nth(1).waitFor({ timeout: 8000 });
   ok('分组批量性质入口可将整组物品设为一次性耗材',
     (await n201ResourceGroup.locator('.el-tag', { hasText: '一次性耗材' }).count()) === 2);
   await n201ResourceGroup.getByRole('button', { name: /设置性质/ }).click();
   await dlg(pageA).locator('.el-radio-button', { hasText: '工具' }).click();
   await dlg(pageA).getByRole('button', { name: '应用到整个分组' }).click();
   await pageA.getByText(/已将分组内 2 项物品设为工具/).waitFor({ timeout: 8000 });
+  await n201ResourceGroup.locator('.el-tag', { hasText: '工具' }).nth(1).waitFor({ timeout: 8000 });
   ok('分组批量性质可恢复为工具', (await n201ResourceGroup.locator('.el-tag', { hasText: '工具' }).count()) === 2);
 
   // ===== 7e. 周视图分组标签：按资源分组切换查看，缓解资源过多时的拥挤 =====

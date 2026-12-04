@@ -20,6 +20,7 @@ import ManualPrintView from './components/manual/ManualPrintView.vue';
 import PurchaseView from './components/purchase/PurchaseView.vue';
 import BookingView from './components/booking/BookingView.vue';
 import BookingProjectView from './components/booking/BookingProjectView.vue';
+import PublicResourceUseView from './components/booking/PublicResourceUseView.vue';
 import HonorView from './components/HonorView.vue';
 import MyView from './components/MyView.vue';
 import AccountSecurityView from './components/account/AccountSecurityView.vue';
@@ -115,6 +116,8 @@ const router = createRouter({
     // 资源预约：大厅 + 项目页（周视图甘特/资源台账/固定组队/预约审批）；必须在 /:username 兜底之前；实名硬门禁
     { path: '/booking', name: 'booking', component: BookingView, meta: { requiresRealName: true } },
     { path: '/booking/:id', name: 'booking-project', component: BookingProjectView, meta: { requiresRealName: true } },
+    { path: '/public/resource-use/:token', name: 'public-resource-use', component: PublicResourceUseView,
+      meta: { bare: true, skipRealNameGate: true } },
     // 旧入口兼容：借用登记已并入资源预约模块（项目页「借用登记」tab），/resources 与 /lab 统一收口到 /booking
     { path: '/resources', redirect: '/booking' },
     { path: '/lab', redirect: '/booking' },
@@ -169,7 +172,7 @@ const router = createRouter({
 // 荣誉墙。其余路由（含首页 / 与 /lab）一律先登录，不再出现「逛到一半被拦」。
 const PUBLIC_ROUTES = new Set([
   'login', 'expense-guide', 'manual', 'manual-article', 'manual-print', 'honor', 'share-post', 'share-html-frame',
-  'user-projects', 'project', 'project-tree', 'project-blob',
+  'public-resource-use', 'user-projects', 'project', 'project-tree', 'project-blob',
 ]);
 
 // 离开每条路由前记下滚动位置（beforeEach 时 DOM 还没换，scrollY 仍是上一页的）；

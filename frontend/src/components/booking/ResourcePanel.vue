@@ -83,6 +83,7 @@
               <div v-if="project.canManage" class="rs-actions">
                 <el-button link type="primary" size="small" @click="openDetail(r)">详情</el-button>
                 <el-button link type="primary" size="small" @click="edit(r)">编辑</el-button>
+                <el-button v-if="r.status === 'active' && canGenerateQr(r)" link type="success" size="small" @click="openQr(r)">二维码</el-button>
                 <el-button v-if="r.status === 'active'" link type="warning" size="small" @click="archive(r)">归档</el-button>
                 <el-button v-else link type="success" size="small" @click="restore(r)">恢复</el-button>
                 <el-button link type="danger" size="small" @click="remove(r)">删除</el-button>
@@ -143,6 +144,46 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="qrOpen" :title="`资源二维码「${qrRes?.name || ''}」`" width="520px" append-to-body>
+      <div class="qr-config">
+        <div class="qr-switch-row">
+          <div>
+            <b>开放游客扫码临时使用</b>
+            <p>非网站用户扫码后可填写姓名、学号并直接临时使用；网站用户仍进入现有预约流程。</p>
+          </div>
+          <el-switch v-model="qrEnabled" />
+        </div>
+        <div class="qr-required">必填信息：姓名、学号</div>
+        <div class="qr-fields">
+          <span>管理员可选附加信息：</span>
+          <el-checkbox-group v-model="qrFields">
+            <el-checkbox value="phone">手机号</el-checkbox>
+            <el-checkbox value="org">单位 / 班级</el-checkbox>
+            <el-checkbox value="purpose">用途说明</el-checkbox>
+          </el-checkbox-group>
+        </div>
+      </div>
+      <div v-if="qrEnabled && qrDataUrl" class="qr-preview">
+        <img :src="qrDataUrl" alt="游客扫码临时使用二维码" />
+        <div class="qr-preview-copy">
+          <b>扫码临时使用</b>
+          <span>{{ qrRes?.location || qrRes?.spec || qrRes?.group_name || '资源二维码' }}</span>
+          <el-input :model-value="qrUrl" readonly size="small" />
+        </div>
+      </div>
+      <div v-else-if="qrEnabled" class="qr-empty">保存配置后生成二维码预览</div>
+      <div v-else class="qr-empty">游客扫码入口当前已关闭</div>
+      <template #footer>
+        <div class="qr-footer">
+          <el-button v-if="qrEnabled" :loading="qrLoading" @click="saveQr(true)">重新生成</el-button>
+          <span></span>
+          <el-button @click="qrOpen = false">取消</el-button>
+          <el-button type="primary" :loading="qrLoading" @click="saveQr(false)">保存配置</el-button>
+          <el-button v-if="qrEnabled && qrDataUrl" type="success" @click="downloadQr">下载二维码</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="consumeOpen" :title="`直接使用「${consumeRes?.name || ''}」`" width="420px" append-to-body>
       <p class="consume-tip">一次性耗材无需预约和归还，登记后将从可用库存中扣减。</p>
       <el-form v-if="consumeRes" label-position="top">
@@ -186,11 +227,16 @@ import ResourceImportDialog from './ResourceImportDialog.vue';
 import ResourceDetailDialog from './ResourceDetailDialog.vue';
 import BookingReturnDialog from './BookingReturnDialog.vue';
 
-const props = defineProps({ project: { type: Object, required: true } });
+const props = defineProps({
+  project: { type: Object, required: true },
+  initialResourceId: { type: Number, default: 0 },
+  initialUse: { type: Boolean, default: false },
+});
 const emit = defineEmits(['changed', 'book']);
 
 const resources = ref([]);
 const loading = ref(false);
+const initialHandled = ref(false);
 // 关键字搜索：匹配名称/规格/位置/分组，纯前端过滤；普通成员也能搜（搜索框不依赖 canManage）
 const keyword = ref('');
 const kwNorm = computed(() => keyword.value.trim().toLowerCase());
@@ -214,6 +260,13 @@ const groupNatureTarget = ref(null);
 const groupUsageKind = ref('tool');
 const groupAllowTemporary = ref(true);
 const groupNatureSubmitting = ref(false);
+const qrOpen = ref(false);
+const qrRes = ref(null);
+const qrEnabled = ref(false);
+const qrFields = ref([]);
+const qrDataUrl = ref('');
+const qrUrl = ref('');
+const qrLoading = ref(false);
 const consumeOpen = ref(false);
 const consumeRes = ref(null);
 const consumeQty = ref(1);
@@ -224,6 +277,46 @@ const tempQty = ref(1);
 const tempPurpose = ref('');
 const tempSubmitting = ref(false);
 function openDetail(r) { detailRes.value = r; }
+function canGenerateQr(r) {
+  return r.is_space || (r.usage_kind === 'tool' && r.allow_temporary);
+}
+async function openQr(r) {
+  qrRes.value = r;
+  qrEnabled.value = !!r.public_use_enabled;
+  qrFields.value = Array.isArray(r.public_form_fields) ? [...r.public_form_fields] : [];
+  qrDataUrl.value = '';
+  qrUrl.value = r.public_qr_token ? `${window.location.origin}/public/resource-use/${r.public_qr_token}` : '';
+  qrOpen.value = true;
+  if (qrEnabled.value) await saveQr(false, true);
+}
+async function saveQr(rotate = false, silent = false) {
+  if (!qrRes.value || qrLoading.value) return;
+  qrLoading.value = true;
+  try {
+    const d = await api.bookingResourcePublicQr(qrRes.value.id, {
+      enabled: qrEnabled.value,
+      fields: qrFields.value,
+      rotate,
+    });
+    qrDataUrl.value = d.qr_data_url || '';
+    qrUrl.value = d.public_url || '';
+    qrRes.value.public_use_enabled = d.public_use_enabled;
+    qrRes.value.public_form_fields = d.public_form_fields;
+    qrRes.value.public_qr_token = d.public_qr_token;
+    if (!silent) ElMessage.success(d.message || '二维码配置已保存');
+  } catch (e) {
+    ElMessage.error(e.message);
+  } finally {
+    qrLoading.value = false;
+  }
+}
+async function downloadQr() {
+  if (!qrDataUrl.value) return;
+  const a = document.createElement('a');
+  a.href = qrDataUrl.value;
+  a.download = `${qrRes.value?.name || '资源'}-扫码临时使用.png`;
+  a.click();
+}
 function openUsageChoice(r) {
   usageChoiceRes.value = r;
   usageChoiceOpen.value = true;
@@ -323,6 +416,11 @@ async function load() {
   loading.value = true;
   try {
     resources.value = (await api.bookingResources(props.project.id, { status: showStatus.value })).resources;
+    if (!initialHandled.value && props.initialResourceId && props.initialUse) {
+      initialHandled.value = true;
+      const target = resources.value.find((r) => r.id === props.initialResourceId);
+      if (target && target.status === 'active' && target.usage_kind !== 'consumable') openUsageChoice(target);
+    }
   } finally {
     loading.value = false;
   }
@@ -459,6 +557,26 @@ defineExpose({ reload: load });
 .group-nature-tip { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
 .group-nature-switch { display: flex; align-items: center; gap: 14px; margin-top: 16px; font-size: 13.5px; }
 .group-nature-hint { margin: 14px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--text-3); }
+.qr-config { border: 1px solid var(--border-2); border-radius: 8px; padding: 14px; background: var(--surface-2); }
+.qr-switch-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+  b { font-size: 14px; }
+  p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--text-3); }
+}
+.qr-required { margin-top: 12px; font-size: 12.5px; color: var(--text-2); }
+.qr-fields { margin-top: 12px; font-size: 12.5px; color: var(--text-2);
+  > span { display: block; margin-bottom: 6px; }
+}
+.qr-preview { display: flex; gap: 16px; align-items: center; margin-top: 16px; padding: 14px; border: 1px solid var(--border-2); border-radius: 8px;
+  img { width: 180px; height: 180px; object-fit: contain; background: #fff; }
+}
+.qr-preview-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 9px;
+  b { font-size: 15px; }
+  span { font-size: 12.5px; color: var(--text-3); }
+}
+.qr-empty { margin-top: 16px; padding: 28px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; color: var(--text-3); font-size: 13px; }
+.qr-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  span { flex: 1; }
+}
 .consume-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 13px; line-height: 1.6; }
 .temp-tip { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--primary-tint); color: var(--primary-dark); font-size: 13px; line-height: 1.6; }
 .rs-tag { color: var(--text-3); }

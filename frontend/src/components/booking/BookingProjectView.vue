@@ -43,6 +43,7 @@
     <!-- 资源 -->
     <div v-show="tab === 'resources'" class="card">
       <ResourcePanel v-if="project.id && tabLoaded.resources" ref="resourcePanelRef" :project="project"
+        :initial-resource-id="Number(route.query.resource) || 0" :initial-use="route.query.use === '1'"
         @changed="onDataChanged" @book="openBooking({ resource_id: $event.id, manual: true })" />
     </div>
 
@@ -77,7 +78,9 @@
                 <el-tag v-if="isRegBooking(b)" size="small" :type="b.item_kind === 'room' ? 'warning' : 'success'" effect="plain">
                   {{ REG_KIND_META[b.item_kind]?.icon }} {{ REG_KIND_META[b.item_kind]?.label }}
                 </el-tag>
-                <el-tag v-else-if="b.use_mode === 'temporary'" size="small" type="warning" effect="plain">⚡ 临时借用</el-tag>
+                <el-tag v-else-if="b.use_mode === 'temporary'" size="small" type="warning" effect="plain">
+                  {{ b.source === 'guest' ? '📱 游客临时使用' : '⚡ 临时借用' }}
+                </el-tag>
                 <el-tag v-else size="small" type="info" effect="plain">{{ KIND_MAP[b.kind]?.icon }} 预约</el-tag>
               </td>
               <td>
@@ -192,7 +195,7 @@ import { MODE_ZH, STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, fmtDate, m
 const route = useRoute();
 const router = useRouter();
 
-const SRC_ZH = { solo: '', team: ' · 组队', custom: ' · 临时多人' };
+const SRC_ZH = { solo: '', team: ' · 组队', custom: ' · 临时多人', guest: ' · 游客扫码' };
 
 const loading = ref(true);
 const notFound = ref(false);

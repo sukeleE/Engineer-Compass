@@ -621,6 +621,8 @@ bookingManagerRemove: (id, userId) => req(`/booking/projects/${id}/managers/${us
     { method: 'POST', body: JSON.stringify({ from, to }) }),
   bookingResourceGroupUsage: (id, b) => req(`/booking/projects/${id}/resource-groups/usage`,
     { method: 'PUT', body: JSON.stringify(b) }),
+  bookingResourcePublicQr: (rid, b) => req(`/booking/resources/${rid}/public-qr`,
+    { method: 'POST', body: JSON.stringify(b) }),
   // AI 混合表格导入：支持同一工作簿/同一 Sheet 中混合物品和空间，只解析不落库
   bookingResourceAiParseImport: (id, mode, file) => {
     const fd = new FormData();
@@ -671,6 +673,13 @@ bookingManagerRemove: (id, userId) => req(`/booking/projects/${id}/managers/${us
   bookingBorrowRegister: (projectId, b) => req(`/booking/projects/${projectId}/borrow-registrations`, { method: 'POST', body: JSON.stringify(b) }),
   // 借用记录管理员：跨项目全局借用记录（需「借用记录」权限）；筛选参数 project_id / kind / status / from / to / q
   bookingBorrowRecords: (params) => req(`/booking/borrow-records${qs(params)}`),
+  publicResourceUse: (token) => req(`/public/booking/resource-use/${encodeURIComponent(token)}`),
+  publicResourceUseStart: (token, b) => req(`/public/booking/resource-use/${encodeURIComponent(token)}/start`,
+    { method: 'POST', body: JSON.stringify(b) }),
+  publicResourceUseLookup: (token, b) => req(`/public/booking/resource-use/${encodeURIComponent(token)}/lookup`,
+    { method: 'POST', body: JSON.stringify(b) }),
+  publicResourceUseComplete: (token, b) => req(`/public/booking/resource-use/${encodeURIComponent(token)}/complete`,
+    { method: 'POST', body: JSON.stringify(b) }),
   // 导出 Excel：走 blob（token 只进请求头），文件名取响应头 filename*（UTF-8）
   bookingBorrowExport: async (params) => {
     const token = localStorage.getItem('ec_token');

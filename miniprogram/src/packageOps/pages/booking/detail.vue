@@ -71,6 +71,7 @@
           </view>
           <view v-if="canManage" class="r-ops">
             <text class="mini-btn" @click="openResForm(r)">编辑</text>
+            <text v-if="r.status === 'active' && canGenerateQr(r)" class="mini-btn success" @click="openResourceQr(r)">二维码</text>
             <text v-if="r.status === 'active'" class="mini-btn" @click="archiveRes(r)">归档</text>
             <text v-else class="mini-btn" @click="restoreRes(r)">恢复</text>
             <text class="mini-btn danger" @click="removeRes(r)">删除</text>
@@ -87,6 +88,7 @@
           <view class="b-tags">
             <text v-if="isReg(b)" class="tag tag-blue">{{ regLabel(b) }}</text>
             <text v-if="!isReg(b) && b.use_mode === 'temporary'" class="tag tag-amber">临时借用</text>
+            <text v-if="!isReg(b) && b.source === 'guest'" class="tag tag-purple">游客扫码</text>
             <text v-if="!isReg(b) && b.source === 'team'" class="tag tag-purple">固定组队</text>
             <text class="tag" :class="bkCls(b.status)">{{ bkLabel(b.status) }}</text>
           </view>
@@ -375,6 +377,51 @@
       </view>
     </view>
 
+    <!-- 游客扫码二维码 -->
+    <view v-if="resourceQrOpen" class="modal-mask" @click="resourceQrOpen = false">
+      <view class="modal" @click.stop>
+        <view class="modal-title">资源二维码「{{ resourceQrRes ? resourceQrRes.name : '' }}」</view>
+        <scroll-view scroll-y class="modal-scroll">
+          <view class="switch-row">
+            <view>
+              <text class="qr-main-label">开放游客扫码临时使用</text>
+              <view class="f-hint">网站用户仍走预约流程；未登录用户可扫码临时使用。</view>
+            </view>
+            <switch :checked="resourceQrEnabled" color="#2563eb" @change="onResourceQrEnabled" />
+          </view>
+          <view class="qr-required">必填：姓名、学号</view>
+          <view class="f-label">管理员可选附加信息</view>
+          <view class="switch-row">
+            <text>手机号</text>
+            <switch :checked="hasResourceQrField('phone')" color="#2563eb" @change="toggleResourceQrField('phone', $event)" />
+          </view>
+          <view class="switch-row">
+            <text>单位 / 班级</text>
+            <switch :checked="hasResourceQrField('org')" color="#2563eb" @change="toggleResourceQrField('org', $event)" />
+          </view>
+          <view class="switch-row">
+            <text>用途说明</text>
+            <switch :checked="hasResourceQrField('purpose')" color="#2563eb" @change="toggleResourceQrField('purpose', $event)" />
+          </view>
+          <image v-if="resourceQrEnabled && resourceQrDataUrl" :src="resourceQrDataUrl" class="resource-qr-image" mode="aspectFit" />
+          <view v-else class="qr-empty">{{ resourceQrEnabled ? '保存后生成二维码预览' : '游客扫码入口当前已关闭' }}</view>
+          <view v-if="resourceQrUrl" class="f-hint qr-url">{{ resourceQrUrl }}</view>
+        </scroll-view>
+        <view class="qr-actions">
+          <button v-if="resourceQrUrl" class="btn btn-ghost qr-btn" @click="copyResourceQrUrl">复制链接</button>
+          <button v-if="resourceQrDataUrl" class="btn btn-outline qr-btn" @click="saveResourceQrImage">保存图片</button>
+          <button class="btn btn-primary qr-btn" :disabled="resourceQrBusy" @click="saveResourceQr(false)">
+            {{ resourceQrBusy ? '生成中…' : '保存配置' }}
+          </button>
+        </view>
+        <view class="modal-actions">
+          <button class="btn btn-ghost modal-btn" @click="resourceQrOpen = false">关闭</button>
+          <button v-if="resourceQrEnabled" class="btn btn-outline modal-btn" :disabled="resourceQrBusy"
+            @click="saveResourceQr(true)">重新生成</button>
+        </view>
+      </view>
+    </view>
+
     <!-- 项目设置 -->
     <view v-if="psOpen" class="modal-mask" @click="psOpen = false">
       <view class="modal" @click.stop>
@@ -440,6 +487,9 @@
             </view>
           </template>
           <view v-if="bkDetail.booking.purpose" class="b-line">用途：{{ bkDetail.booking.purpose }}</view>
+          <view v-if="bkDetail.booking.source === 'guest' && bkDetail.booking.guest_phone" class="b-line">手机号：{{ bkDetail.booking.guest_phone }}</view>
+          <view v-if="bkDetail.booking.source === 'guest' && bkDetail.booking.guest_org" class="b-line">单位/班级：{{ bkDetail.booking.guest_org }}</view>
+          <view v-if="bkDetail.booking.source === 'guest' && bkDetail.booking.guest_expire_time" class="b-line">建议归还：{{ bkDetail.booking.guest_expire_time }}</view>
           <view v-if="bkDetail.booking.reject_reason" class="b-reject">驳回：{{ bkDetail.booking.reject_reason }}</view>
           <view v-if="bkDetail.booking.status === 'completed'" class="b-line done-line">
             使用完成：{{ bkDetail.booking.return_time }} · {{ bkDetail.booking.return_by_name || bkDetail.booking.booker_name }}
@@ -811,6 +861,13 @@ const groupNatureTarget = ref(null);
 const groupUsageKind = ref('tool');
 const groupAllowTemporary = ref(true);
 const groupNatureBusy = ref(false);
+const resourceQrOpen = ref(false);
+const resourceQrRes = ref(null);
+const resourceQrEnabled = ref(false);
+const resourceQrFields = ref([]);
+const resourceQrDataUrl = ref('');
+const resourceQrUrl = ref('');
+const resourceQrBusy = ref(false);
 function openResForm(r) {
   editingRes.value = r || null;
   if (r) {
@@ -839,6 +896,73 @@ function onKind(e) { kindIndex.value = Number(e.detail.value); }
 function onResMode(e) { resForm.modeIndex = Number(e.detail.value); }
 function onAllowTemporary(e) { resForm.allow_temporary = !!e.detail.value; }
 function onGroupAllowTemporary(e) { groupAllowTemporary.value = !!e.detail.value; }
+function canGenerateQr(r) {
+  return r.is_space || (r.usage_kind === 'tool' && r.allow_temporary);
+}
+function hasResourceQrField(key) {
+  return resourceQrFields.value.indexOf(key) >= 0;
+}
+function onResourceQrEnabled(e) { resourceQrEnabled.value = !!e.detail.value; }
+function toggleResourceQrField(key, e) {
+  const next = resourceQrFields.value.filter((x) => x !== key);
+  if (e.detail.value) next.push(key);
+  resourceQrFields.value = next;
+}
+async function openResourceQr(r) {
+  resourceQrRes.value = r;
+  resourceQrEnabled.value = !!r.public_use_enabled;
+  resourceQrFields.value = Array.isArray(r.public_form_fields) ? r.public_form_fields.slice() : [];
+  resourceQrDataUrl.value = '';
+  resourceQrUrl.value = '';
+  resourceQrOpen.value = true;
+  if (resourceQrEnabled.value) await saveResourceQr(false, true);
+}
+async function saveResourceQr(rotate = false, silent = false) {
+  if (!resourceQrRes.value || resourceQrBusy.value) return;
+  resourceQrBusy.value = true;
+  try {
+    const out = await api.bookingResourcePublicQr(resourceQrRes.value.id, {
+      enabled: resourceQrEnabled.value,
+      fields: resourceQrFields.value,
+      rotate,
+    });
+    resourceQrDataUrl.value = out.qr_data_url || '';
+    resourceQrUrl.value = out.public_url || '';
+    resourceQrRes.value.public_use_enabled = out.public_use_enabled;
+    resourceQrRes.value.public_form_fields = out.public_form_fields;
+    resourceQrRes.value.public_qr_token = out.public_qr_token;
+    if (!silent) toast(out.message || '二维码配置已保存', 'success');
+  } finally {
+    resourceQrBusy.value = false;
+  }
+}
+function copyResourceQrUrl() {
+  if (!resourceQrUrl.value) return;
+  uni.setClipboardData({
+    data: resourceQrUrl.value,
+    success: () => toast('二维码链接已复制', 'success'),
+  });
+}
+function saveResourceQrImage() {
+  if (!resourceQrDataUrl.value) return;
+  const base64 = resourceQrDataUrl.value.split(',')[1] || '';
+  if (!base64) return toast('二维码图片尚未生成');
+  const fs = uni.getFileSystemManager();
+  const filePath = `${wx.env.USER_DATA_PATH}/resource-use-qr.png`;
+  fs.writeFile({
+    filePath,
+    data: base64,
+    encoding: 'base64',
+    success: () => {
+      uni.saveImageToPhotosAlbum({
+        filePath,
+        success: () => toast('二维码已保存到相册', 'success'),
+        fail: () => toast('保存失败，请检查相册权限'),
+      });
+    },
+    fail: () => toast('二维码图片保存失败'),
+  });
+}
 async function submitRes() {
   if (!resForm.name.trim()) return toast('请填写资源名称');
   const isSpace = kindIndex.value === 1;
@@ -1096,6 +1220,13 @@ onShow(() => {
 .use-choice-title { font-size: 29rpx; font-weight: 700; }
 .use-choice-desc { font-size: 23rpx; line-height: 1.5; color: #64748b; }
 .consume-tip { margin: 16rpx 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #f8fafc; color: #475569; font-size: 25rpx; line-height: 1.6; }
+.qr-main-label { display: block; font-size: 27rpx; font-weight: 700; color: #334155; }
+.qr-required { margin: 12rpx 0 18rpx; padding: 14rpx 18rpx; border-radius: 12rpx; background: #f8fafc; color: #475569; font-size: 24rpx; }
+.resource-qr-image { display: block; width: 360rpx; height: 360rpx; margin: 24rpx auto 8rpx; background: #fff; }
+.qr-empty { margin-top: 20rpx; padding: 34rpx 18rpx; border: 1rpx dashed #cbd5e1; border-radius: 14rpx; text-align: center; color: #94a3b8; font-size: 24rpx; }
+.qr-url { word-break: break-all; }
+.qr-actions { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 18rpx; }
+.qr-btn { flex: 1; min-width: 180rpx; height: 72rpx; font-size: 25rpx; }
 .r-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 12rpx; }
 .res-group { margin-bottom: 18rpx; }
 .res-filter { margin-bottom: 16rpx; }

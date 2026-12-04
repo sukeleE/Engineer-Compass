@@ -7,9 +7,13 @@
 import { Router } from 'express';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
+import QRCode from 'qrcode';
+import { randomBytes } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import db from '../db/database.js';
-import { authRequired, logAudit, realNameRequired, displayNameOf, isSuperAdmin, hasAdminPerm } from './middleware.js';
+import {
+  authRequired, optionalAuth, logAudit, realNameRequired, displayNameOf, isSuperAdmin, hasAdminPerm, clientIp,
+} from './middleware.js';
 import {
   BookingImportError, recognizeBookingXlsx, recognizeBookingCsv, buildBookingTemplate,
   BOOKING_IMPORT_LIMIT_BYTES, BOOKING_IMPORT_MAX,
@@ -60,6 +64,10 @@ const SLOT_MS = 30 * 60 * 1000;
 const MAX_SPAN_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_HEADCOUNT = 100;
 const MAX_TEAM_MEMBERS = 30;
+const PUBLIC_SITE_URL = String(process.env.PUBLIC_SITE_URL || 'https://gkjsdh.xyz').replace(/\/+$/, '');
+const PUBLIC_FIELD_KEYS = ['phone', 'org', 'purpose'];
+const GUEST_USE_HOURS = 24;
+const publicBooking = Router();
 
 // 表格导入：内存缓冲（不落盘），单文件 ≤100MB（BOOKING_IMPORT_LIMIT_BYTES）
 const importMem = multer({
@@ -164,6 +172,16 @@ function requireViewProject(req, p) {
 }
 
 const resourceStock = (rs) => Math.max(0, Number(rs.quantity || 0) - Number(rs.consumed_qty || 0));
+function parsePublicFields(value) {
+  try {
+    const list = JSON.parse(value || '[]');
+    return Array.isArray(list) ? [...new Set(list.filter((x) => PUBLIC_FIELD_KEYS.includes(x)))] : [];
+  } catch {
+    return [];
+  }
+}
+const publicGuestUrl = (token) => `${PUBLIC_SITE_URL}/public/resource-use/${encodeURIComponent(token)}`;
+const guestExpireSlot = () => fmtSlot(new Date(parseSlot(nowSlot()).getTime() + GUEST_USE_HOURS * 60 * 60 * 1000));
 
 const resourceOut = (rs) => {
   let params = {};
@@ -179,6 +197,9 @@ const resourceOut = (rs) => {
     allow_temporary: rs.is_space || usageKind !== 'consumable' ? !!rs.allow_temporary : false,
     consumed_qty: rs.consumed_qty || 0,
     available_qty: resourceStock(rs),
+    public_qr_token: rs.public_qr_token || '',
+    public_use_enabled: !!rs.public_use_enabled,
+    public_form_fields: parsePublicFields(rs.public_form_fields),
     params, approve_mode: rs.approve_mode, status: rs.status,
     is_carrier: !!rs.is_carrier,
     created_by: rs.created_by, create_time: rs.create_time, update_time: rs.update_time,
@@ -1061,15 +1082,53 @@ r.put('/projects/:id/resource-groups/usage', ah((req, res) => {
     if (active) throw new HttpError(409, '分组内仍有待审批或使用中的预约，不能统一改为一次性耗材');
   }
   const info = tx(() => db.prepare(
-    `UPDATE booking_resource SET usage_kind = ?, allow_temporary = ?, update_time = datetime('now','localtime')
+    `UPDATE booking_resource SET usage_kind = ?, allow_temporary = ?,
+       public_use_enabled = CASE WHEN ? = 1 THEN public_use_enabled ELSE 0 END,
+       update_time = datetime('now','localtime')
      WHERE project_id = ? AND group_name = ? AND is_space = 0 AND is_carrier = 0`
-  ).run(usageKind, allowTemporary ? 1 : 0, p.id, groupName));
+  ).run(usageKind, allowTemporary ? 1 : 0, allowTemporary && usageKind === 'tool' ? 1 : 0, p.id, groupName));
   logAudit(req, 'booking-group-usage', groupName, {
     project: p.id, usage_kind: usageKind, allow_temporary: allowTemporary, count: info.changes,
   });
   res.json({
     updated: info.changes,
     message: `已将分组内 ${info.changes} 项物品设为${usageKind === 'consumable' ? '一次性耗材' : '工具'}`,
+  });
+}));
+
+r.post('/resources/:rid/public-qr', ah(async (req, res) => {
+  const rs = getResource(req.params.rid);
+  if (!rs) throw new HttpError(404, '资源不存在');
+  assertNotCarrier(rs);
+  const p = getProject(rs.project_id);
+  if (!canManageProject(req, p)) throw new HttpError(403, '只有项目负责人可以生成资源二维码');
+  if (!rs.is_space && ((rs.usage_kind || 'tool') !== 'tool' || !rs.allow_temporary)) {
+    throw new HttpError(400, '只有允许临时借用的工具或空间可以开放游客扫码使用');
+  }
+  const enabled = req.body?.enabled === undefined
+    ? true
+    : !(req.body.enabled === false || Number(req.body.enabled) === 0);
+  const fields = parsePublicFields(JSON.stringify(Array.isArray(req.body?.fields) ? req.body.fields : []));
+  let token = rs.public_qr_token || '';
+  if (enabled && (!token || req.body?.rotate === true)) token = randomBytes(18).toString('base64url');
+  tx(() => db.prepare(
+    `UPDATE booking_resource SET public_qr_token = ?, public_use_enabled = ?, public_form_fields = ?,
+       update_time = datetime('now','localtime') WHERE id = ?`
+  ).run(token || null, enabled ? 1 : 0, JSON.stringify(fields), rs.id));
+  const url = token ? publicGuestUrl(token) : '';
+  const qrDataUrl = enabled && url
+    ? await QRCode.toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: 'M' })
+    : '';
+  logAudit(req, 'booking-public-qr-update', `${p.name}/${rs.name}`, {
+    resource_id: rs.id, enabled, fields, rotated: !!req.body?.rotate,
+  });
+  res.json({
+    public_use_enabled: enabled,
+    public_form_fields: fields,
+    public_qr_token: token,
+    public_url: url,
+    qr_data_url: qrDataUrl,
+    message: enabled ? '游客扫码入口已启用' : '游客扫码入口已关闭',
   });
 }));
 
@@ -1135,9 +1194,11 @@ r.put('/resources/:rid', ah((req, res) => {
     }
     if (nextUsage === 'consumable') {
       fields.push('allow_temporary = 0');
+      fields.push('public_use_enabled = 0');
     } else if (b.allow_temporary !== undefined) {
       const allowed = !(b.allow_temporary === false || Number(b.allow_temporary) === 0);
       fields.push('allow_temporary = ?'); vals.push(allowed ? 1 : 0);
+      if (!allowed) fields.push('public_use_enabled = 0');
     }
   }
   if (!fields.length) return res.json({ resource: resourceOut(rs) });
@@ -1728,6 +1789,235 @@ r.post('/bookings/:id/cancel', ah((req, res) => {
   res.json({ booking: bookingOut(getBooking(b.id), req), message: forced ? '已强制取消' : '预约已取消' });
 }));
 
+// ==================== 游客扫码临时使用（公开，不走登录与实名门禁） ====================
+const publicRateBuckets = new Map();
+function publicUseRateLimit(req, res, next) {
+  const key = clientIp(req) || 'unknown';
+  const now = Date.now();
+  const bucket = publicRateBuckets.get(key);
+  if (!bucket || now - bucket.start > 60_000) {
+    publicRateBuckets.set(key, { start: now, count: 1 });
+  } else {
+    bucket.count += 1;
+    if (bucket.count > 40) return res.status(429).json({ error: '操作过于频繁，请稍后再试' });
+  }
+  if (publicRateBuckets.size > 5000) {
+    for (const [ip, item] of publicRateBuckets) {
+      if (now - item.start > 120_000) publicRateBuckets.delete(ip);
+    }
+  }
+  next();
+}
+publicBooking.use(optionalAuth);
+publicBooking.use(publicUseRateLimit);
+
+function getPublicResource(token) {
+  const row = db.prepare(
+    `SELECT rs.*, p.name AS project_name, p.status AS project_status, p.default_approve_mode
+     FROM booking_resource rs JOIN booking_project p ON p.id = rs.project_id
+     WHERE rs.public_qr_token = ? AND rs.public_use_enabled = 1 AND rs.is_carrier = 0`
+  ).get(String(token || ''));
+  if (!row || row.status !== 'active' || row.project_status !== 'open') return null;
+  if (!row.is_space && ((row.usage_kind || 'tool') !== 'tool' || !row.allow_temporary)) return null;
+  return row;
+}
+function publicResourceOut(rs) {
+  return {
+    project_id: rs.project_id,
+    project_name: rs.project_name,
+    resource_id: rs.id,
+    name: rs.name,
+    spec: rs.spec || '',
+    location: rs.location || '',
+    unit: rs.unit || '件',
+    is_space: !!rs.is_space,
+    quantity: rs.quantity,
+    available_qty: resourceStock(rs),
+    form_fields: parsePublicFields(rs.public_form_fields),
+    expire_hours: GUEST_USE_HOURS,
+  };
+}
+function publicGuestBookingOut(b, rs, token = '') {
+  return {
+    id: b.id,
+    project_id: b.project_id,
+    resource_id: b.resource_id,
+    resource_name: rs?.name || '',
+    guest_name: b.booker_name,
+    guest_student_no: b.booker_student_no || '',
+    qty: b.qty,
+    status: b.status,
+    start_time: b.start_time,
+    expire_time: b.guest_expire_time || '',
+    return_time: b.return_time || '',
+    session_token: token || b.guest_session_token || '',
+  };
+}
+function normalizeGuest(body) {
+  return {
+    name: trim(body?.name).slice(0, 30),
+    studentNo: trim(body?.student_no).slice(0, 40),
+    phone: trim(body?.phone).slice(0, 30),
+    org: trim(body?.org).slice(0, 60),
+    purpose: trim(body?.purpose).slice(0, 200),
+    sessionToken: trim(body?.guest_session_token).slice(0, 128),
+  };
+}
+function requireGuestIdentity(body) {
+  const guest = normalizeGuest(body);
+  if (!guest.name || !guest.studentNo) throw new HttpError(400, '姓名和学号必填');
+  return guest;
+}
+function findActiveGuestBooking(rs, body) {
+  const guest = requireGuestIdentity(body);
+  if (guest.sessionToken) {
+    const byToken = db.prepare(
+      `SELECT * FROM booking WHERE resource_id = ? AND source = 'guest'
+        AND status = 'confirmed' AND guest_session_token = ? LIMIT 1`
+    ).get(rs.id, guest.sessionToken);
+    if (byToken) return { booking: byToken, guest };
+  }
+  const byIdentity = db.prepare(
+    `SELECT * FROM booking WHERE resource_id = ? AND source = 'guest'
+      AND status = 'confirmed' AND booker_name = ? AND booker_student_no = ?
+      ORDER BY id DESC LIMIT 1`
+  ).get(rs.id, guest.name, guest.studentNo);
+  return byIdentity ? { booking: byIdentity, guest } : null;
+}
+function notifyGuestManagers(rs, booking, action, actorName) {
+  const ids = [...new Set([
+    rs.created_by,
+    ...db.prepare('SELECT user_id FROM booking_project_manager WHERE project_id = ?').all(rs.project_id).map((x) => x.user_id),
+  ])].filter(Boolean);
+  if (!ids.length) return;
+  notify(ids, `bk_guest_${action}_${booking.id}`,
+    action === 'start' ? `📱 游客开始使用：${rs.name}` : `✅ 游客已结束使用：${rs.name}`,
+    `${actorName}（学号 ${booking.booker_student_no}）${action === 'start' ? '开始使用' : '已完成使用'}「${rs.name}」`,
+    `/booking/${rs.project_id}?bid=${booking.id}`,
+    null, null);
+}
+
+publicBooking.get('/resource-use/:token', ah((req, res) => {
+  const rs = getPublicResource(req.params.token);
+  if (!rs) throw new HttpError(404, '二维码已失效或该资源暂不开放临时使用');
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    resource: publicResourceOut(rs),
+    authenticated: !!req.user,
+    redirect: req.user ? `/booking/${rs.project_id}?resource=${rs.id}&use=1` : '',
+  });
+}));
+
+publicBooking.post('/resource-use/:token/start', ah((req, res) => {
+  const rs = getPublicResource(req.params.token);
+  if (!rs) throw new HttpError(404, '二维码已失效或该资源暂不开放临时使用');
+  if (req.user) {
+    return res.status(409).json({
+      code: 'USE_AUTHENTICATED_FLOW',
+      error: '你已登录，请按网站预约/借用规则办理',
+      redirect: `/booking/${rs.project_id}?resource=${rs.id}&use=1`,
+    });
+  }
+  const guest = requireGuestIdentity(req.body);
+  const registered = db.prepare(
+    'SELECT id FROM user WHERE status != 1 AND real_name = ? AND student_no = ? LIMIT 1'
+  ).get(guest.name, guest.studentNo);
+  if (registered) {
+    return res.status(409).json({
+      code: 'REGISTERED_USER_USE_LOGIN',
+      error: '该姓名和学号对应网站用户，请登录后使用网站预约/借用',
+      redirect: `/login?redirect=${encodeURIComponent(`/booking/${rs.project_id}?resource=${rs.id}&use=1`)}`,
+    });
+  }
+  const qty = rs.is_space ? 1 : Number(req.body?.qty || 1);
+  const stock = resourceStock(rs);
+  if (!rs.is_space && (!Number.isInteger(qty) || qty < 1 || qty > stock)) {
+    throw new HttpError(400, stock ? `使用数量须为 1–${stock} 的整数` : '该资源暂无可使用库存');
+  }
+  const fields = new Set(parsePublicFields(rs.public_form_fields));
+  const phone = fields.has('phone') ? guest.phone : '';
+  const org = fields.has('org') ? guest.org : '';
+  const purpose = fields.has('purpose') ? guest.purpose : '';
+  const sessionToken = randomBytes(24).toString('base64url');
+  const expireTime = guestExpireSlot();
+  const now = nowSlot();
+  let bookingId = 0;
+  tx(() => {
+    if (db.prepare(
+      `SELECT 1 FROM booking WHERE resource_id = ? AND source = 'guest'
+        AND status = 'confirmed' AND booker_name = ? AND booker_student_no = ? LIMIT 1`
+    ).get(rs.id, guest.name, guest.studentNo)) {
+      throw new HttpError(409, '你已有进行中的使用记录，请再次扫码后填写相同姓名和学号完成使用');
+    }
+    const conflicts = findCurrentConflicts(rs, qty);
+    if (conflicts.length) {
+      throw new HttpError(409, rs.is_space ? '该资源正在使用中，请稍后再试' : '当前库存不足，请稍后再试');
+    }
+    const info = db.prepare(
+      `INSERT INTO booking (
+         project_id, resource_id, start_time, end_time, qty, headcount, purpose, status, use_mode, source,
+         booker_id, booker_name, booker_student_no, guest_session_token, guest_phone, guest_org,
+         guest_ip, guest_user_agent, guest_expire_time
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      rs.project_id, rs.id, now, now, qty, 1, purpose, 'confirmed', 'temporary', 'guest',
+      null, guest.name, guest.studentNo, sessionToken, phone, org,
+      clientIp(req), String(req.headers['user-agent'] || '').slice(0, 300), expireTime,
+    );
+    bookingId = Number(info.lastInsertRowid);
+    db.prepare('INSERT INTO booking_log (booking_id, action, actor_id, actor_name, comment) VALUES (?,?,?,?,?)')
+      .run(bookingId, 'created', null, guest.name, '游客扫码临时使用');
+  });
+  const booking = getBooking(bookingId);
+  logAudit(req, 'booking-guest-start', `${rs.project_name}/${rs.name}`, {
+    booking_id: bookingId, student_no: guest.studentNo, qty,
+  });
+  notifyGuestManagers(rs, booking, 'start', guest.name);
+  res.status(201).json({
+    booking: publicGuestBookingOut(booking, rs, sessionToken),
+    message: '临时使用已开始，使用完成后请再次扫描二维码',
+  });
+}));
+
+publicBooking.post('/resource-use/:token/lookup', ah((req, res) => {
+  const rs = getPublicResource(req.params.token);
+  if (!rs) throw new HttpError(404, '二维码已失效或该资源暂不开放临时使用');
+  const found = findActiveGuestBooking(rs, req.body);
+  if (!found) throw new HttpError(404, '未找到匹配的进行中使用记录，请核对姓名和学号');
+  res.json({ booking: publicGuestBookingOut(found.booking, rs, found.booking.guest_session_token) });
+}));
+
+publicBooking.post('/resource-use/:token/complete', ah((req, res) => {
+  const rs = getPublicResource(req.params.token);
+  if (!rs) throw new HttpError(404, '二维码已失效或该资源暂不开放临时使用');
+  const found = findActiveGuestBooking(rs, req.body);
+  if (!found) throw new HttpError(404, '未找到匹配的进行中使用记录，请核对姓名和学号');
+  const image = String(req.body?.return_image || '');
+  if (image && !image.startsWith('data:image/')) throw new HttpError(400, '照片格式不正确');
+  if (image.length > 400000) throw new HttpError(400, '照片过大，请重新拍摄');
+  const thumb = String(req.body?.return_thumb || '');
+  const returnThumb = image && thumb.startsWith('data:image/') && thumb.length <= 60000 ? thumb : '';
+  tx(() => {
+    db.prepare(
+      `UPDATE booking SET status = 'completed', return_image = ?, return_thumb = ?,
+         return_time = datetime('now','localtime'), return_by_name = ?, update_time = datetime('now','localtime')
+       WHERE id = ? AND status = 'confirmed'`
+    ).run(image, returnThumb, found.guest.name, found.booking.id);
+    db.prepare('INSERT INTO booking_log (booking_id, action, actor_id, actor_name, comment) VALUES (?,?,?,?,?)')
+      .run(found.booking.id, 'completed', null, found.guest.name,
+        image ? '游客扫码完成使用并上传照片' : '游客扫码完成使用（未上传照片）');
+  });
+  const booking = getBooking(found.booking.id);
+  logAudit(req, 'booking-guest-complete', `${rs.project_name}/${rs.name}`, {
+    booking_id: booking.id, student_no: booking.booker_student_no,
+  });
+  notifyGuestManagers(rs, booking, 'complete', found.guest.name);
+  res.json({
+    booking: publicGuestBookingOut(booking, rs, booking.guest_session_token),
+    message: '使用已完成，感谢登记',
+  });
+}));
+
 // HttpError → JSON（含冲突明细，供前端格条标红；其余交 server.js 全局兜底）
 r.use((err, req, res, next) => {
   if (err instanceof BookingImportError) return res.status(400).json({ error: err.message });
@@ -1736,5 +2026,10 @@ r.use((err, req, res, next) => {
   }
   next(err);
 });
+publicBooking.use((err, req, res, next) => {
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, code: err.code });
+  next(err);
+});
 
 export default r;
+export { publicBooking };

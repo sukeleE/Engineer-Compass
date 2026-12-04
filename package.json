@@ -28,7 +28,8 @@
     "probe:honor": "node scripts/probe_honor.mjs",
     "probe:purchase-ui": "node scripts/probe_purchase_ui.mjs",
     "probe:repo-ui": "node scripts/probe_repo_ui.mjs",
-    "probe:booking-ui": "node scripts/probe_booking_ui.mjs"
+    "probe:booking-ui": "node scripts/probe_booking_ui.mjs",
+    "probe:public-resource-use": "node scripts/probe_public_resource_use.mjs"
   },
   "devDependencies": {
     "playwright": "1.63.0"
