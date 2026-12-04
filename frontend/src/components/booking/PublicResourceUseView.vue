@@ -30,8 +30,33 @@
               <template v-if="resource.location"> · {{ resource.location }}</template>
             </p>
           </div>
-          <span class="guest-badge">无需登录</span>
+          <span class="guest-badge">扫码登记</span>
         </section>
+
+        <section v-if="!identityMode" class="identity-card">
+          <span class="identity-eyebrow">请先选择使用身份</span>
+          <h2>你是否为网站用户？</h2>
+          <p>网站用户请登录后按正常预约/借用规则办理；非网站用户可填写信息临时使用。</p>
+          <div class="identity-actions">
+            <button type="button" class="identity-option website" @click="chooseWebsite">
+              <span class="identity-icon">👤</span>
+              <span>
+                <b>我是网站用户</b>
+                <em>{{ authenticated ? '当前已登录，前往网站办理' : '登录后使用预约与借用功能' }}</em>
+              </span>
+            </button>
+            <button type="button" class="identity-option guest" :disabled="authenticated" @click="chooseGuest">
+              <span class="identity-icon">📱</span>
+              <span>
+                <b>我不是网站用户</b>
+                <em>{{ authenticated ? '当前设备已登录，请使用网站流程' : '无需登录，填写姓名和学号临时使用' }}</em>
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <template v-else-if="identityMode === 'guest'">
+        <button type="button" class="identity-back" @click="identityMode = ''">← 重新选择身份</button>
 
         <section v-if="completed" class="result-card success">
           <span class="result-icon">✓</span>
@@ -107,10 +132,11 @@
           </button>
           <p class="guest-rule">姓名和学号用于匹配本次使用记录，请两次扫码时保持一致。</p>
         </section>
+        </template>
 
         <footer class="guest-footer">
           <span>Engineer-Compass</span>
-          <a href="/login">我是网站用户，登录后办理</a>
+          <button type="button" class="footer-link" @click="chooseWebsite">网站用户登录办理</button>
         </footer>
       </template>
     </section>
@@ -135,6 +161,9 @@ const formError = ref('');
 const successMessage = ref('');
 const completed = ref(false);
 const mode = ref('start');
+const identityMode = ref('');
+const authenticated = ref(false);
+const websiteRedirect = ref('');
 const returnImage = ref('');
 const photoRef = ref(null);
 const form = reactive({
@@ -162,6 +191,24 @@ function fillIdentity(identity) {
   form.name = identity.name || identity.guest_name || '';
   form.student_no = identity.student_no || identity.guest_student_no || '';
 }
+function chooseWebsite() {
+  const target = websiteRedirect.value
+    || `/booking/${resource.value?.project_id || ''}?resource=${resource.value?.resource_id || ''}&use=1`;
+  if (authenticated.value) {
+    window.location.href = target;
+    return;
+  }
+  window.location.href = `/login?redirect=${encodeURIComponent(target)}`;
+}
+async function chooseGuest() {
+  if (authenticated.value) return;
+  identityMode.value = 'guest';
+  const saved = readSession();
+  if (saved) {
+    fillIdentity(saved);
+    await lookup(saved);
+  }
+}
 async function lookup(identity) {
   if (!identity?.session_token || !identity?.name || !identity?.student_no) return;
   try {
@@ -180,16 +227,9 @@ async function load() {
   loading.value = true;
   try {
     const d = await api.publicResourceUse(token.value);
-    if (d.authenticated && d.redirect) {
-      window.location.replace(d.redirect);
-      return;
-    }
     resource.value = d.resource;
-    const saved = readSession();
-    if (saved) {
-      fillIdentity(saved);
-      await lookup(saved);
-    }
+    authenticated.value = !!d.authenticated;
+    websiteRedirect.value = d.redirect || '';
   } catch (error) {
     loadError.value = error.message || '二维码已失效';
   } finally {
@@ -301,6 +341,29 @@ onMounted(load);
 .resource-copy h1 { margin: 3px 0 5px; font-size: clamp(21px, 7vw, 28px); line-height: 1.25; overflow-wrap: anywhere; }
 .resource-copy p { margin: 0; font-size: 13px; color: #64748b; line-height: 1.5; }
 .guest-badge { align-self: flex-start; border-radius: 999px; padding: 4px 9px; background: #dbeafe; color: #1d4ed8; font-size: 11px; white-space: nowrap; }
+.identity-card {
+  margin-top: 12px; padding: 20px; border-radius: 8px; background: #fff; border: 1px solid #dbe5ee;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .05);
+}
+.identity-eyebrow { font-size: 11.5px; color: #0f766e; font-weight: 700; letter-spacing: .04em; }
+.identity-card h2 { margin: 6px 0 7px; font-size: 21px; }
+.identity-card > p { margin: 0; font-size: 13px; color: #64748b; line-height: 1.65; }
+.identity-actions { display: grid; gap: 10px; margin-top: 16px; }
+.identity-option {
+  display: flex; align-items: center; gap: 12px; width: 100%; border: 1px solid #dbe5ee; border-radius: 8px;
+  padding: 15px; background: #fff; text-align: left; color: #0f172a; cursor: pointer;
+}
+.identity-option:hover:not(:disabled) { border-color: #0f766e; background: #f0fdfa; }
+.identity-option:disabled { opacity: .5; cursor: not-allowed; }
+.identity-option.website { border-color: #bfdbfe; background: #f8fbff; }
+.identity-icon { width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center; background: #e2e8f0; font-size: 20px; flex: none; }
+.identity-option span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.identity-option b { font-size: 14.5px; }
+.identity-option em { font-style: normal; font-size: 12px; line-height: 1.5; color: #64748b; }
+.identity-back {
+  border: 0; padding: 10px 0; margin-top: 4px; background: transparent; color: #0f766e;
+  font-size: 12.5px; cursor: pointer;
+}
 .result-card {
   margin-top: 12px; padding: 14px 16px; border-radius: 8px; display: flex; align-items: center; gap: 12px;
   border: 1px solid #bbf7d0; background: #f0fdf4;
@@ -349,7 +412,7 @@ onMounted(load);
 .guest-error { color: #b91c1c; background: #fef2f2; }
 .guest-success { color: #166534; background: #f0fdf4; }
 .guest-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; font-size: 12px; color: #94a3b8; }
-.guest-footer a { color: #0f766e; text-decoration: none; }
+.footer-link { border: 0; padding: 0; background: transparent; color: #0f766e; font: inherit; cursor: pointer; }
 @media (max-width: 520px) {
   .guest-use-page { padding: 16px 10px 30px; }
   .resource-hero { align-items: flex-start; padding: 14px; }

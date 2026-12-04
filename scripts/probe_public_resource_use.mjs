@@ -106,7 +106,12 @@ try {
   const publicUrl = `${WEB}/public/resource-use/${qr.public_qr_token}`;
   await page.goto(publicUrl);
   await page.getByRole('heading', { name: '游客扫码电钻' }).waitFor({ timeout: 8000 });
-  ok('未登录扫码进入公开临时使用页',
+  ok('扫码后先显示网站用户 / 非网站用户身份选择，不直接展示表单',
+    await page.getByRole('button', { name: /我是网站用户/ }).isVisible() &&
+    await page.getByRole('button', { name: /我不是网站用户/ }).isVisible() &&
+    (await page.locator('.guest-form').count()) === 0);
+  await page.getByRole('button', { name: /我不是网站用户/ }).click();
+  ok('选择非网站用户后才显示临时使用表单',
     await page.locator('input[autocomplete="name"]').isVisible() &&
     await page.locator('.guest-form label').filter({ hasText: '姓名' }).first().isVisible() &&
     await page.locator('.guest-form label').filter({ hasText: '学号' }).first().isVisible());
@@ -123,6 +128,7 @@ try {
   ok('游客开始使用后显示进行中状态', await page.getByText('游客甲 · 学号 20269991').isVisible());
 
   await page.reload();
+  await page.getByRole('button', { name: /我不是网站用户/ }).click();
   await page.getByText('正在使用中').waitFor({ timeout: 8000 });
   ok('再次扫码通过本地会话识别进行中的使用', await page.getByText('登记使用完成').isVisible());
   await page.getByRole('button', { name: '登记使用完成' }).click();
@@ -139,6 +145,7 @@ try {
     localStorage.setItem('ec_user', JSON.stringify(user));
   }, { token: reg.token, user: real.user });
   await loggedPage.goto(publicUrl);
+  await loggedPage.getByRole('button', { name: /我是网站用户/ }).click();
   await loggedPage.waitForURL(new RegExp(`/booking/${project.id}\\?resource=${resource.id}&use=1`), { timeout: 10000 });
   await loggedPage.locator('.use-choice', { hasText: '临时借用' }).waitFor({ timeout: 10000 });
   ok('网站用户扫码自动进入现有资源使用流程', loggedPage.url().includes(`resource=${resource.id}`));
