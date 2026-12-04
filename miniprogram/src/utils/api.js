@@ -231,6 +231,7 @@ export const api = {
   // ============ 报销 ============
   expenseList: (p) => request('/expense' + qs(p)),
   expenseCreate: (card) => request('/expense', { method: 'POST', data: card }),
+  expenseRosterPreview: (filePath) => uploadFile('/expense/roster/preview', filePath, { name: 'file', timeout: 60000 }),
   expenseDetail: (id) => request('/expense/' + id),
   expenseUserSearch: (q, projectId) => request('/expense/users/search' + qs({ q, project_id: projectId || undefined })),
   expenseManagers: (id) => request('/expense/' + id + '/managers'),

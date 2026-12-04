@@ -1,5 +1,9 @@
 // 报销整理：共同负责人 / 组员自建小队 / 队长添加成员 角色冒烟。
 import { DEFAULT_API, openProbeDb } from './lib/probeDb.mjs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const XLSX = require('../backend/node_modules/xlsx');
 
 const BASE = process.env.PROBE_API || DEFAULT_API;
 const stamp = Date.now().toString().slice(-8);
@@ -53,6 +57,50 @@ try {
   const pid = Number(project.id);
   const code = project.code;
   ok('创建报销项目，默认不允许组员自建小队', project.code && !project.allow_member_teams);
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['姓名'], ['成员甲'], ['成员乙、成员丙'],
+  ]), '导入一队');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['姓名'], ['成员丁'],
+  ]), '导入二队');
+  const rosterBuffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const fd = new FormData();
+  fd.append('file', new Blob([rosterBuffer]), '分队名单.xlsx');
+  const previewRes = await fetch(`${BASE}/expense/roster/preview`, {
+    method: 'POST', headers: { Authorization: `Bearer ${primary.token}` }, body: fd,
+  });
+  const preview = await previewRes.json();
+  ok('多工作表 Excel 可预览为分队伍名单',
+    previewRes.ok && preview.total_teams === 2 && preview.total_members === 4
+      && preview.teams.some((t) => t.name === '导入一队' && t.members.length === 3),
+    JSON.stringify(preview));
+
+  const wb2 = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet([
+    ['小队', '姓名'], ['红队', '张三'], ['红队', '李四'], ['蓝队', '王五'],
+  ]), '总表');
+  const fd2 = new FormData();
+  fd2.append('file', new Blob([XLSX.write(wb2, { type: 'buffer', bookType: 'xlsx' })]), '单表分队.xlsx');
+  const preview2Res = await fetch(`${BASE}/expense/roster/preview`, {
+    method: 'POST', headers: { Authorization: `Bearer ${primary.token}` }, body: fd2,
+  });
+  const preview2 = await preview2Res.json();
+  ok('单表“小队+姓名”两列可自动分组',
+    preview2Res.ok && preview2.total_teams === 2 && preview2.total_members === 3
+      && preview2.teams.find((t) => t.name === '红队')?.members.length === 2,
+    JSON.stringify(preview2));
+
+  const imported = await api('/expense', {
+    method: 'POST', token: primary.token,
+    body: { name: `导入名单${stamp}`, event: '导入测试', teams: preview.teams },
+  });
+  const importedPayload = await api(`/expense/o/${imported.code}`, { token: primary.token });
+  ok('创建项目时一次写入队伍与成员',
+    importedPayload.teams.length === 2 && importedPayload.members.length === 4
+      && importedPayload.teams.every((t) => Number(t.leader_user_id) === Number(primary.user.id)));
+  await api(`/expense/${imported.id}`, { method: 'DELETE', token: primary.token });
 
   let got = await expect(`/expense/o/${code}/team`, 403, {
     method: 'POST', token: outsider.token, body: { name: '越权小队' },

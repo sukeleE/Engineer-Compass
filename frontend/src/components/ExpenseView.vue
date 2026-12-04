@@ -114,10 +114,31 @@
         <el-form-item label="关联竞赛">
           <el-input v-model="form.event" maxlength="60" show-word-limit placeholder="选填" />
         </el-form-item>
+        <el-form-item label="分队伍名单">
+          <input ref="rosterFileInput" type="file" accept=".xlsx,.xls,.csv" hidden @change="onRosterFile" />
+          <div class="roster-import">
+            <el-button :loading="rosterLoading" @click="rosterFileInput?.click()">选择 Excel 名单</el-button>
+            <span class="roster-hint">支持每个工作表一队，或“队伍/小队 + 姓名/成员”两列</span>
+            <el-button v-if="roster" link type="danger" @click="clearRoster">清除</el-button>
+          </div>
+          <div v-if="roster" class="roster-preview">
+            <div class="roster-preview-head">
+              <b>{{ roster.file_name }}</b>
+              <span>{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</span>
+            </div>
+            <div v-for="team in roster.teams.slice(0, 8)" :key="team.name" class="roster-preview-row">
+              <b>{{ team.name }}</b>
+              <span>{{ team.members.length ? team.members.join('、') : '暂无成员' }}</span>
+            </div>
+            <p v-if="roster.teams.length > 8" class="roster-more">另有 {{ roster.teams.length - 8 }} 个队伍，将在创建时一并导入</p>
+            <el-alert v-for="warning in roster.warnings.slice(0, 3)" :key="warning" type="warning"
+              :title="warning" :closable="false" show-icon class="roster-warning" />
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createOpen = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="createProject">创建并进入</el-button>
+        <el-button type="primary" :loading="creating" :disabled="rosterLoading" @click="createProject">创建并进入</el-button>
       </template>
     </el-dialog>
   </div>
@@ -142,6 +163,9 @@ const inviteOpen = ref(false);
 const inviteDraft = ref('');
 const createOpen = ref(false);
 const creating = ref(false);
+const rosterFileInput = ref(null);
+const rosterLoading = ref(false);
+const roster = ref(null);
 const form = reactive({ name: '', event: '' });
 
 const collectingCount = computed(() => ownerProjects.value.filter((p) => p.status === 'open').length);
@@ -203,6 +227,7 @@ function openCreate() {
   }
   form.name = '';
   form.event = '';
+  roster.value = null;
   createOpen.value = true;
 }
 
@@ -210,7 +235,7 @@ async function createProject() {
   if (!form.name.trim()) return ElMessage.warning('请填写项目名称');
   creating.value = true;
   try {
-    const project = await api.expenseCreate(form.name.trim(), form.event.trim());
+    const project = await api.expenseCreate(form.name.trim(), form.event.trim(), roster.value?.teams || []);
     ElMessage.success('项目已创建，邀请链接已生成');
     createOpen.value = false;
     goProject(project.code);
@@ -219,6 +244,29 @@ async function createProject() {
   } finally {
     creating.value = false;
   }
+}
+
+async function onRosterFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return ElMessage.warning('仅支持 .xlsx / .xls / .csv');
+  if (file.size > 10 * 1024 * 1024) return ElMessage.warning('名单文件不能超过 10MB');
+  rosterLoading.value = true;
+  try {
+    roster.value = await api.expenseRosterPreview(file);
+    ElMessage.success(`已识别 ${roster.value.total_teams} 个队伍、${roster.value.total_members} 名成员`);
+  } catch (error) {
+    roster.value = null;
+    ElMessage.error(error.message + (error.hint ? `（${error.hint}）` : ''));
+  } finally {
+    rosterLoading.value = false;
+  }
+}
+
+function clearRoster() {
+  roster.value = null;
+  if (rosterFileInput.value) rosterFileInput.value.value = '';
 }
 
 function dropRecent(code) {
@@ -269,6 +317,15 @@ h2 { margin: 0 0 6px; font-size: 20px; }
 .ex-empty { grid-column: 1 / -1; }
 .empty-wrap { padding: 20px 0; }
 .loading-wrap { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--text-2); }
+.roster-import { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+.roster-hint { color: var(--text-2); font-size: 12px; }
+.roster-preview { margin-top: 10px; width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); }
+.roster-preview-head { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
+.roster-preview-head span { color: var(--text-2); }
+.roster-preview-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: 12.5px; }
+.roster-preview-row span { color: var(--text-2); line-height: 1.5; }
+.roster-more { margin: 6px 0 0; color: var(--text-2); font-size: 12px; }
+.roster-warning { margin-top: 8px; }
 .spin { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: var(--primary); border-radius: 50%; animation: ex-spin .7s linear infinite; }
 @keyframes ex-spin { to { transform: rotate(360deg); } }
 @media (max-width: 768px) {
@@ -278,5 +335,6 @@ h2 { margin: 0 0 6px; font-size: 20px; }
   .ex-grid { grid-template-columns: 1fr; }
   .sc-num { font-size: 17px; }
   .tutorial-link { margin-left: 0; }
+  .roster-preview-row { grid-template-columns: 1fr; gap: 3px; }
 }
 </style>

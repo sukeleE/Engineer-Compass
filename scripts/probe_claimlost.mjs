@@ -22,14 +22,25 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const XLSX = require(path.join(ROOT, 'backend', 'node_modules', 'xlsx'));
 const BACKEND = path.join(ROOT, 'backend');
 const PORT = 3111, VITEP = 5201;
 const API = `http://localhost:${PORT}/api`, WEB = `http://localhost:${VITEP}`;
 
 const work = mkdtempSync(path.join(os.tmpdir(), 'probe_claim_'));
 const dbPath = path.join(work, 'cl.db');
+const rosterPath = path.join(work, '分队名单.xlsx');
+{
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['小队', '姓名'], ['探针一队', '成员甲'], ['探针一队', '成员乙'], ['探针二队', '成员丙'],
+  ]), '分队伍名单');
+  XLSX.writeFile(wb, rosterPath);
+}
 const serverEnv = {
   PATH: process.env.PATH,
   SystemRoot: process.env.SystemRoot,
@@ -192,6 +203,15 @@ try {
   const ownerCard = page.locator('.ex-proj:has-text("认领失效探针")');
   await ownerCard.waitFor({ timeout: 10000 });
   ok('负责人大厅显示报销项目卡片', true);
+  await page.getByRole('button', { name: '＋ 创建报销项目' }).click();
+  await page.locator('.el-dialog:visible input[type="file"]').setInputFiles(rosterPath);
+  const rosterPreview = page.locator('.el-dialog:visible .roster-preview');
+  await rosterPreview.waitFor({ timeout: 15000 });
+  const previewText = await rosterPreview.innerText();
+  ok('创建项目弹窗可导入并预览 Excel 分队伍名单',
+    previewText.includes('2 队') && previewText.includes('3 人')
+      && previewText.includes('探针一队') && previewText.includes('探针二队'));
+  await page.locator('.el-dialog:visible').getByRole('button', { name: '取消' }).click();
   await ownerCard.click();
   await page.waitForURL(new RegExp(`/expense/${C}$`), { timeout: 10000 });
   await page.getByRole('button', { name: /项目设置/ }).waitFor({ timeout: 10000 });

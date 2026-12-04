@@ -24,6 +24,7 @@ import {
 } from '../lib/expenseMeta.js';
 import { buildZip } from '../lib/zipStore.js';
 import { buildExpenseWorkbook } from '../lib/expenseExcel.js';
+import { ExpenseRosterImportError, normalizeRosterTeams, parseExpenseRosterWorkbook } from '../lib/expenseRosterImport.js';
 import { callVision, callVisionText, VisionError } from '../lib/vision.js';
 import { pdfToRecognizeInput, PdfInputError, textUsable } from '../lib/pdfDoc.js';
 import { callGlmOcr, OcrError } from '../lib/ocr.js';
@@ -764,6 +765,29 @@ r.use('/o', o);
 r.use(authRequired);
 r.use(realNameRequired);   // 实名硬门禁：负责人建项/录入需实名（管理员不豁免）；/o 邀请码匿名只读链路在其之前挂载，不受影响
 
+const rosterUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+});
+
+// POST /api/expense/roster/preview —— 创建项目前解析 Excel 分队名单，不落库
+r.post('/roster/preview', rosterUpload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: '请选择 Excel 名单文件' });
+  const ext = String(req.file.originalname || '').split('.').pop().toLowerCase();
+  if (!['xlsx', 'xls', 'csv'].includes(ext)) {
+    return res.status(400).json({ error: '仅支持 .xlsx / .xls / .csv 名单文件' });
+  }
+  try {
+    const out = parseExpenseRosterWorkbook(req.file.buffer);
+    res.json({ ...out, file_name: req.file.originalname });
+  } catch (error) {
+    if (error instanceof ExpenseRosterImportError) {
+      return res.status(400).json({ error: error.message, hint: error.hint });
+    }
+    throw error;
+  }
+});
+
 // 项目主负责人和共同负责人都进入 owner 管理态；主负责人专属操作另行校验。
 function ownProject(req, res) {
   const id = intParam(req.params.id);
@@ -788,15 +812,53 @@ r.post('/', (req, res) => {
   const name = String((req.body || {}).name || '').trim().slice(0, 40);
   if (!name) return res.status(400).json({ error: '请填写项目名称' });
   const event = String((req.body || {}).event || '').trim().slice(0, 60);
+  const roster = normalizeRosterTeams((req.body || {}).teams);
+  const leaderName = displayNameOf(req.user).slice(0, 40);
+  const aliases = selfAliases(req.user);
+  let ownerMemberMarked = false;
   for (let i = 0; i < 20; i++) {
     const code = genInviteCode();
+    db.exec('BEGIN');
     try {
       const ins = db.prepare('INSERT INTO expense_project (owner, name, event, code) VALUES (?,?,?,?)')
         .run(String(req.user.id), name, event, code);
-      ownerAudit(req, 'expense-create', name, { pid: Number(ins.lastInsertRowid), code });
-      return res.status(201).json({ id: Number(ins.lastInsertRowid), code, name, event, status: 'open', teams: [] });
+      const pid = Number(ins.lastInsertRowid);
+      const teamInsert = db.prepare(
+        'INSERT INTO expense_team (project_id, name, ord, leader_user_id, leader_name) VALUES (?,?,?,?,?)'
+      );
+      const memberInsert = db.prepare(
+        'INSERT INTO expense_member (project_id, team_id, name, ord, is_owner) VALUES (?,?,?,?,?)'
+      );
+      let memberOrd = 0;
+      for (let ti = 0; ti < roster.teams.length; ti++) {
+        const team = roster.teams[ti];
+        const teamInfo = teamInsert.run(pid, team.name, ti + 1, Number(req.user.id), leaderName);
+        const tid = Number(teamInfo.lastInsertRowid);
+        for (const member of team.members) {
+          memberOrd += 1;
+          const markOwner = !ownerMemberMarked && (aliases.has(member) || aliases.has(member.trim()));
+          if (markOwner) ownerMemberMarked = true;
+          memberInsert.run(pid, tid, member, memberOrd, markOwner ? 1 : 0);
+        }
+      }
+      db.exec('COMMIT');
+      ownerAudit(req, 'expense-create', name, {
+        pid, code, teams: roster.teams.length, members: roster.total_members,
+      });
+      return res.status(201).json({
+        id: pid, code, name, event, status: 'open',
+        teams: roster.teams.map((team, index) => ({ id: undefined, name: team.name, ord: index + 1, leader_name: leaderName })),
+        roster: {
+          total_teams: roster.teams.length,
+          total_members: roster.total_members,
+          warnings: roster.warnings,
+          truncated: roster.truncated,
+        },
+      });
     } catch (e) {
+      db.exec('ROLLBACK');
       if (!String(e.message || '').includes('UNIQUE')) throw e; // 撞码重试；真错误上抛
+      ownerMemberMarked = false;
     }
   }
   res.status(500).json({ error: '邀请码生成失败，请重试' });

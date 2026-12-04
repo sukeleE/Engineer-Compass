@@ -82,9 +82,24 @@
         <text class="modal-title">新建报销项目</text>
         <input v-model="form.name" class="modal-input" maxlength="40" placeholder="项目名称（必填，如：电赛省赛报销）" />
         <input v-model="form.event" class="modal-input" maxlength="60" placeholder="关联竞赛（选填）" />
+        <view class="roster-import">
+          <button class="mini-action" :loading="rosterLoading" @click="chooseRoster">导入分队伍名单</button>
+          <text class="roster-hint">支持 Excel：每表一队，或“队伍 + 姓名”两列</text>
+        </view>
+        <view v-if="roster" class="roster-preview">
+          <view class="roster-head">
+            <text class="roster-file ellipsis">{{ roster.file_name }}</text>
+            <text class="roster-count">{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</text>
+          </view>
+          <view v-for="team in roster.teams.slice(0, 8)" :key="team.name" class="roster-row">
+            <text class="roster-team">{{ team.name }}</text>
+            <text class="roster-members ellipsis">{{ team.members.length ? team.members.join('、') : '暂无成员' }}</text>
+          </view>
+          <text v-if="roster.teams.length > 8" class="roster-hint">另有 {{ roster.teams.length - 8 }} 个队伍将一并导入</text>
+        </view>
         <view class="modal-actions">
           <button class="btn btn-ghost modal-btn" @click="createOpen = false">取消</button>
-          <button class="btn btn-primary modal-btn" @click="submitCreate">创建</button>
+          <button class="btn btn-primary modal-btn" :loading="rosterLoading" @click="submitCreate">创建</button>
         </view>
       </view>
     </view>
@@ -105,6 +120,8 @@ const draft = ref('');
 const tab = ref('mine');
 const inviteOpen = ref(false);
 const createOpen = ref(false);
+const rosterLoading = ref(false);
+const roster = ref(null);
 const form = reactive({ name: '', event: '' });
 const mineCount = computed(() => list.value.length);
 const openCount = computed(() => list.value.filter((p) => p.status === 'open').length);
@@ -156,13 +173,39 @@ function openCreate() {
   if (!ensureLogin('登录后才能创建报销项目')) return;
   form.name = '';
   form.event = '';
+  roster.value = null;
   createOpen.value = true;
+}
+
+function chooseRoster() {
+  uni.chooseMessageFile({
+    count: 1,
+    type: 'file',
+    extension: ['xlsx', 'xls', 'csv'],
+    success: async (res) => {
+      const file = res.tempFiles?.[0];
+      if (!file) return;
+      rosterLoading.value = true;
+      try {
+        roster.value = await api.expenseRosterPreview(file.path);
+        toast(`已识别 ${roster.value.total_teams} 队、${roster.value.total_members} 人`, 'success');
+      } catch (e) {
+        roster.value = null;
+      } finally {
+        rosterLoading.value = false;
+      }
+    },
+  });
 }
 
 async function submitCreate() {
   if (!form.name.trim()) return toast('请填写项目名称');
   try {
-    const res = await api.expenseCreate({ name: form.name.trim(), event: form.event.trim() });
+    const res = await api.expenseCreate({
+      name: form.name.trim(),
+      event: form.event.trim(),
+      teams: roster.value?.teams || [],
+    });
     createOpen.value = false;
     toast('项目已创建，邀请码已生成', 'success');
     goProject(res.code);
@@ -250,4 +293,14 @@ onPullDownRefresh(async () => {
 .modal-input { height: 88rpx; box-sizing: border-box; background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 0 22rpx; font-size: 29rpx; margin-bottom: 16rpx; }
 .modal-actions { display: flex; gap: 18rpx; margin-top: 8rpx; }
 .modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
+.roster-import { display: flex; flex-direction: column; gap: 8rpx; margin-bottom: 16rpx; }
+.roster-import .mini-action { width: 100%; }
+.roster-hint { display: block; color: #64748b; font-size: 21rpx; line-height: 1.5; }
+.roster-preview { border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 16rpx; margin-bottom: 16rpx; background: #f8fafc; }
+.roster-head { display: flex; justify-content: space-between; gap: 14rpx; padding-bottom: 10rpx; border-bottom: 1rpx dashed #cbd5e1; }
+.roster-file { flex: 1; color: #1e293b; font-size: 23rpx; font-weight: 700; }
+.roster-count { flex: none; color: #64748b; font-size: 21rpx; }
+.roster-row { display: flex; gap: 12rpx; padding: 9rpx 0; border-bottom: 1rpx solid #e2e8f0; font-size: 22rpx; }
+.roster-team { width: 120rpx; flex: none; color: #2563eb; font-weight: 700; }
+.roster-members { flex: 1; color: #64748b; }
 </style>
