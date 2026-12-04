@@ -4,6 +4,7 @@
       <button class="btn btn-ghost half" @click="goMine">📋 我的预约</button>
       <button class="btn btn-primary half" @click="openCreate">＋ 新建预约项目</button>
     </view>
+    <button class="btn btn-outline scan-entry" @click="scanResource">📷 扫资源二维码使用</button>
     <view v-if="canLab" class="lab-entry" @click="goRecords">🗂️ 借用记录管理（跨项目登记 / Excel 导出）›</view>
 
     <EmptyState v-if="!list.length" icon="🏢" text="暂无预约项目，创建后可登记场地/物品资源" />
@@ -46,6 +47,7 @@ import { onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { toast, ensureLogin } from '../../../utils/guard.js';
 import { canAdmin } from '../../utils/adminPerms.js';
+import { parseResourceQrToken } from '../../../utils/resourceQr.js';
 import auth from '../../../utils/auth.js';
 import EmptyState from '../../../components/EmptyState.vue';
 
@@ -69,6 +71,19 @@ function managerText(p) {
 function openDetail(p) { uni.navigateTo({ url: '/packageOps/pages/booking/detail?id=' + p.id }); }
 function goMine() { uni.navigateTo({ url: '/packageOps/pages/booking/mine' }); }
 function goRecords() { uni.navigateTo({ url: '/packageOps/pages/booking/records' }); }
+function scanResource() {
+  uni.scanCode({
+    scanType: ['qrCode'],
+    success: (res) => {
+      const token = parseResourceQrToken(res.result);
+      if (!token) return toast('未识别到有效的资源二维码');
+      uni.navigateTo({ url: '/packageOps/pages/booking/scan?token=' + encodeURIComponent(token) });
+    },
+    fail: (error) => {
+      if (!String(error.errMsg || '').includes('cancel')) toast('扫码失败，请重试');
+    },
+  });
+}
 function openCreate() {
   if (!ensureLogin('登录后才能创建预约项目')) return;
   form.name = ''; form.description = ''; form.default_approve_mode = 'approval'; modeIndex.value = 0;
@@ -91,6 +106,7 @@ onShow(load);
 
 <style lang="scss" scoped>
 .top-ops { display: flex; gap: 16rpx; margin-bottom: 18rpx; }
+.scan-entry { width: 100%; height: 80rpx; margin-bottom: 18rpx; font-size: 27rpx; }
 .lab-entry { background: #eff6ff; color: #2563eb; border-radius: 14rpx; padding: 20rpx 24rpx; font-size: 25rpx; margin-bottom: 18rpx; }
 .half { flex: 1; height: 80rpx; font-size: 27rpx; }
 .project .p-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }

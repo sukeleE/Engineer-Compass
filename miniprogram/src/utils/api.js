@@ -348,6 +348,10 @@ export const api = {
   bookingResourceGroupRename: (pid, from, to) => request('/booking/projects/' + pid + '/resource-groups/rename', { method: 'POST', data: { from: from, to: to } }),
   bookingResourceGroupUsage: (pid, card) => request('/booking/projects/' + pid + '/resource-groups/usage', { method: 'PUT', data: card }),
   bookingResourcePublicQr: (rid, card) => request('/booking/resources/' + rid + '/public-qr', { method: 'POST', data: card }),
+  publicResourceUse: (token) => request('/public/booking/resource-use/' + encodeURIComponent(token)),
+  publicResourceUseStart: (token, card) => request('/public/booking/resource-use/' + encodeURIComponent(token) + '/start', { method: 'POST', data: card }),
+  publicResourceUseLookup: (token, card) => request('/public/booking/resource-use/' + encodeURIComponent(token) + '/lookup', { method: 'POST', data: card }),
+  publicResourceUseComplete: (token, card) => request('/public/booking/resource-use/' + encodeURIComponent(token) + '/complete', { method: 'POST', data: card }),
   bookingResourceAutoParse: (pid, filePath) => AI_UI_ENABLED
     ? uploadFile('/booking/projects/' + pid + '/resources/auto-parse', filePath, { name: 'file' })
     : Promise.reject(aiUnavailableError()),

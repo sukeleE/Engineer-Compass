@@ -537,6 +537,9 @@ import ReturnDialog from './components/ReturnDialog.vue';
 import { AI_UI_ENABLED } from '../../../utils/features.js';
 
 const id = ref(null);
+const initialResourceId = ref(0);
+const initialUse = ref(false);
+const initialOpened = ref(false);
 const project = ref(null);
 const resources = ref([]);
 const bookings = ref([]);
@@ -612,6 +615,14 @@ async function load() {
   project.value = p.project;
   resources.value = rs.resources || [];
   bookings.value = bs.bookings || [];
+  if (!initialOpened.value && initialResourceId.value && initialUse.value) {
+    initialOpened.value = true;
+    const target = resources.value.find((r) => r.id === initialResourceId.value);
+    if (target && target.status === 'active') {
+      if (!target.is_space && target.usage_kind === 'consumable') openConsume(target);
+      else openUsageChoice(target);
+    }
+  }
   const me = auth.user ? auth.user.id : null;
   myTeams.value = (ts.teams || []).filter((x) => x.owner_id === me);
   if (tab.value === 'timeline') loadTimeline();
@@ -1184,7 +1195,11 @@ async function loadTimeline() {
   if (!tlFrom.value) tlFrom.value = tlData.value.from;
 }
 
-onLoad((o) => { id.value = Number(o.id); });
+onLoad((o) => {
+  id.value = Number(o.id);
+  initialResourceId.value = Number(o.resource) || 0;
+  initialUse.value = o.use === '1';
+});
 onShow(() => {
   if (!id.value) return;
   load();
