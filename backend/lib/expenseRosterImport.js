@@ -27,15 +27,32 @@ function findHeader(rows) {
   for (let r = 0; r < last; r++) {
     const row = rows[r] || [];
     let teamCol = -1;
-    let memberCol = -1;
+    const memberCols = [];
     for (let c = 0; c < row.length; c++) {
       const value = text(row[c]);
       if (teamCol < 0 && TEAM_KEYS.test(value)) teamCol = c;
-      if (memberCol < 0 && MEMBER_KEYS.test(value)) memberCol = c;
+      if (MEMBER_KEYS.test(value)) memberCols.push(c);
     }
-    if (memberCol >= 0) return { row: r, teamCol, memberCol };
+    if (memberCols.length) return { row: r, teamCol, memberCol: memberCols[0], memberCols };
   }
   return null;
+}
+
+function sheetRows(ws) {
+  const rows = XLSX.utils.sheet_to_json(ws, {
+    header: 1, blankrows: false, raw: false, defval: '',
+  }).map((row) => Array.isArray(row) ? row : []);
+  for (const merge of ws?.['!merges'] || []) {
+    const source = text(rows[merge.s.r]?.[merge.s.c]);
+    if (!source) continue;
+    for (let r = merge.s.r; r <= merge.e.r; r++) {
+      if (!rows[r]) rows[r] = [];
+      for (let c = merge.s.c; c <= merge.e.c; c++) {
+        if (!text(rows[r][c])) rows[r][c] = source;
+      }
+    }
+  }
+  return rows;
 }
 
 function looksLikeTeamColumn(rows, col) {
@@ -114,30 +131,30 @@ export function parseExpenseRosterWorkbook(buffer) {
   const warnings = [];
   let confidence = 'high';
   for (const sheetName of wb.SheetNames || []) {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {
-      header: 1, blankrows: false, raw: false, defval: '',
-    });
+    const rows = sheetRows(wb.Sheets[sheetName]);
     if (!rows.length) continue;
 
     const header = findHeader(rows);
     const dataStart = header ? header.row + 1 : 0;
     let teamCol = header?.teamCol ?? -1;
-    let memberCol = header?.memberCol ?? -1;
+    let memberCols = header?.memberCols ? [...header.memberCols] : [];
 
-    if (memberCol < 0 && rows[0]?.length >= 2 && looksLikeTeamColumn(rows, 0)) {
+    if (!memberCols.length && rows[0]?.length >= 2 && looksLikeTeamColumn(rows, 0)) {
       teamCol = 0;
-      memberCol = 1;
+      memberCols = [1];
       confidence = 'medium';
     }
 
-    if (memberCol >= 0) {
+    if (memberCols.length) {
+      let lastTeam = '';
       for (let r = dataStart; r < rows.length; r++) {
         const row = rows[r] || [];
-        const names = splitMembers(row[memberCol]);
+        const names = memberCols.flatMap((col) => splitMembers(row[col]));
         if (!names.length) continue;
         const rowTeam = teamCol >= 0 ? cleanTeamName(row[teamCol]) : '';
+        if (rowTeam) lastTeam = rowTeam;
         const teamName = rowTeam || (!GENERIC_SHEET.test(sheetName) ? cleanTeamName(sheetName) : '默认小队');
-        rawTeams.push({ name: teamName, members: names });
+        rawTeams.push({ name: lastTeam || teamName, members: names });
       }
       continue;
     }
@@ -182,9 +199,7 @@ function readRosterSheets(buffer) {
   }
   return (wb.SheetNames || []).map((name) => ({
     name,
-    rows: XLSX.utils.sheet_to_json(wb.Sheets[name], {
-      header: 1, blankrows: false, raw: false, defval: '',
-    }).map((cells, index) => ({
+    rows: sheetRows(wb.Sheets[name]).map((cells, index) => ({
       row: index + 1,
       cells: (Array.isArray(cells) ? cells : []).map(text),
     })).filter((row) => row.cells.some(Boolean)),
@@ -285,7 +300,40 @@ async function aiParseExpenseRoster(buffer) {
   };
 }
 
-export async function autoParseExpenseRosterWorkbook(buffer) {
+function mergeAiWithRules(ai, rule) {
+  if (!rule || rule.confidence === 'low') return ai;
+  const teams = ai.teams.map((team) => ({ name: team.name, members: [...team.members] }));
+  const byName = new Map(teams.map((team) => [team.name, team]));
+  let supplemented = 0;
+  for (const ruleTeam of rule.teams) {
+    let team = byName.get(ruleTeam.name);
+    if (!team) {
+      team = { name: ruleTeam.name, members: [] };
+      byName.set(ruleTeam.name, team);
+      teams.push(team);
+    }
+    const have = new Set(team.members);
+    for (const member of ruleTeam.members) {
+      if (!have.has(member)) {
+        team.members.push(member);
+        have.add(member);
+        supplemented += 1;
+      }
+    }
+  }
+  const normalized = normalizeRosterTeams(teams);
+  return {
+    ...ai,
+    ...normalized,
+    warnings: [
+      ...ai.warnings,
+      ...(supplemented ? [`规则解析补充了 AI 遗漏的 ${supplemented} 名成员，请核对`] : []),
+      ...normalized.warnings,
+    ],
+  };
+}
+
+export async function autoParseExpenseRosterWorkbook(buffer, options = {}) {
   let rule = null;
   let ruleError = null;
   try {
@@ -293,11 +341,13 @@ export async function autoParseExpenseRosterWorkbook(buffer) {
   } catch (error) {
     ruleError = error;
   }
-  if (rule && rule.confidence === 'high') {
+  if (!options.deep && rule && rule.confidence === 'high') {
     return { ...rule, ai_used: false, warnings: ['已使用规则识别标准表格，未调用 AI', ...rule.warnings] };
   }
   try {
-    return await aiParseExpenseRoster(buffer);
+    const ai = await aiParseExpenseRoster(buffer);
+    if (options.deep) return { ...mergeAiWithRules(ai, rule), ai_used: true, recognition: 'ai' };
+    return ai;
   } catch (aiError) {
     if (rule) {
       return {

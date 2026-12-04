@@ -120,7 +120,7 @@
             <el-button type="primary" plain :loading="rosterLoading" @click="rosterFileInput?.click()">
               {{ rosterLoading ? 'AI 识别中…' : 'AI 智能识别 Excel' }}
             </el-button>
-            <span class="roster-hint">支持每个工作表一队，或“队伍/小队 + 姓名/成员”两列</span>
+            <span class="roster-hint">自动处理合并单元格、分组标题和不固定表头；识别后请预览核对</span>
             <el-button v-if="roster" link type="danger" @click="clearRoster">清除</el-button>
           </div>
           <div v-if="roster" class="roster-preview">

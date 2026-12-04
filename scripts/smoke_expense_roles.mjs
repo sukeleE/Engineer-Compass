@@ -92,6 +92,23 @@ try {
       && preview2.teams.find((t) => t.name === '红队')?.members.length === 2,
     JSON.stringify(preview2));
 
+  const wb3 = XLSX.utils.book_new();
+  const wsMerge = XLSX.utils.aoa_to_sheet([
+    ['队伍', '姓名'], ['红队', '张三'], ['', '李四'], ['蓝队', '王五'],
+  ]);
+  wsMerge['!merges'] = [XLSX.utils.decode_range('A2:A3'), XLSX.utils.decode_range('A4:A4')];
+  XLSX.utils.book_append_sheet(wb3, wsMerge, '合并单元格');
+  const fd3 = new FormData();
+  fd3.append('file', new Blob([XLSX.write(wb3, { type: 'buffer', bookType: 'xlsx' })]), '合并队伍.xlsx');
+  const preview3Res = await fetch(`${BASE}/expense/roster/preview`, {
+    method: 'POST', headers: { Authorization: `Bearer ${primary.token}` }, body: fd3,
+  });
+  const preview3 = await preview3Res.json();
+  ok('合并单元格的队伍列会向下继承',
+    preview3Res.ok && preview3.total_teams === 2 && preview3.total_members === 3
+      && preview3.teams.find((t) => t.name === '红队')?.members.length === 2,
+    JSON.stringify(preview3));
+
   const imported = await api('/expense', {
     method: 'POST', token: primary.token,
     body: { name: `导入名单${stamp}`, event: '导入测试', teams: preview.teams },

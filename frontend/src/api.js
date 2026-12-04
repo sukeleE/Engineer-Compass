@@ -538,6 +538,7 @@ export const api = {
   expenseRosterPreview: (file) => {
     const fd = new FormData();
     fd.append('file', file);
+    fd.append('mode', 'deep');
     return req('/expense/roster/preview', { method: 'POST', body: fd, headers: expenseAuth() }, 120000);
   },
   expenseList: () => req('/expense'),

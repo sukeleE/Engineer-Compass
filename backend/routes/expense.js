@@ -778,7 +778,9 @@ r.post('/roster/preview', rosterUpload.single('file'), async (req, res, next) =>
     return res.status(400).json({ error: '仅支持 .xlsx / .xls / .csv 名单文件' });
   }
   try {
-    const out = await autoParseExpenseRosterWorkbook(req.file.buffer);
+    const out = await autoParseExpenseRosterWorkbook(req.file.buffer, {
+      deep: String((req.body || {}).mode || '') === 'deep',
+    });
     res.json({ ...out, file_name: req.file.originalname });
   } catch (error) {
     if (error instanceof ExpenseRosterImportError) {

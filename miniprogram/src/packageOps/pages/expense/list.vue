@@ -86,7 +86,7 @@
           <button class="mini-action" :loading="rosterLoading" @click="chooseRoster">
             {{ rosterLoading ? 'AI 识别中…' : 'AI 智能识别 Excel' }}
           </button>
-          <text class="roster-hint">支持 Excel：每表一队，或“队伍 + 姓名”两列</text>
+          <text class="roster-hint">自动处理合并单元格和不固定表头，识别后请预览核对</text>
         </view>
         <view v-if="roster" class="roster-preview">
           <view class="roster-head">
