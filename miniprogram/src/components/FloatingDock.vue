@@ -34,6 +34,11 @@
             <text class="fd-close" @tap="closePanel">×</text>
           </view>
           <view class="tool-grid">
+            <view class="tool-card tool-card-wide resource-scan-tool" @tap="scanResource">
+              <text class="tool-card-icon">📷</text>
+              <text class="tool-card-name">扫码使用资源</text>
+              <text class="tool-card-desc">扫描设备或场地二维码，网站用户和临时使用者均可登记</text>
+            </view>
             <view class="tool-card" @tap="openGalleryTool('pomodoro')">
               <text class="tool-card-icon">🍅</text>
               <text class="tool-card-name">番茄钟</text>
@@ -159,6 +164,7 @@ import { AI_UI_ENABLED } from '../utils/features.js';
 import { api } from '../utils/api.js';
 import { isLoggedIn } from '../utils/auth.js';
 import { ensureLogin, toast } from '../utils/guard.js';
+import { parseResourceQrToken } from '../utils/resourceQr.js';
 import { countUnreadAnnouncements } from '../utils/announcements.js';
 import EmptyState from './EmptyState.vue';
 import {
@@ -238,6 +244,21 @@ function openGalleryTool(key) {
     return;
   }
   panel.value = key;
+}
+function scanResource() {
+  open.value = false;
+  panel.value = '';
+  uni.scanCode({
+    scanType: ['qrCode'],
+    success: (res) => {
+      const token = parseResourceQrToken(res.result);
+      if (!token) return toast('未识别到有效的资源二维码');
+      uni.navigateTo({ url: '/packageOps/pages/booking/scan?token=' + encodeURIComponent(token) });
+    },
+    fail: (error) => {
+      if (!String(error.errMsg || '').includes('cancel')) toast('扫码失败，请重试');
+    },
+  });
 }
 
 function openAiChat() {
@@ -442,6 +463,11 @@ function removeCd(id) { removeCountdown(id); }
 .tool-card-name { color: #1e293b; font-size: 28rpx; font-weight: 800; }
 .tool-card-desc { color: #64748b; font-size: 22rpx; }
 .tool-card-wide { grid-column: 1 / -1; min-height: 120rpx; }
+.resource-scan-tool {
+  min-height: 150rpx;
+  background: linear-gradient(135deg, #ecfdf5, #eff6ff);
+  border-color: #bbf7d0;
+}
 
 .cd-form { display: flex; align-items: center; gap: 12rpx; margin-bottom: 18rpx; }
 .cd-input {
