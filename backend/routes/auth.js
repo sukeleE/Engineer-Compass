@@ -132,7 +132,16 @@ r.post('/send-code', async (req, res) => {
     <div style="font-size:30px;font-weight:700;letter-spacing:6px;color:#2563eb;background:#eff6ff;border-radius:8px;padding:12px;text-align:center">${code}</div>
     <p style="color:#94a3b8;font-size:12px;margin-top:14px">验证码 10 分钟内有效，请勿泄露给他人。如非本人操作请忽略本邮件。</p>
   </div>`;
-  const sent = await sendMail({ to: mail, subject: '【Engineer-Compass】邮箱验证码', html });
+  let sent;
+  try {
+    sent = await sendMail({ to: mail, subject: '【Engineer-Compass】邮箱验证码', html });
+  } catch (e) {
+    console.error(`验证码邮件发送失败（${mail}）：`, e.message);
+    return res.status(503).json({
+      code: 'mail_unavailable',
+      error: '邮箱验证码暂时无法发送，请联系管理员检查邮件服务，或使用 GitHub 登录',
+    });
+  }
 
   if (sent.dev) {
     // 开发模式（未配置 SMTP）：验证码直接随响应返回，前端自动填充并提示

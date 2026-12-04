@@ -2,28 +2,68 @@
 // 配置走 env：GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET，可选 GITHUB_REDIRECT_URI /
 //   GITHUB_FRONTEND_ORIGIN（dev 同源回调）/ GITHUB_API_ORIGIN（测试 mock 口子）
 // token 不落库（只留前 8 位排障）——身份绑定后不再需要它；失效了用户解绑重绑即可。
+import https from 'node:https';
+import http from 'node:http';
+
 const APP_ORIGIN = process.env.GITHUB_API_ORIGIN || 'https://github.com';
 const API_ORIGIN = process.env.GITHUB_API_ORIGIN || 'https://api.github.com';
 // ⚠️ GITHUB_API_ORIGIN 同时改站点源与 API 源（测试 mock 用）：假服务器必须在同端口伺候
 //   POST /login/oauth/access_token、GET /user、GET /user/emails 三条路径。
 const FETCH_TIMEOUT_MS = 15000;
+const CONNECT_IP = String(process.env.GITHUB_CONNECT_IP || '').trim();
 
 export const configured = () => !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
 export const clientId = () => process.env.GITHUB_CLIENT_ID || '';
 export const webOrigin = () => APP_ORIGIN;
 
 async function postJson(url, body, headers = {}) {
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  const target = new URL(url);
+  const payload = JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const isHttps = target.protocol === 'https:';
+    const client = isHttps ? https : http;
+    const req = client.request({
+      protocol: target.protocol,
+      hostname: target.hostname,
+      port: target.port || (isHttps ? 443 : 80),
+      path: `${target.pathname}${target.search}`,
+      method: 'POST',
+      servername: target.hostname,
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+        ...headers,
+      },
+      ...(CONNECT_IP && isHttps && target.hostname === 'github.com' ? {
+        lookup(hostname, options, callback) {
+          if (typeof options === 'function') {
+            callback = options;
+            options = {};
+          }
+          if (options?.all) return callback(null, [{ address: CONNECT_IP, family: 4 }]);
+          return callback(null, CONNECT_IP, 4);
+        },
+      } : {}),
+    }, (resp) => {
+      let raw = '';
+      resp.setEncoding('utf8');
+      resp.on('data', (chunk) => { raw += chunk; });
+      resp.on('end', () => {
+        let json = {};
+        try { json = JSON.parse(raw || '{}'); } catch { /* empty/non-JSON */ }
+        if (resp.statusCode < 200 || resp.statusCode >= 300 || json.error) {
+          reject(new Error(json.error_description || json.error || `GitHub HTTP ${resp.statusCode}`));
+          return;
+        }
+        resolve(json);
+      });
+    });
+    req.setTimeout(FETCH_TIMEOUT_MS, () => req.destroy(new Error('GitHub OAuth 连接超时')));
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
   });
-  const json = await resp.json().catch(() => ({}));
-  if (!resp.ok || json.error) {
-    throw new Error(json.error_description || json.error || `GitHub HTTP ${resp.status}`);
-  }
-  return json;
 }
 
 // code → access_token（Web application flow）
