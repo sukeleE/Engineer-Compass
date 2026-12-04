@@ -21,6 +21,7 @@
     .choices{display:grid;gap:10px;margin-top:16px}.choice{display:flex;align-items:center;gap:12px;width:100%;padding:15px;border:1px solid #dbe5ee;border-radius:8px;background:#fff;color:#0f172a;text-align:left;cursor:pointer}
     .choice.website{border-color:#bfdbfe;background:#f8fbff}.choice:hover:not(:disabled){border-color:#0f766e;background:#f0fdfa}.choice:disabled{opacity:.5;cursor:not-allowed}.choice-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:8px;background:#e2e8f0;font-size:20px;flex:none}
     .choice-copy{display:flex;flex-direction:column;gap:4px;min-width:0}.choice-copy b{font-size:14.5px}.choice-copy em{font-style:normal;color:#64748b;font-size:12px;line-height:1.5}
+    .long-term-note{margin:14px 0 0;padding:10px 12px;border-radius:7px;background:#fffbeb;color:#92400e;font-size:12px;line-height:1.6}
     .back{padding:9px 0;margin:2px 0 0;border:0;background:transparent;color:#0f766e;font-size:12.5px;cursor:pointer}
     .status{margin-top:12px;padding:14px 16px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;display:flex;align-items:center;gap:12px}.status.done{border-color:#bbf7d0;background:#f0fdf4}.status-dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#2563eb;color:#fff;font-weight:800;flex:none}.status.done .status-dot{background:#16a34a}.status-main{min-width:0;flex:1}.status h3{margin:0;font-size:16px}.status p{margin:4px 0 0;color:#64748b;font-size:12.5px;line-height:1.5}
     .compact{padding:9px 12px;border:0;border-radius:7px;background:#0f766e;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
@@ -109,9 +110,9 @@
       }
       function identityView() {
         return `${hero()}<section class="panel"><span class="eyebrow">请先选择使用身份</span><h2>你是否为网站用户？</h2><p>网站用户请登录后按正常预约/借用规则办理；非网站用户可填写信息临时使用。</p><div class="choices">
-          <button class="choice website" data-action="website"><span class="choice-icon">👤</span><span class="choice-copy"><b>我是网站用户</b><em>${state.authenticated ? '当前已登录，前往网站办理' : '登录后使用预约与借用功能'}</em></span></button>
+          <button class="choice website" data-action="website"><span class="choice-icon">👤</span><span class="choice-copy"><b>我是网站用户</b><em>${state.authenticated ? '当前已登录，前往网站办理' : '长期预约或借用需注册/登录成为网站用户'}</em></span></button>
           <button class="choice" data-action="guest" ${state.authenticated ? 'disabled' : ''}><span class="choice-icon">📱</span><span class="choice-copy"><b>我不是网站用户</b><em>${state.authenticated ? '当前设备已登录，请使用网站流程' : '无需登录，填写姓名和学号临时使用'}</em></span></button>
-        </div></section><footer class="footer"><span>Engineer-Compass</span><button data-action="website">网站用户登录办理</button></footer>`;
+        </div><p class="long-term-note">临时使用仅限本次即时使用。如需长期预约或借用资源，请注册/登录成为网站用户。</p></section><footer class="footer"><span>Engineer-Compass</span><button data-action="website">网站用户登录办理</button></footer>`;
       }
       function statusView() {
         if (state.completed) return `<section class="status done"><span class="status-dot">✓</span><div class="status-main"><h3>使用已完成</h3><p>资源占用已释放，可以关闭此页面。</p></div></section>`;

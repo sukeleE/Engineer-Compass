@@ -42,7 +42,7 @@
               <span class="identity-icon">👤</span>
               <span>
                 <b>我是网站用户</b>
-                <em>{{ authenticated ? '当前已登录，前往网站办理' : '登录后使用预约与借用功能' }}</em>
+                <em>{{ authenticated ? '当前已登录，前往网站办理' : '长期预约或借用需注册/登录成为网站用户' }}</em>
               </span>
             </button>
             <button type="button" class="identity-option guest" :disabled="authenticated" @click="chooseGuest">
@@ -53,6 +53,7 @@
               </span>
             </button>
           </div>
+          <p class="long-term-note">临时使用仅限本次即时使用。如需长期预约或借用资源，请注册/登录成为网站用户。</p>
         </section>
 
         <template v-else-if="identityMode === 'guest'">
@@ -349,6 +350,7 @@ onMounted(load);
 .identity-card h2 { margin: 6px 0 7px; font-size: 21px; }
 .identity-card > p { margin: 0; font-size: 13px; color: #64748b; line-height: 1.65; }
 .identity-actions { display: grid; gap: 10px; margin-top: 16px; }
+.long-term-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 7px; background: #fffbeb; color: #92400e; font-size: 12px; line-height: 1.6; }
 .identity-option {
   display: flex; align-items: center; gap: 12px; width: 100%; border: 1px solid #dbe5ee; border-radius: 8px;
   padding: 15px; background: #fff; text-align: left; color: #0f172a; cursor: pointer;

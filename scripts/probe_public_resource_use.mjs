@@ -109,6 +109,7 @@ try {
   ok('扫码后先显示网站用户 / 非网站用户身份选择，不直接展示表单',
     await page.getByRole('button', { name: /我是网站用户/ }).isVisible() &&
     await page.getByRole('button', { name: /我不是网站用户/ }).isVisible() &&
+    await page.getByText('如需长期预约或借用资源', { exact: false }).isVisible() &&
     (await page.locator('.form').count()) === 0);
   await page.getByRole('button', { name: /我不是网站用户/ }).click();
   ok('选择非网站用户后才显示临时使用表单',

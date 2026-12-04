@@ -25,12 +25,12 @@
       <view v-if="!identityMode" class="card choice-card">
         <text class="eyebrow">请先选择使用身份</text>
         <text class="choice-title">你是否为网站用户？</text>
-        <text class="choice-desc">网站用户按正常预约/借用规则办理；非网站用户可临时使用。</text>
+        <text class="choice-desc">网站用户按正常预约/借用规则办理；非网站用户仅限本次临时使用。</text>
         <button class="identity-option website" @click="chooseWebsite">
           <text class="identity-icon">👤</text>
           <view class="identity-copy">
             <text class="identity-title">我是网站用户</text>
-            <text class="identity-desc">{{ authenticated ? '前往小程序预约流程' : '登录后使用预约与借用功能' }}</text>
+            <text class="identity-desc">{{ authenticated ? '前往小程序预约流程' : '长期预约或借用需注册/登录成为网站用户' }}</text>
           </view>
         </button>
         <button class="identity-option" :disabled="authenticated" @click="chooseGuest">
@@ -40,6 +40,7 @@
             <text class="identity-desc">{{ authenticated ? '当前已登录，请使用网站流程' : '无需登录，登记姓名和学号临时使用' }}</text>
           </view>
         </button>
+        <text class="long-term-note">临时使用仅限本次即时使用。如需长期预约或借用资源，请注册/登录成为网站用户。</text>
       </view>
 
       <template v-else-if="identityMode === 'guest'">
@@ -313,6 +314,7 @@ onShow(() => {
 .identity-copy { display: flex; flex-direction: column; gap: 5rpx; }
 .identity-title { color: #0f172a; font-size: 28rpx; font-weight: 700; }
 .identity-desc { color: #64748b; font-size: 22rpx; line-height: 1.5; }
+.long-term-note { display: block; margin-top: 6rpx; padding: 16rpx 18rpx; border-radius: 12rpx; background: #fffbeb; color: #92400e; font-size: 22rpx; line-height: 1.6; }
 .back-btn { margin: 10rpx 0 0; padding: 10rpx 0; border: 0; background: transparent; color: #0f766e; font-size: 23rpx; text-align: left; }
 .back-btn::after { border: 0; }
 .status-card { margin-top: 14rpx; display: flex; align-items: center; gap: 16rpx; border-color: #bfdbfe; background: #eff6ff; }
