@@ -10,11 +10,12 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { api } from '../../api.js';
 import auth from '../../auth.js'; // 负责人本人显示名（全项目统一支付可填"负责人本人"）
 import { displayName } from '../../utils/displayName.js';
-import { FIELDS, SLOTS, CATEGORIES } from '../../utils/expenseMeta.js';
+import { CATEGORIES, fieldsForCategory, slotsForCategory } from '../../utils/expenseMeta.js';
 
 const props = defineProps({
   modelValue: Boolean, mode: String, row: Object, teamId: Number, teams: Array,
   members: Array, code: String, me: Object, // {role, member}
+  categories: { type: Array, default: () => CATEGORIES },
   initialCat: String, // 新增时预选类别（类别块"＋添加"直达本类；编辑沿用 row.category）
   prefill: Object, // 图片🔍识别后打开编辑：{fields,extra} 在 initForm 末尾合入当前渲染字段（人工核对后保存；只读识别不落库）
 });
@@ -26,9 +27,10 @@ const isMember = () => !!myMember.value && !isOwner.value; // 成员态（先于
 
 // 分类（新增时可先选；编辑继承 row.category）
 const cat = ref(props.mode === 'create' ? (props.initialCat || '') : props.row.category);
-const fields = computed(() => (cat.value ? FIELDS[cat.value] : []));
-const slots = computed(() => (cat.value ? SLOTS[cat.value] : []));
-const meta = computed(() => CATEGORIES.find((x) => x.key === cat.value));
+const categoryConfig = computed(() => props.categories.find((x) => x.key === cat.value) || null);
+const fields = computed(() => (cat.value ? fieldsForCategory(categoryConfig.value) : []));
+const slots = computed(() => (cat.value ? slotsForCategory(categoryConfig.value) : []));
+const meta = computed(() => categoryConfig.value);
 const teamSel = ref(props.mode === 'create' ? props.teamId : props.row.team_id);
 const teamName = computed(() => props.teams?.find((t) => t.id === teamSel.value)?.name || '');
 // 出钱人/归属（新增时挑选；编辑冻结不可改）：负责人 = 名单成员 / prop 公用"队伍"；
@@ -181,7 +183,7 @@ function initForm() {
   visExtra.value = []; // 识别参考 chips 随表单重建清空
   for (const k of Object.keys(form)) delete form[k];
   if (!cat.value) return;
-  for (const f of FIELDS[cat.value]) {
+  for (const f of fields.value) {
     if (f.type === 'multi') continue; // 范围键走统一支付状态，不进表单
     const v = props.mode === 'edit' ? props.row.data?.[f.key] : '';
     form[f.key] = f.type === 'money' ? (v === '' || v === undefined || v === null ? null : v)
@@ -305,15 +307,15 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog :model-value="modelValue" :title="meta ? `${meta.num} ${meta.zh} · ${props.mode === 'create' ? '录入' : '修改'}` : '录入记录'"
+  <el-dialog :model-value="modelValue" :title="meta ? `${meta.num} ${meta.name || meta.zh} · ${props.mode === 'create' ? '录入' : '修改'}` : '录入记录'"
              width="min(94vw, 560px)" destroy-on-close @update:model-value="close" append-to-body>
     <template v-if="props.mode === 'create' && !cat">
       <!-- 第一步：选类别（队伍行五类；项目级区含 ⑥零散票据） -->
       <p style="margin:4px 0 10px">{{ isProjPay ? '选择费用类别（全项目统一支付 · 项目级，不属任何队伍；⑥零散票据也在这里）' : `选择费用类别（${teamName}队）` }}</p>
       <div class="cat-pick">
-        <el-tag v-for="c in (isProjPay ? CATEGORIES : CATEGORIES.filter((x) => x.key !== 'misc'))" :key="c.key"
+        <el-tag v-for="c in (isProjPay ? props.categories : props.categories.filter((x) => x.key !== 'misc'))" :key="c.key"
                 class="cp" @click="cat = c.key" size="large">
-          {{ c.num }} {{ c.zh }}
+          {{ c.num }} {{ c.name || c.zh }}
         </el-tag>
       </div>
       <p class="dim">附件要求：发票 PDF / 发票查验 / 付款凭证截图等按类别不同，录入后在上传区逐个添加</p>
@@ -355,7 +357,7 @@ async function save() {
             </el-select>
           </template>
         </template>
-        <template v-if="props.mode === 'edit'"> · 类别：{{ meta.zh }}<el-tag type="info" size="small" style="margin-left:6px">类别不可改</el-tag></template>
+        <template v-if="props.mode === 'edit'"> · 类别：{{ meta.name || meta.zh }}<el-tag type="info" size="small" style="margin-left:6px">类别不可改</el-tag></template>
       </p>
 
       <!-- 录入方式：单人记录 / 统一支付（一人为多人/全部垫付）；全项目统一支付区块固定=统一支付 -->
@@ -385,20 +387,20 @@ async function save() {
             ⑥零散票据：把<b>一张可能含多人/跨队成员</b>的票据文件放这儿（如几张打车票、一次代缴的报名费）——「票据名称」写清这张票是什么，下方勾选涵盖的人（可跨队）；暂不确定可先留空，只作存档。
           </template>
           <template v-else>
-            全项目统一支付：出钱人（{{ props.mode === 'create' ? ownerSel || '待选' : ownerSel }}）为下方所选范围内的人垫付一笔「{{ meta?.zh }}」——金额=这一笔合计，统计记出钱人名下；发票/凭证按类别传一份即可。
+            全项目统一支付：出钱人（{{ props.mode === 'create' ? ownerSel || '待选' : ownerSel }}）为下方所选范围内的人垫付一笔「{{ meta?.name || meta?.zh }}」——金额=这一笔合计，统计记出钱人名下；发票/凭证按类别传一份即可。
           </template>
         </template>
         <template v-else>
-          统一支付：{{ isOwner ? '所选出钱人' : '你' }}为范围内的人垫付一笔「{{ meta?.zh }}」——范围可勾选多人、其他队伍的成员，或直接选整个项目；金额=这一笔合计，统计记出钱人名下，发票/凭证按类别传一份即可。
+          统一支付：{{ isOwner ? '所选出钱人' : '你' }}为范围内的人垫付一笔「{{ meta?.name || meta?.zh }}」——范围可勾选多人、其他队伍的成员，或直接选整个项目；金额=这一笔合计，统计记出钱人名下，发票/凭证按类别传一份即可。
         </template>
       </p>
 
       <!-- 传图识别预填（2026-09-10）：拍照/传票据文件识别当前类别票据 → 回填表单字段（只读识别不落库，保存前人工核对）。
            图片与 PDF 均可（PDF 有文字层走文本模型、扫描件自动转图，用户无需区分）；
            出钱人/涵盖范围/购买人/备注 永不被自动改；看不清宁可不填 -->
-      <div class="vis-row">
+      <div v-if="!meta || meta.schema === 'builtin'" class="vis-row">
         <el-button size="small" plain :loading="visBusy" :disabled="saving || visBusy" @click="pickVis">📷 传图/PDF 识别预填</el-button>
-        <span class="dim">识别{{ meta?.zh || '票据' }}图片或电子发票 PDF 自动填本类别字段 —— 保存前请核对票面</span>
+        <span class="dim">识别{{ meta?.name || meta?.zh || '票据' }}图片或电子发票 PDF 自动填本类别字段 —— 保存前请核对票面</span>
         <input ref="visInput" v-show="false" type="file" accept="image/*,.pdf" @change="onVisionFile" />
         <el-tag v-for="x in visExtra" :key="x.k" size="small" type="info" effect="plain"
                 :title="'票面参考信息（只读展示，不写入表单）'">{{ x.k }}：{{ x.v }}</el-tag>

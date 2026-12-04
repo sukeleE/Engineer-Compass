@@ -3,7 +3,7 @@
     <view class="sheet" @click.stop>
       <view class="sheet-head">
         <view>
-          <text class="sheet-title">{{ meta ? meta.num + ' ' + meta.zh : '选择费用类别' }}</text>
+          <text class="sheet-title">{{ meta ? meta.num + ' ' + (meta.name || meta.zh) : '选择费用类别' }}</text>
           <text class="sheet-sub">{{ mode === 'create' ? '录入记录' : '修改记录' }}</text>
         </view>
         <text class="sheet-close" @click="$emit('close')">×</text>
@@ -14,7 +14,7 @@
           <text class="hint-line">{{ isProj ? '全项目统一支付 / 零散票据（不属任何队伍）' : '选择费用类别（' + teamName + '）' }}</text>
           <view class="chip-wrap">
             <text v-for="c in catOptions" :key="c.key" class="pick-chip" @click="selectCat(c.key)">
-              {{ c.num }} {{ c.zh }}
+              {{ c.num }} {{ c.name || c.zh }}
             </text>
           </view>
           <text class="hint-line">保存记录后，在费用卡片上按槽位上传发票 PDF、查验文件或支付截图。</text>
@@ -49,13 +49,13 @@
             <text v-else>一人为多人、全队或整个项目垫付时使用；金额填写这一笔合计。</text>
           </view>
 
-          <view v-if="AI_UI_ENABLED" class="vision-row">
+          <view v-if="AI_UI_ENABLED && (!meta || meta.schema === 'builtin')" class="vision-row">
             <button class="small-btn" :disabled="visionBusy || saving" @click="recognizeFile">
               {{ visionBusy ? '识别中…' : '拍照 / 选 PDF 识别' }}
             </button>
             <text class="vision-tip">识别只预填，保存前请核对票面</text>
           </view>
-          <view v-if="AI_UI_ENABLED && visionExtra.length" class="extra-wrap">
+          <view v-if="AI_UI_ENABLED && meta?.schema === 'builtin' && visionExtra.length" class="extra-wrap">
             <text v-for="x in visionExtra" :key="x.k + x.v" class="extra-chip">{{ x.k }}：{{ x.v }}</text>
           </view>
 
@@ -149,7 +149,7 @@ import { toast } from '../../../../utils/guard.js';
 import { chooseInvoiceFile } from '../../../../utils/upload.js';
 import { displayName } from '../../../utils/displayName.js';
 import auth from '../../../../utils/auth.js';
-import { CATEGORIES, FIELDS, SLOTS, catMeta } from '../../../utils/expenseMeta.js';
+import { CATEGORIES, fieldsForCategory, slotsForCategory } from '../../../utils/expenseMeta.js';
 
 const props = defineProps({
   mode: { type: String, default: 'create' },
@@ -159,6 +159,7 @@ const props = defineProps({
   members: { type: Array, default: () => [] },
   me: { type: Object, default: () => ({ role: 'guest' }) },
   code: { type: String, required: true },
+  categories: { type: Array, default: () => CATEGORIES },
   initialCat: { type: String, default: '' },
   prefill: { type: Object, default: null },
 });
@@ -173,11 +174,12 @@ const teamName = computed(() => {
   return String(name).endsWith('队') ? String(name) : String(name) + '队';
 });
 const cat = ref(props.mode === 'create' ? (props.initialCat || '') : (props.row?.category || ''));
-const meta = computed(() => catMeta(cat.value));
-const fields = computed(() => FIELDS[cat.value] || []);
-const slots = computed(() => SLOTS[cat.value] || []);
-const teamCats = CATEGORIES.filter((c) => c.key !== 'misc');
-const catOptions = computed(() => (isProj.value ? CATEGORIES : teamCats));
+const projectCategories = computed(() => props.categories?.length ? props.categories : CATEGORIES);
+const meta = computed(() => projectCategories.value.find((c) => c.key === cat.value) || null);
+const fields = computed(() => fieldsForCategory(meta.value));
+const slots = computed(() => slotsForCategory(meta.value));
+const teamCats = computed(() => projectCategories.value.filter((c) => c.key !== 'misc'));
+const catOptions = computed(() => (isProj.value ? projectCategories.value : teamCats.value));
 const roster = computed(() => props.members.filter((m) => Number(m.team_id) === Number(selectedTeamId.value)));
 
 const form = reactive({});

@@ -3,11 +3,12 @@
 import { ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api } from '../../api.js';
-import { FIELDS, SLOTS, CATEGORIES, rowMoney, slotLabel } from '../../utils/expenseMeta.js';
+import { fieldsForCategory, slotsForCategory, moneyForCategory } from '../../utils/expenseMeta.js';
 import { openImage } from '../../utils/imageViewer.js';
 
 const props = defineProps({
   row: Object, code: String,
+  category: Object,
   editable: Boolean,      // 可编辑/可删除/可上传（服务端权限已在父层判定）
   lockedField: String,    // 该字段冻结（prop 成员行的购买人）
 });
@@ -16,8 +17,10 @@ const props = defineProps({
 const emit = defineEmits(['edit', 'changed', 'edit-prefill', 'claim-lost']);
 
 const cat = props.row.category;
-const fields = FIELDS[cat];
-const money = rowMoney(cat, props.row.data);
+const fields = fieldsForCategory(props.category);
+const slots = slotsForCategory(props.category);
+const money = moneyForCategory(props.category, props.row.data);
+const slotText = (slot) => slots.find((s) => s.key === slot)?.label || slot;
 const scopeTxt = String(props.row.data?.['统一支付范围'] || '').trim(); // 非空 = 统一支付行（一人垫付多人/全项目）
 // 展示用标题：'全部成员'=本队 / '全体成员'=整个项目（数据按原样存，仅提示语释义）
 const scopeTitle = scopeTxt === '全体成员' ? '涵盖：整个项目全体成员' : `涵盖：${scopeTxt || ''}`;
@@ -70,7 +73,7 @@ async function onFile(e) {
   uploading.value = `${props.row.id}/${slot}`;
   try {
     await api.expenseAttUpload(props.code, props.row.id, slot, file);
-    ElMessage.success(`「${slotLabel(cat, slot)}」已上传`);
+    ElMessage.success(`「${slotText(slot)}」已上传`);
     emit('changed');
   } catch (err) {
     ElMessage.error(err.message);
@@ -91,7 +94,7 @@ async function delAtt(a) {
 }
 async function delRow() {
   const n = props.row.atts?.length || 0;
-  const zh = CATEGORIES.find((x) => x.key === cat)?.zh || cat;
+  const zh = props.category?.name || props.category?.zh || cat;
   try {
     await ElMessageBox.confirm(`删除这条${zh}记录${n ? `（含 ${n} 个附件原件，一并删除）` : ''}？`, '删除记录', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' });
   } catch { return; }
@@ -162,11 +165,11 @@ async function recognize(a) {
 
     <!-- 附件槽位 -->
     <div class="att-row">
-      <template v-for="s in SLOTS[cat]" :key="s.key">
+      <template v-for="s in slots" :key="s.key">
         <!-- 统一支付行（项目级行/统一支付范围非空）：每槽可多份 —— 逐份 chip，随时可再传 -->
         <template v-if="rowMulti">
           <div v-for="a in attListOf(s.key)" :key="a.id" class="att-chip has">
-            <span class="att-ok" :title="slotLabel(cat, s.key)">
+            <span class="att-ok" :title="slotText(s.key)">
               {{ isImg(a) ? '🖼️' : (a.mime === 'application/pdf' ? '📕' : '📄') }}
               <a class="att-name" :title="a.orig_name" @click.prevent="openAtt(a)">{{ a.orig_name }}</a>
             </span>
@@ -176,8 +179,8 @@ async function recognize(a) {
             <a v-if="editable" class="att-x" title="删除" @click.prevent="delAtt(a)">✕</a>
           </div>
           <!-- 再传入口（统一支付原件往往不止一张；槽位为空时即是上传入口） -->
-          <span v-if="editable" class="att-empty" :title="`「${slotLabel(cat, s.key)}」统一支付行可存多份`" @click="clickUpload(s.key)">
-            {{ uploading === `${row.id}/${s.key}` ? '上传中…' : (attListOf(s.key).length ? `＋${slotLabel(cat, s.key)}` : `${slotLabel(cat, s.key)} ＋上传`) }}
+          <span v-if="editable" class="att-empty" :title="`「${slotText(s.key)}」统一支付行可存多份`" @click="clickUpload(s.key)">
+            {{ uploading === `${row.id}/${s.key}` ? '上传中…' : (attListOf(s.key).length ? `＋${slotText(s.key)}` : `${slotText(s.key)} ＋上传`) }}
           </span>
           <span v-else-if="!attListOf(s.key).length" class="att-empty" data-ok>未交</span>
         </template>
@@ -185,7 +188,7 @@ async function recognize(a) {
         <template v-else>
           <!-- 已上传 -->
           <div v-if="attOf(s.key)" class="att-chip has">
-            <span class="att-ok" :title="slotLabel(cat, s.key)">
+            <span class="att-ok" :title="slotText(s.key)">
               {{ isImg(attOf(s.key)) ? '🖼️' : (attOf(s.key).mime === 'application/pdf' ? '📕' : '📄') }}
               <a class="att-name" :title="attOf(s.key).orig_name" @click.prevent="openAtt(attOf(s.key))">{{ attOf(s.key).orig_name }}</a>
             </span>
@@ -196,7 +199,7 @@ async function recognize(a) {
           </div>
           <!-- 未上传 -->
           <span v-else class="att-empty" @click="clickUpload(s.key)">
-            {{ slotLabel(cat, s.key) }}
+            {{ slotText(s.key) }}
             <i v-if="editable">{{ uploading === `${row.id}/${s.key}` ? '上传中…' : '＋上传' }}</i>
             <i v-else>未交</i>
           </span>

@@ -8,9 +8,13 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api } from '../api.js';
 import auth from '../auth.js';
-import { CATEGORIES, rowMoney } from '../utils/expenseMeta.js';
+import {
+  CATEGORIES, buildExpenseTemplate, expenseTemplateForm, expenseTemplateIssue,
+  fieldsForCategory, moneyForCategory, slotsForCategory,
+} from '../utils/expenseMeta.js';
 import RowCard from './expense/RowCard.vue';
 import RowFormDialog from './expense/RowFormDialog.vue';
+import TemplateEditor from './expense/TemplateEditor.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,6 +25,9 @@ const loading = ref(false);
 const errMsg = ref('');
 const pageTab = ref('ledger');
 const claimOpen = ref(false);
+const categories = computed(() => pld.value?.categories?.length ? pld.value.categories : CATEGORIES);
+const categoryOf = (key) => categories.value.find((category) => category.key === key) || null;
+const amountOfRow = (row) => moneyForCategory(categoryOf(row?.category), row?.data);
 
 // 最近进入的项目供大厅复用；进入项目成功后立即更新本机记录。
 const RECENT_KEY = 'expense_recent';
@@ -173,22 +180,22 @@ const claimState = computed(() => {
 const fmt = (n) => (Number.isFinite(n) && n > 0 ? n.toFixed(2) : '0.00');
 const catAgg = computed(() => {
   const m = {};
-  for (const c of CATEGORIES) m[c.key] = { total: 0, count: 0 };
+  for (const c of categories.value) m[c.key] = { total: 0, count: 0 };
   for (const r of pld.value?.rows || []) {
-    const d = rowMoney(r.category, r.data);
+    const d = amountOfRow(r);
     if (d) m[r.category].total += d;
     m[r.category].count++;
   }
   return m;
 });
-const teamCats = computed(() => CATEGORIES.filter((c) => c.key !== 'misc')); // 队伍块只列五类：⑥零散票据仅项目级区
-const grandTotal = computed(() => CATEGORIES.reduce((s, c) => s + (catAgg.value[c.key]?.total || 0), 0));
+const teamCats = computed(() => categories.value.filter((c) => c.key !== 'misc'));
+const grandTotal = computed(() => categories.value.reduce((s, c) => s + (catAgg.value[c.key]?.total || 0), 0));
 const claimedTotal = computed(() => (pld.value?.members || []).filter((m) => m.claimed).length);
 const teamAgg = (teamId) => {
   const m = {};
-  for (const c of CATEGORIES) m[c.key] = { total: 0, count: 0 };
+  for (const c of categories.value) m[c.key] = { total: 0, count: 0 };
   for (const r of (pld.value?.rows || []).filter((x) => x.team_id === teamId)) {
-    const d = rowMoney(r.category, r.data);
+    const d = amountOfRow(r);
     if (d) m[r.category].total += d;
     m[r.category].count++;
   }
@@ -201,7 +208,7 @@ const teamSummary = computed(() => (pld.value?.teams || []).map((team) => {
     rows: (pld.value?.rows || []).filter((r) => r.team_id === team.id).length,
     members: membersOf(team.id).length,
     claimed: membersOf(team.id).filter((m) => m.claimed).length,
-    total: CATEGORIES.reduce((sum, cat) => sum + (agg[cat.key]?.total || 0), 0),
+    total: categories.value.reduce((sum, cat) => sum + (agg[cat.key]?.total || 0), 0),
   };
 }));
 const rowsOf = (teamId, cat) => (pld.value?.rows || []).filter((x) => x.team_id === teamId && x.category === cat);
@@ -225,7 +232,7 @@ const trainTree = computed(() => {
     const sk = `${gk}|s|${seat || '__none__'}`;
     let s = g.seats.get(sk);
     if (!s) { s = { k: sk, seat, noSeat: !seat, n: 0, money: 0, rows: [] }; g.seats.set(sk, s); }
-    const money = rowMoney('train', d);
+    const money = moneyForCategory(categoryOf('train'), d);
     g.n += 1; s.n += 1; g.money += money; s.money += money;
     s.rows.push({
       id: r.id, row: r,
@@ -267,19 +274,19 @@ const canEditTrainLeaf = (row) => (row.team_id == null ? canEditProjRow(row) : c
 const projPayRows = computed(() => (pld.value?.rows || []).filter((r) => r.team_id == null));
 const projRowsOf = (cat) => projPayRows.value.filter((r) => r.category === cat);
 const projPayMoney = (cat) => projPayRows.value.reduce(
-  (s, r) => (r.category === cat ? s + rowMoney(r.category, r.data) : s), 0);
+  (s, r) => (r.category === cat ? s + amountOfRow(r) : s), 0);
 const myTotal = computed(() => {
   if (!myMember.value) return 0;
   let s = 0;
   for (const r of pld.value?.rows || []) {
-    if (r.owner_name === myMember.value.name) s += rowMoney(r.category, r.data);
+    if (r.owner_name === myMember.value.name) s += amountOfRow(r);
   }
   return s;
 });
 const membersOf = (teamId) => (pld.value?.members || []).filter((m) => m.team_id === teamId);
 // 某队员名下垫付合计（口径与 Excel 一致：金额记出钱人/垫付人名下）
 const memberMoney = (teamId, name) => (pld.value?.rows || []).reduce(
-  (s, r) => (r.team_id === teamId && String(r.owner_name) === String(name) ? s + rowMoney(r.category, r.data) : s), 0);
+  (s, r) => (r.team_id === teamId && String(r.owner_name) === String(name) ? s + amountOfRow(r) : s), 0);
 
 // ---- 横向标签（可查看主体：全项目统一支付为第一个 + 每队一个；激活键失效即钳回第一个） ----
 const activeTab = ref(PROJ_TAB); // 'proj'（字符串哨兵）或队伍 id（number）
@@ -322,26 +329,40 @@ function onSaved(msg) {
 const inviteUrl = computed(() => `${location.origin}/expense/${code.value}`);
 const settings = reactive({ name: '', event: '', open: true, allowMemberTeams: false });
 const savingSettings = ref(false);
+const templatePreset = ref('full');
+const customTemplateCategories = ref([]);
 const managerPick = ref(null);
 const managerOptions = ref([]);
 const managerSearching = ref(false);
+const canEditTemplate = computed(() => (pld.value?.rows?.length || 0) === 0);
 watch(() => pld.value?.project, (project) => {
   if (!project) return;
   settings.name = project.name;
   settings.event = project.event || '';
   settings.open = project.status === 'open';
   settings.allowMemberTeams = !!project.allow_member_teams;
+  const template = expenseTemplateForm(project.template);
+  templatePreset.value = template.preset;
+  customTemplateCategories.value = template.categories;
 }, { immediate: true });
 async function saveSettings() {
   if (!settings.name.trim()) return ElMessage.warning('项目名称不能为空');
+  const templateIssue = canEditTemplate.value
+    ? expenseTemplateIssue(templatePreset.value, customTemplateCategories.value)
+    : '';
+  if (templateIssue) return ElMessage.warning(templateIssue);
   savingSettings.value = true;
   try {
-    await api.expensePatch(pld.value.project.id, {
+    const body = {
       name: settings.name.trim(),
       event: settings.event.trim(),
       status: settings.open ? 'open' : 'closed',
       allow_member_teams: settings.allowMemberTeams,
-    });
+    };
+    if (canEditTemplate.value) {
+      body.template = buildExpenseTemplate(templatePreset.value, customTemplateCategories.value);
+    }
+    await api.expensePatch(pld.value.project.id, body);
     ElMessage.success('项目设置已保存');
     await load(code.value);
   } catch (error) {
@@ -635,14 +656,15 @@ async function memberCmd(cmd, m) {
           </div>
 
           <template v-if="projPayRows.length">
-            <div v-for="c in CATEGORIES" :key="'p' + c.key" class="cat-block" :class="'cat-' + c.key">
+            <div v-for="c in categories" :key="'p' + c.key" class="cat-block" :class="'cat-' + c.key">
               <div class="cat-head">
-                <span class="cat-title">{{ c.num }} {{ c.zh }}</span>
+                <span class="cat-title">{{ c.num }} {{ c.name || c.zh }}</span>
                 <span v-if="projPayMoney(c.key)" class="cat-total">小计 ¥{{ fmt(projPayMoney(c.key)) }}（{{ projRowsOf(c.key).length }} 条）</span>
-                <el-button v-if="projCanAdd" size="small" text type="primary" class="cat-add" @click="openProjCreate(c.key)">＋ 添加{{ c.zh }}</el-button>
+                <el-button v-if="projCanAdd" size="small" text type="primary" class="cat-add" @click="openProjCreate(c.key)">＋ 添加{{ c.name || c.zh }}</el-button>
               </div>
               <div v-if="!projRowsOf(c.key).length" class="cat-empty">暂无记录</div>
               <RowCard v-for="row in projRowsOf(c.key)" :key="row.id" :code="code" :row="row"
+                       :category="categoryOf(row.category)"
                        :editable="canEditProjRow(row)"
                        :locked-field="myRole === 'member' && canEditProjRow(row) && row.category === 'prop' ? '购买人' : ''"
                        @edit="openEdit(row)" @changed="onRowChanged" @claim-lost="onClaimLost"
@@ -713,13 +735,14 @@ async function memberCmd(cmd, m) {
           <!-- 队伍块只列五类：⑥零散票据仅全项目统一支付区（后端队行 misc 400 兜底） -->
           <div v-for="c in teamCats" :key="c.key" class="cat-block" :class="'cat-' + c.key">
             <div class="cat-head">
-              <span class="cat-title">{{ c.num }} {{ c.zh }}</span>
+              <span class="cat-title">{{ c.num }} {{ c.name || c.zh }}</span>
               <span v-if="teamAgg(activeTeam.id)[c.key].total" class="cat-total">小计 ¥{{ fmt(teamAgg(activeTeam.id)[c.key].total) }}（{{ teamAgg(activeTeam.id)[c.key].count }} 条）</span>
               <!-- 类别头常驻添加：同类别可多条（如一张车票一行，多张票就加多行），不限于空态 -->
-              <el-button v-if="canAddIn(activeTeam)" size="small" text type="primary" class="cat-add" @click="openCreate(activeTeam.id, c.key)">＋ 添加{{ c.zh }}</el-button>
+              <el-button v-if="canAddIn(activeTeam)" size="small" text type="primary" class="cat-add" @click="openCreate(activeTeam.id, c.key)">＋ 添加{{ c.name || c.zh }}</el-button>
             </div>
             <div v-if="!rowsOf(activeTeam.id, c.key).length" class="cat-empty">暂无记录</div>
             <RowCard v-for="row in rowsOf(activeTeam.id, c.key)" :key="row.id" :code="code" :row="row" :editable="canEditRow(row)"
+                     :category="categoryOf(row.category)"
                      :locked-field="canEditMemberRow(row) && c.key === 'prop' ? '购买人' : ''"
                      @edit="openEdit(row)" @changed="onRowChanged" @claim-lost="onClaimLost"
                      @edit-prefill="(e) => openEdit(e.row, { fields: e.fields, extra: e.extra })" />
@@ -819,8 +842,8 @@ async function memberCmd(cmd, m) {
               </a>
             </div>
             <div class="summary-grid">
-              <div v-for="c in CATEGORIES" :key="c.key" class="summary-card">
-                <span class="summary-name">{{ c.num }} {{ c.zh }}</span>
+              <div v-for="c in categories" :key="c.key" class="summary-card">
+                <span class="summary-name">{{ c.num }} {{ c.name || c.zh }}</span>
                 <b>¥{{ fmt(catAgg[c.key].total) }}</b>
                 <span class="dim">{{ catAgg[c.key].count }} 条记录</span>
               </div>
@@ -870,7 +893,7 @@ async function memberCmd(cmd, m) {
               </div>
               <div class="team-summary-row">
                 <div><b>全项目统一支付</b><span class="dim"> {{ projPayRows.length }} 条记录</span></div>
-                <b class="money">¥{{ fmt(projPayRows.reduce((s, r) => s + rowMoney(r.category, r.data), 0)) }}</b>
+                <b class="money">¥{{ fmt(projPayRows.reduce((s, r) => s + amountOfRow(r), 0)) }}</b>
               </div>
             </div>
           </div>
@@ -882,6 +905,20 @@ async function memberCmd(cmd, m) {
             <el-form label-position="top" class="setting-form">
               <el-form-item label="项目名称"><el-input v-model="settings.name" maxlength="40" show-word-limit /></el-form-item>
               <el-form-item label="关联竞赛"><el-input v-model="settings.event" maxlength="60" show-word-limit /></el-form-item>
+              <el-form-item label="报销模板">
+                <div v-if="canEditTemplate" class="setting-template">
+                  <TemplateEditor v-model:preset="templatePreset" v-model:categories="customTemplateCategories" />
+                  <p class="sub2 setting-hint">项目还没有费用记录，可调整费用类别、填写字段和附件类型；保存后生效。</p>
+                </div>
+                <div v-else class="setting-template locked">
+                  <p class="sub2 setting-hint">项目已有 {{ pld.rows.length }} 条费用记录，报销模板已锁定，避免历史数据字段错位。</p>
+                  <div class="template-categories">
+                    <el-tag v-for="category in categories" :key="category.key" size="small" effect="plain">
+                      {{ category.num }} {{ category.name || category.zh }}
+                    </el-tag>
+                  </div>
+                </div>
+              </el-form-item>
               <el-form-item label="填报状态">
                 <el-switch v-model="settings.open" active-text="收集中" inactive-text="已截止" />
               </el-form-item>
@@ -930,7 +967,8 @@ async function memberCmd(cmd, m) {
 
         <!-- 录入/编辑弹窗 -->
         <RowFormDialog v-if="dlg.open" v-model="dlg.open" :mode="dlg.mode" :row="dlg.row" :team-id="dlg.teamId"
-                       :initial-cat="dlg.initialCat" :prefill="dlg.prefill" :teams="pld.teams" :members="pld.members" :me="pld.me" :code="code"
+                       :initial-cat="dlg.initialCat" :prefill="dlg.prefill" :teams="pld.teams" :members="pld.members"
+                       :me="pld.me" :code="code" :categories="categories"
                        @saved="onSaved" @claim-lost="onClaimLost" />
         <el-dialog v-model="claimOpen" title="认领我的姓名" width="min(92vw, 620px)" append-to-body>
           <p class="claim-dialog-tip">一个浏览器在同一项目只能认领一个姓名。认领后仅能新增、修改和上传自己名下的记录。</p>
@@ -1087,6 +1125,9 @@ h3 { margin: 0; font-size: 16px; }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 14px; }
 .setting-form { margin-top: 14px; }
 .setting-hint { width: 100%; margin-top: 5px; }
+.setting-template { width: 100%; }
+.setting-template.locked { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); }
+.template-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .invite-box { display: flex; gap: 8px; margin-top: 14px; }
 .invite-box .el-input { flex: 1; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

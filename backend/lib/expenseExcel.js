@@ -15,7 +15,10 @@
 //       → 公式一律旁路收集，sheet 建成后以 {t:'n', f} cell 覆盖
 // 行号换算：aoa 索引 i → Excel 显示行 i+1（aoa[0]=第1行）
 import * as XLSX from 'xlsx';
-import { CATEGORIES, FIELDS, safeParseData, sumMoney, slotLabel, sanitizeName, fmtBytes } from './expenseMeta.js';
+import {
+  CATEGORIES, safeParseData, sanitizeName, fmtBytes,
+  fieldsOfCategory, slotsOfCategory, sumMoneyForCategory,
+} from './expenseMeta.js';
 
 const L = (ci) => XLSX.utils.encode_col(ci); // 0-based 列号 → 列字母
 
@@ -41,46 +44,43 @@ function sheetName(name, used) {
   return out;
 }
 
-// 一行的附件文本：`槽位label：原文件名` 以 ；连接
-function attsText(cat, list) {
-  if (!list?.length) return '';
-  return list.map((a) => `${slotLabel(cat, a.slot)}：${a.orig_name}`).join('；');
-}
-
-const catIdx = (key) => CATEGORIES.findIndex((c) => c.key === key);
-const NZERO = () => new Array(CATEGORIES.length).fill(0); // 每出钱人一行 = 各类金额合计（列数随 CATEGORIES）
+const catIdx = (key, categories) => categories.findIndex((c) => c.key === key);
+const NZERO = (categories) => new Array(categories.length).fill(0);
 // 出钱人 → 各类金额合计（口径=垫付合计记出钱人名下）
-function ownerSum(rowList) {
+function ownerSum(rowList, categories) {
   const ot = new Map();
   for (const x of rowList) {
-    const idx = catIdx(x.category);
+    const idx = catIdx(x.category, categories);
     if (idx < 0) continue;
-    if (!ot.has(x.owner_name)) ot.set(x.owner_name, NZERO());
-    ot.get(x.owner_name)[idx] += sumMoney(x.category, safeParseData(x.data));
+    if (!ot.has(x.owner_name)) ot.set(x.owner_name, NZERO(categories));
+    const category = categories[idx];
+    ot.get(x.owner_name)[idx] += sumMoneyForCategory(category, safeParseData(x.data));
   }
   return ot;
 }
 
 // 类别块纵向堆叠的明细 sheet 数据（队伍 sheet / 全项目统一支付 sheet 共用）；sortedRows 需已按展示序排好
-function detailArrays(sortedRows, attsByRow) {
+function detailArrays(sortedRows, attsByRow, categories) {
   const aoaT = [];
   const merges = [];
   const subs = []; // {col(0-based money 列), first, subR}
   let maxCols = 1;
-  for (const c of CATEGORIES) {
+  for (const c of categories) {
     const catRows = sortedRows.filter((x) => x.category === c.key);
     if (!catRows.length) continue;
+    const catFields = fieldsOfCategory(c);
+    const catSlots = slotsOfCategory(c);
     // 统一支付范围列：仅当该类别内存在统一支付行才带出（meta 每类都含此键，普通表不空列）
     const anyScope = catRows.some((x) => String(safeParseData(x.data)['统一支付范围'] || '').trim());
-    const colDefs = anyScope ? FIELDS[c.key] : FIELDS[c.key].filter((f) => f.type !== 'multi');
+    const colDefs = anyScope ? catFields : catFields.filter((f) => f.type !== 'multi');
     const cols = ['成员姓名', ...colDefs.map((f) => f.label), '附件文件'];
     const w = cols.length;
     maxCols = Math.max(maxCols, w);
     const titleR = aoaT.length;
-    aoaT.push([`${c.num} ${c.zh}（金额单位：元；附件原件见 ZIP 包）`]);
+    aoaT.push([`${c.num} ${c.name || c.zh}（金额单位：元；附件原件见 ZIP 包）`]);
     merges.push({ s: { r: titleR, c: 0 }, e: { r: titleR, c: w - 1 } });
     aoaT.push(cols);
-    const moneyCol = 1 + FIELDS[c.key].findIndex((f) => f.key === c.sumKey);
+    const moneyCol = 1 + catFields.findIndex((f) => f.key === c.sumKey);
     const firstD = aoaT.length;
     for (const x of catRows) {
       const d = safeParseData(x.data);
@@ -88,11 +88,12 @@ function detailArrays(sortedRows, attsByRow) {
       for (const f of colDefs) {
         rowArr.push(f.type === 'money' ? cellNum(d[f.key]) : cellSafe(d[f.key]));
       }
-      rowArr.push(attsText(c.key, attsByRow.get(x.id)));
+      rowArr.push((attsByRow.get(x.id) || []).map((a) =>
+        `${catSlots.find((s) => s.key === a.slot)?.label || a.slot}：${a.orig_name}`).join('；'));
       aoaT.push(rowArr);
     }
     const subR = aoaT.length; // 小计行 aoa idx
-    aoaT.push([`小计（${c.zh}）`]);
+    aoaT.push([`小计（${c.name || c.zh}）`]);
     merges.push({ s: { r: subR, c: 0 }, e: { r: subR, c: moneyCol - 1 } });
     subs.push({ col: moneyCol, first: firstD, subR });
   }
@@ -120,7 +121,7 @@ function trainStatArrays(trainRows, teamNameById, { sumSheetName, sumGrandR }) {
     const sk = `${gk}|s|${seat || '__none__'}`;
     let s = g.seats.get(sk);
     if (!s) { s = { k: sk, seat, noSeat: !seat, n: 0, money: 0, rows: [] }; g.seats.set(sk, s); }
-    const money = sumMoney('train', d);
+    const money = sumMoneyForCategory({ sumKey: '金额' }, d);
     g.n += 1; s.n += 1; g.money += money; s.money += money;
     s.rows.push({
       id: x.id,
@@ -197,7 +198,8 @@ function trainStatArrays(trainRows, teamNameById, { sumSheetName, sumGrandR }) {
  * members: [{id, team_id, name, ord}]（名单；汇总按此列出每个人查漏；缺参时退化为按行 owner 归集）
  * 返回 xlsx Buffer
  */
-export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
+export function buildExpenseWorkbook({ project, teams, members, rows, atts, categories }) {
+  const cats = Array.isArray(categories) && categories.length ? categories : CATEGORIES;
   const wb = XLSX.utils.book_new();
   const pname = cellSafe(project.name || '报销项目');
   const ev = cellSafe(project.event || '');
@@ -212,18 +214,18 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
 
   // ---------- Sheet1 汇总：队伍 → 成员 两级 + 全项目统一支付块（均 =SUM 页内公式）----------
   // 名单成员无记录也照列（负责人一望即知谁还没填）；公用耗材行单列"队伍（公用耗材）"
-  // 列布局随 CATEGORIES：0 队伍 / 1 成员 / 2..(1+N) 各类金额 / 2+N 个人合计
-  const N = CATEGORIES.length;
+  // 列布局随项目模板类别：0 队伍 / 1 成员 / 2..(1+N) 各类金额 / 2+N 个人合计
+  const N = cats.length;
   const moneyLo = 2, moneyHi = 1 + N, totalCol = 2 + N;
   const mSum = [{ s: { r: 0, c: 0 }, e: { r: 0, c: totalCol } }]; // 首行大标题跨全表
   const aoa = [[`「${pname}」费用汇总${ev ? `（${ev}）` : ''}　金额单位：元　成员金额=垫付合计　生成：${nowStr}`],
-    ['队伍', '成员', ...CATEGORIES.map((c) => `${c.num}${c.zh}`), '个人合计']];
+    ['队伍', '成员', ...cats.map((c) => `${c.num}${c.name || c.zh}`), '个人合计']];
   const blocks = []; // 每队+全项目块 { first: 首行 aoa idx, subR: 小计行 aoa idx }
   for (const t of teams) {
     const tRows = rows.filter((x) => x.team_id === t.id);
     const roster = (members || []).filter((m) => m.team_id === t.id);
     if (!roster.length && !tRows.length) continue;
-    const ownerTot = ownerSum(tRows);
+    const ownerTot = ownerSum(tRows, cats);
     // 行序：名单在前（未认领也列）、其余 owner（如公用"队伍"）按行录入先后追加
     const lines = [...roster.map((m) => m.name)];
     for (const nm of ownerTot.keys()) if (!lines.includes(nm)) lines.push(nm);
@@ -233,7 +235,7 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
       const nm = lines[i];
       // 队行不含零散票据（服务端 400），⑥列对队伍恒 0 —— 与"无记录类别显 0"同风格，不做特判
       aoa.push([i === 0 ? cellSafe(t.name) : '', cellSafe(nm === '队伍' ? '队伍（公用耗材）' : nm),
-        ...(ownerTot.get(nm) || NZERO())]);
+        ...(ownerTot.get(nm) || NZERO(cats))]);
     }
     const subR = aoa.length; // 小计行将占此 aoa idx
     blocks.push({ first, subR });
@@ -242,11 +244,11 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
   }
   // 全项目统一支付块（含⑥零散票据）：紧随队伍块、先于总计行（block 结构同队伍 → 公式自动覆盖）
   if (projRows.length) {
-    const ownerTot = ownerSum(projRows);
+    const ownerTot = ownerSum(projRows, cats);
     const first = aoa.length;
     let firstLine = true;
     for (const nm of ownerTot.keys()) {
-      aoa.push([firstLine ? cellSafe('全项目统一支付') : '', cellSafe(nm), ...(ownerTot.get(nm) || NZERO())]);
+      aoa.push([firstLine ? cellSafe('全项目统一支付') : '', cellSafe(nm), ...(ownerTot.get(nm) || NZERO(cats))]);
       firstLine = false;
     }
     const subR = aoa.length;
@@ -308,7 +310,7 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
       { t: 'n', f: `=SUM(${st.groupTotals.map((g) => `${HC}${g.r + 1}`).join(',')})` };
     if (st.checkR >= 0 && grandR >= 0) {
       // 汇总表②车票列字母 = moneyLo + catIdx('train')（reg 是第 0 类，train=1 → D）
-      const trainColL = L(moneyLo + catIdx('train'));
+      const trainColL = L(moneyLo + catIdx('train', cats));
       wsTr[XLSX.utils.encode_cell({ r: st.checkR, c: st.moneyCol })] =
         { t: 'n', f: `=ROUND(${HC}${st.grandR + 1}-'${sumSheetName}'!${trainColL}${grandR + 1},2)` };
     }
@@ -325,7 +327,7 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
     const mOrder = new Map((members || []).filter((m) => m.team_id === t.id).map((m, i) => [m.name, i]));
     const rankOf = (nm) => (nm === '队伍' ? 9e8 : (mOrder.has(nm) ? mOrder.get(nm) : 5e8));
     const sorted = [...tRows].sort((a, b) => rankOf(a.owner_name) - rankOf(b.owner_name) || a.id - b.id);
-    const { aoaT, merges, subs, maxCols } = detailArrays(sorted, attsByRow);
+    const { aoaT, merges, subs, maxCols } = detailArrays(sorted, attsByRow, cats);
     const grandR = aoaT.length;
     aoaT.push(['本队总计（五类之和）']);
     merges.push({ s: { r: grandR, c: 0 }, e: { r: grandR, c: Math.max(0, maxCols - 2) } });
@@ -351,7 +353,7 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
 
   // ---------- 全项目统一支付 sheet（项目级行明细：统一垫付＋⑥零散票据，不属任何队伍；涵盖的人见各行「统一支付范围」列）----------
   if (projRows.length) {
-    const { aoaT, merges, subs, maxCols } = detailArrays([...projRows].sort((a, b) => a.id - b.id), attsByRow);
+    const { aoaT, merges, subs, maxCols } = detailArrays([...projRows].sort((a, b) => a.id - b.id), attsByRow, cats);
     const grandR = aoaT.length;
     aoaT.push(['全项目统一支付总计']);
     merges.push({ s: { r: grandR, c: 0 }, e: { r: grandR, c: Math.max(0, maxCols - 2) } });
@@ -378,23 +380,24 @@ export function buildExpenseWorkbook({ project, teams, members, rows, atts }) {
   const attAoa = [['队伍', '分类', '成员', '附件槽位', '文件名', '大小']];
   const pushAttLines = (tlabel, catRows) => {
     for (const x of catRows) {
-      const cf = CATEGORIES[catIdx(x.category)];
+      const cf = cats[catIdx(x.category, cats)];
       const list = attsByRow.get(x.id) || [];
       if (!list.length) {
         attAoa.push([tlabel, `${cf.num}${cf.zh}`, cellSafe(x.owner_name), '', '（该行无附件）', '']);
         continue;
       }
       for (const a of list) {
-        attAoa.push([tlabel, `${cf.num}${cf.zh}`, cellSafe(x.owner_name), slotLabel(x.category, a.slot), cellSafe(a.orig_name), fmtBytes(a.size)]);
+        const slot = slotsOfCategory(cf).find((s) => s.key === a.slot)?.label || a.slot;
+        attAoa.push([tlabel, `${cf.num}${cf.name || cf.zh}`, cellSafe(x.owner_name), slot, cellSafe(a.orig_name), fmtBytes(a.size)]);
       }
     }
   };
   for (const t of teams) {
-    for (const c of CATEGORIES) {
+    for (const c of cats) {
       pushAttLines(cellSafe(t.name), rows.filter((x) => x.team_id === t.id && x.category === c.key));
     }
   }
-  for (const c of CATEGORIES) {
+  for (const c of cats) {
     pushAttLines('全项目统一支付', projRows.filter((x) => x.category === c.key));
   }
   if (attAoa.length === 1) attAoa.push(['（暂无记录）']);

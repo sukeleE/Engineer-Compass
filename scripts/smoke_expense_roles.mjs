@@ -34,6 +34,7 @@ const expect = (path, status, opts = {}) => req(path, opts)
   .then((out) => ({ ok: out.res.status === status, got: out.res.status, data: out.data }));
 
 let db;
+let got;
 try {
   const register = async (key, nick, real) => {
     const user = await api('/auth/register', {
@@ -133,12 +134,68 @@ try {
     body: { name: `导入名单${stamp}`, event: '导入测试', teams: preview.teams },
   });
   const importedPayload = await api(`/expense/o/${imported.code}`, { token: primary.token });
-  ok('创建项目时一次写入队伍与成员',
+  ok('创建项目时一次写入队伍与成员，导入队伍不自动指定队长',
     importedPayload.teams.length === 2 && importedPayload.members.length === 4
-      && importedPayload.teams.every((t) => Number(t.leader_user_id) === Number(primary.user.id)));
+      && importedPayload.teams.every((t) => t.leader_user_id == null && !t.leader_name));
   await api(`/expense/${imported.id}`, { method: 'DELETE', token: primary.token });
 
-  let got = await expect(`/expense/o/${code}/team`, 403, {
+  const customProject = await api('/expense', {
+    method: 'POST', token: primary.token,
+    body: {
+      name: `自定义模板${stamp}`, event: '模板测试',
+      template: {
+        preset: 'custom',
+        categories: [{ name: '签证费', fields: ['date', 'item', 'note'], slots: ['invoice', 'payProof'] }],
+      },
+    },
+  });
+  await api(`/expense/${customProject.id}`, {
+    method: 'PATCH', token: primary.token,
+    body: { template: { preset: 'travel', categories: [{ key: 'train' }, { key: 'hotel' }, { key: 'mail' }] } },
+  });
+  const travelPayload = await api(`/expense/o/${customProject.code}`, { token: primary.token });
+  ok('项目无费用记录时可在设置中切换报销模板',
+    travelPayload.project.template.preset === 'travel'
+      && travelPayload.categories.map((c) => c.key).join(',') === 'train,hotel,mail');
+
+  await api(`/expense/${customProject.id}`, {
+    method: 'PATCH', token: primary.token,
+    body: {
+      template: {
+        preset: 'custom',
+        categories: [{ name: '签证费', fields: ['date', 'item', 'note'], slots: ['invoice', 'payProof'] }],
+      },
+    },
+  });
+  const customPayload = await api(`/expense/o/${customProject.code}`, { token: primary.token });
+  const customCategory = customPayload.categories.find((c) => c.name === '签证费');
+  ok('自定义模板可在项目设置中配置费用类别和字段', !!customCategory
+    && customCategory.fields.some((f) => f.key === '日期')
+    && customCategory.fields.some((f) => f.key === '事项')
+    && customCategory.slots.length === 2);
+  const customRow = await api(`/expense/o/${customProject.code}/row`, {
+    method: 'POST', token: primary.token,
+    body: {
+      project_pay: true, category: customCategory.key, owner_name: '主负责人',
+      data: { 金额: 88, 日期: '2026-12-04', 事项: '签证办理', 备注: '测试' },
+    },
+  });
+  ok('自定义费用类别可写入动态字段', Number(customRow.row.data.金额) === 88 && customRow.row.data.事项 === '签证办理');
+  got = await expect(`/expense/o/${customProject.code}/row`, 400, {
+    method: 'POST', token: primary.token,
+    body: { project_pay: true, category: 'reg', owner_name: '主负责人', data: { 金额: 1 } },
+  });
+  ok('未启用的内置类别会被模板拦截', got.ok);
+  got = await expect(`/expense/${customProject.id}`, 409, {
+    method: 'PATCH', token: primary.token,
+    body: { template: { preset: 'travel', categories: [{ key: 'train' }] } },
+  });
+  ok('已有费用记录后不能修改模板', got.ok);
+  const customExport = await fetch(`${BASE}/expense/o/${customProject.code}/export/xlsx`);
+  ok('自定义模板仍可导出 Excel', customExport.ok && (await customExport.arrayBuffer()).byteLength > 3000);
+  await api(`/expense/${customProject.id}`, { method: 'DELETE', token: primary.token });
+
+  got = await expect(`/expense/o/${code}/team`, 403, {
     method: 'POST', token: outsider.token, body: { name: '越权小队' },
   });
   ok('未开放自建时，组员不能创建小队', got.ok);

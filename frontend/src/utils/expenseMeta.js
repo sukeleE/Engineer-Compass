@@ -101,6 +101,96 @@ export const SLOTS = {
 
 export const YN_VALUES = ['', '是', '否'];
 
+export const EXPENSE_PRESETS = [
+  { key: 'full', name: '完整费用报销', desc: '报名、交通、住宿、邮寄、物料和零散票据', categories: ['reg', 'train', 'hotel', 'mail', 'prop', 'misc'] },
+  { key: 'travel', name: '差旅报销', desc: '车票、住宿和邮寄', categories: ['train', 'hotel', 'mail'] },
+  { key: 'event', name: '参赛报名与行程', desc: '报名费、车票和住宿', categories: ['reg', 'train', 'hotel'] },
+  { key: 'material', name: '物料与邮寄', desc: '耗材道具和邮寄费', categories: ['prop', 'mail'] },
+  { key: 'custom', name: '自定义模板', desc: '自行选择费用类别和录入字段', categories: [] },
+];
+
+export const CUSTOM_FIELD_OPTIONS = [
+  { key: 'date', label: '日期' },
+  { key: 'item', label: '报销事项' },
+  { key: 'merchant', label: '商家/收款方' },
+  { key: 'quantity', label: '数量' },
+  { key: 'unit', label: '单位' },
+  { key: 'unitPrice', label: '单价' },
+  { key: 'note', label: '备注' },
+];
+
+export const CUSTOM_SLOT_OPTIONS = [
+  { key: 'invoice', label: '发票/票据' },
+  { key: 'invoiceCheck', label: '发票查验' },
+  { key: 'payProof', label: '付款凭证' },
+  { key: 'orderShot', label: '订单/购买截图' },
+  { key: 'other', label: '其他凭证' },
+];
+
+const CUSTOM_FIELD_KEY_BY_LABEL = {
+  日期: 'date',
+  事项: 'item',
+  商家: 'merchant',
+  数量: 'quantity',
+  单位: 'unit',
+  单价: 'unitPrice',
+  备注: 'note',
+};
+
+export function expenseTemplateForm(template) {
+  const source = template && typeof template === 'object' ? template : {};
+  const preset = EXPENSE_PRESETS.some((item) => item.key === source.preset) ? source.preset : 'full';
+  const categories = preset === 'custom'
+    ? (source.categories || []).map((category) => ({
+      name: String(category.name || '').slice(0, 20),
+      fields: (category.fields || [])
+        .map((field) => CUSTOM_FIELD_KEY_BY_LABEL[field?.key || field])
+        .filter((key) => CUSTOM_FIELD_OPTIONS.some((option) => option.key === key)),
+      slots: (category.slots || [])
+        .map((slot) => slot?.key || slot)
+        .filter((key) => CUSTOM_SLOT_OPTIONS.some((option) => option.key === key)),
+    })).filter((category) => category.name)
+    : [];
+  return { preset, categories };
+}
+
+export function expenseTemplateIssue(preset, categories) {
+  if (preset !== 'custom') return '';
+  if (!categories?.length) return '自定义模板至少添加一个费用类别';
+  if (categories.some((category) => !String(category.name || '').trim())) return '请填写自定义费用类别名称';
+  const names = categories.map((category) => String(category.name || '').trim());
+  if (new Set(names).size !== names.length) return '自定义费用类别名称不能重复';
+  return '';
+}
+
+export function buildExpenseTemplate(preset, categories) {
+  const selected = EXPENSE_PRESETS.find((item) => item.key === preset) || EXPENSE_PRESETS[0];
+  if (selected.key === 'custom') {
+    return {
+      preset: 'custom',
+      categories: (categories || []).map((category) => ({
+        name: String(category.name || '').trim(),
+        fields: (category.fields || []).filter((key) => CUSTOM_FIELD_OPTIONS.some((option) => option.key === key)),
+        slots: (category.slots || []).filter((key) => CUSTOM_SLOT_OPTIONS.some((option) => option.key === key)),
+      })),
+    };
+  }
+  return { preset: selected.key, categories: selected.categories.map((key) => ({ key })) };
+}
+
+export function fieldsForCategory(category) {
+  return category?.fields?.length ? category.fields : (FIELDS[category?.key] || []);
+}
+
+export function slotsForCategory(category) {
+  return category?.slots?.length ? category.slots : (SLOTS[category?.key] || []);
+}
+
+export function moneyForCategory(category, data) {
+  const number = Number(data?.[category?.sumKey || '金额']);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
 export function slotLabel(cat, slot) {
   return SLOTS[cat]?.find((s) => s.key === slot)?.label || slot;
 }

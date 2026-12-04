@@ -102,6 +102,170 @@ export const SLOTS = {
 
 export const YN_VALUES = ['', '是', '否'];
 
+export const EXPENSE_PRESETS = [
+  { key: 'full', name: '完整费用报销', categories: ['reg', 'train', 'hotel', 'mail', 'prop', 'misc'] },
+  { key: 'travel', name: '差旅报销', categories: ['train', 'hotel', 'mail'] },
+  { key: 'event', name: '参赛报名与行程', categories: ['reg', 'train', 'hotel'] },
+  { key: 'material', name: '物料与邮寄', categories: ['prop', 'mail'] },
+  { key: 'custom', name: '自定义模板', categories: [] },
+];
+
+const NUMERALS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
+const CUSTOM_FIELDS = {
+  date: { key: '日期', label: '日期', type: 'date' },
+  item: { key: '事项', label: '报销事项', type: 'text', max: 60 },
+  merchant: { key: '商家', label: '商家/收款方', type: 'text', max: 40 },
+  quantity: { key: '数量', label: '数量', type: 'text', max: 20 },
+  unit: { key: '单位', label: '单位', type: 'text', max: 10 },
+  unitPrice: { key: '单价', label: '单价(元)', type: 'money' },
+  note: { key: '备注', label: '备注', type: 'textarea' },
+};
+const CUSTOM_SLOTS = {
+  invoice: { key: 'invoice', label: '发票/票据' },
+  invoiceCheck: { key: 'invoiceCheck', label: '发票查验' },
+  payProof: { key: 'payProof', label: '付款凭证' },
+  orderShot: { key: 'orderShot', label: '订单/购买截图' },
+  other: { key: 'other', label: '其他凭证' },
+};
+
+export function categoryOf(categories, key) {
+  return (categories || []).find((category) => category.key === key) || null;
+}
+
+export function fieldsOfCategory(category) {
+  if (!category) return [];
+  return Array.isArray(category.fields) && category.fields.length
+    ? category.fields
+    : (FIELDS[category.key] || []);
+}
+
+export function slotsOfCategory(category) {
+  if (!category) return [];
+  return Array.isArray(category.slots) && category.slots.length
+    ? category.slots
+    : (SLOTS[category.key] || []);
+}
+
+export function normalizeExpenseTemplate(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const preset = EXPENSE_PRESETS.some((item) => item.key === source.preset) ? source.preset : 'full';
+  const input = Array.isArray(source.categories) && source.categories.length
+    ? source.categories
+    : (EXPENSE_PRESETS.find((item) => item.key === preset)?.categories || [])
+      .map((key) => ({ key }));
+  const categories = [];
+  const seen = new Set();
+  for (const item of input.slice(0, 12)) {
+    if (item?.key && CAT_KEYS.includes(item.key)) {
+      if (seen.has(item.key)) continue;
+      const base = catMeta(item.key);
+      const category = {
+        key: base.key,
+        name: String(item.name || base.zh).trim().slice(0, 20) || base.zh,
+        num: NUMERALS[categories.length],
+        schema: 'builtin',
+        sumKey: base.sumKey,
+        fields: FIELDS[base.key],
+        slots: SLOTS[base.key],
+      };
+      seen.add(category.key);
+      categories.push(category);
+      continue;
+    }
+    const name = String(item?.name || '').trim().slice(0, 20);
+    if (!name) continue;
+    const key = `custom_${categories.length + 1}`;
+    if (seen.has(key)) continue;
+    const requested = Array.isArray(item.fields) ? item.fields : ['date', 'item', 'note'];
+    const optional = requested.map((field) => {
+      if (field && typeof field === 'object') {
+        const type = ['text', 'money', 'date', 'textarea', 'yn', 'multi'].includes(field.type) ? field.type : 'text';
+        const key = String(field.key || '').trim();
+        if (!key || key === '金额') return null;
+        return {
+          key,
+          label: String(field.label || key).trim().slice(0, 30),
+          type,
+          ...(field.max ? { max: Number(field.max) || undefined } : {}),
+        };
+      }
+      return CUSTOM_FIELDS[field];
+    }).filter(Boolean);
+    const fields = [
+      { key: '金额', label: '金额(元)', type: 'money' },
+      ...optional.filter((field) => field.key !== '金额'),
+    ];
+    if (!fields.some((field) => field.key === '统一支付范围')) {
+      fields.push({ key: '统一支付范围', label: '统一支付范围', type: 'multi', max: 200 });
+    }
+    const slotKeys = Array.isArray(item.slots) && item.slots.length ? item.slots : ['invoice', 'payProof'];
+    const slots = slotKeys.map((slot) => {
+      if (slot && typeof slot === 'object') {
+        const key = String(slot.key || '').trim();
+        return key ? { key, label: String(slot.label || key).trim().slice(0, 30) } : null;
+      }
+      return CUSTOM_SLOTS[slot];
+    }).filter(Boolean);
+    categories.push({
+      key,
+      name,
+      num: NUMERALS[categories.length],
+      schema: 'custom',
+      sumKey: '金额',
+      fields,
+      slots: slots.length ? slots : [CUSTOM_SLOTS.invoice, CUSTOM_SLOTS.payProof],
+    });
+    seen.add(key);
+  }
+  if (!categories.length) {
+    return normalizeExpenseTemplate({ preset: 'full', categories: EXPENSE_PRESETS[0].categories.map((key) => ({ key })) });
+  }
+  return { preset, categories };
+}
+
+export function expenseTemplateOfProject(project) {
+  if (!project) return normalizeExpenseTemplate(null);
+  if (project.template && typeof project.template === 'object') {
+    return normalizeExpenseTemplate(project.template);
+  }
+  let raw = null;
+  try { raw = project.template_json ? JSON.parse(project.template_json) : null; } catch { raw = null; }
+  return normalizeExpenseTemplate(raw);
+}
+
+export function categoriesOfProject(project) {
+  return expenseTemplateOfProject(project).categories;
+}
+
+export function normDataForCategory(category, raw) {
+  if (!category) return { ok: false, error: '费用类别不存在' };
+  const rawObj = raw && typeof raw === 'object' ? raw : {};
+  const data = {};
+  const warnings = [];
+  for (const field of fieldsOfCategory(category)) {
+    const value = rawObj[field.key];
+    if (field.type === 'money') {
+      if (value === '' || value === null || value === undefined) {
+        data[field.key] = '';
+        continue;
+      }
+      const number = Math.round(Number(value) * 100) / 100;
+      if (!Number.isFinite(number) || number < 0) return { ok: false, error: `「${field.label}」格式不正确` };
+      data[field.key] = number;
+    } else if (field.type === 'yn') {
+      data[field.key] = YN_VALUES.includes(String(value ?? '')) ? String(value ?? '') : '';
+    } else {
+      data[field.key] = String(value ?? '').trim().slice(0, field.max || TYPE_MAX[field.type] || 40);
+    }
+  }
+  return { ok: true, data, warnings };
+}
+
+export function sumMoneyForCategory(category, dataObj) {
+  const number = Number(dataObj?.[category?.sumKey || '金额']);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
 const TYPE_MAX = { text: 40, textarea: 200, money: 14, yn: 2 };
 
 export function slotLabel(cat, slot) {

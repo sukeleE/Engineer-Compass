@@ -20,7 +20,9 @@ const selfAliases = (u) => new Set(
   [u?.username, u?.nickname, u?.real_name, displayNameOf(u)].filter(Boolean).map((x) => String(x).trim())
 );
 import {
-  CAT_KEYS, SLOTS, normData, safeParseData, sanitizeName, mimeByExt, isInlineMime, catMeta,
+  CAT_KEYS, SLOTS, safeParseData, sanitizeName, mimeByExt, isInlineMime, catMeta,
+  categoriesOfProject, categoryOf, fieldsOfCategory, normalizeExpenseTemplate, expenseTemplateOfProject,
+  normDataForCategory, slotsOfCategory, sumMoneyForCategory,
 } from '../lib/expenseMeta.js';
 import { buildZip } from '../lib/zipStore.js';
 import { buildExpenseWorkbook } from '../lib/expenseExcel.js';
@@ -140,6 +142,8 @@ function attsOf(rowId) {
 function projectPayload(code, ctx = null) {
   const p = loadProject(code);
   if (!p) return null;
+  const template = expenseTemplateOfProject(p);
+  const categories = template.categories;
   const teams = db.prepare(
     'SELECT id, name, ord, leader_user_id, leader_name FROM expense_team WHERE project_id = ? ORDER BY ord, id'
   ).all(p.id);
@@ -156,8 +160,9 @@ function projectPayload(code, ctx = null) {
   return {
     project: {
       id: p.id, name: p.name, event: p.event, code: p.code, status: p.status,
-      allow_member_teams: !!p.allow_member_teams, create_time: p.create_time,
+      allow_member_teams: !!p.allow_member_teams, template, create_time: p.create_time,
     },
+    categories,
     me: {
       role: ctx?.role || 'guest',
       member: ctx?.member || null,
@@ -302,8 +307,9 @@ o.post('/:code/row', (req, res) => {
   const { p, ctx } = got;
   const body = req.body || {};
   const category = String(body.category || '');
-  if (!CAT_KEYS.includes(category)) return res.status(400).json({ error: '费用类别不正确' });
-  const norm = normData(category, body.data);
+  const categoryConfig = categoryOf(categoriesOfProject(p), category);
+  if (!categoryConfig) return res.status(400).json({ error: '费用类别不正确或当前模板未启用' });
+  const norm = normDataForCategory(categoryConfig, body.data);
   if (!norm.ok) return res.status(400).json({ error: norm.error });
   const data = norm.data;
 
@@ -411,7 +417,9 @@ o.put('/:code/row/:rid', (req, res) => {
   const { p, ctx, row } = got;
   const err = rowWriteError(ctx, p, row);
   if (err) return res.status(err.status).json({ error: err.error });
-  const norm = normData(row.category, (req.body || {}).data);
+  const categoryConfig = categoryOf(categoriesOfProject(p), row.category);
+  if (!categoryConfig) return res.status(400).json({ error: '该记录的费用类别已不在当前模板中' });
+  const norm = normDataForCategory(categoryConfig, (req.body || {}).data);
   if (!norm.ok) return res.status(400).json({ error: norm.error });
   const data = norm.data;
   if (row.category === 'prop') {
@@ -467,7 +475,7 @@ const upload = multer({
   limits: { fileSize: MAX_FILE + 1 }, // busboy 等值即触发 limit → +1（同 resource.js 注释）
   defParamCharset: 'utf8',             // 中文文件名防 latin1 乱码
 });
-const slotsOfCat = (cat) => (SLOTS[cat] || []).map((s) => s.key);
+const slotsOfCat = (project, cat) => slotsOfCategory(categoryOf(categoriesOfProject(project), cat)).map((s) => s.key);
 // 身份 + 行归属 + 槽位合法性预检（乘数层 error mw 负责 multer 错误文案）
 function gateUpload(req, res, next) {
   const got = loadRowForWrite(req, res);
@@ -476,7 +484,7 @@ function gateUpload(req, res, next) {
   const err = rowWriteError(ctx, p, row);
   if (err) return res.status(err.status).json({ error: err.error });
   const slot = String(req.query.slot || '');
-  if (!slotsOfCat(row.category).includes(slot)) return res.status(400).json({ error: '附件槽位不正确' });
+  if (!slotsOfCat(p, row.category).includes(slot)) return res.status(400).json({ error: '附件槽位不正确或当前模板已停用' });
   req.p = p; // 上传 handler 解构 {p, ctx, row, attSlot, attDir}
   req.ctx = ctx;
   req.row = row;
@@ -602,9 +610,10 @@ o.get('/:code/export/zip', (req, res) => {
     if (total > 400 * 1024 * 1024) {
       return res.status(413).json({ error: '附件总量过大，请逐个下载' });
     }
-    const cat = SLOTS[a.category].find((s) => s.key === a.slot)?.label || a.slot;
+    const category = categoryOf(categoriesOfProject(p), a.category);
+    const cat = slotsOfCategory(category).find((s) => s.key === a.slot)?.label || a.slot;
     // ZIP 目录按分类文件夹（CATEGORIES.folder 驱动：01报名费…06零散票据 —— ⑥仅项目级行会出现）
-    const folder = catMeta(a.category)?.folder || '其他';
+    const folder = catMeta(a.category)?.folder || `${category?.num || ''}${category?.name || '其他费用'}`;
     entries.push({
       name: `${sanitizeName(folder, 30)}/${a.row_id}-${sanitizeName(cat, 40)}-${sanitizeName(a.owner_name, 20)}-${sanitizeName(a.orig_name, 90)}`,
       data: buf,
@@ -626,7 +635,9 @@ o.get('/:code/export/xlsx', (req, res) => {
   const members = db.prepare('SELECT id, team_id, name FROM expense_member WHERE project_id = ? ORDER BY ord, id').all(p.id);
   const rows = db.prepare('SELECT id, team_id, category, owner_name, data FROM expense_row WHERE project_id = ? ORDER BY team_id, id').all(p.id);
   const atts = db.prepare('SELECT row_id, slot, orig_name, size FROM expense_attach WHERE project_id = ?').all(p.id);
-  const buf = buildExpenseWorkbook({ project: p, teams, members, rows, atts });
+  const buf = buildExpenseWorkbook({
+    project: p, teams, members, rows, atts, categories: categoriesOfProject(p),
+  });
   const fname = sanitizeName(`${p.name}-报销汇总`, 80) + '.xlsx';
   res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.set('Content-Disposition', `attachment; filename="download.xlsx"; filename*=UTF-8''${encodeURIComponent(fname)}`);
@@ -723,7 +734,11 @@ o.post('/:code/vision/upload', (req, res, next) => {
   (async () => {
     const p = loadProject(req.params.code);
     const category = String((req.body || {}).category || '');
-    if (!CAT_KEYS.includes(category)) return res.status(400).json({ error: '费用类别不正确' });
+    const categoryConfig = categoryOf(categoriesOfProject(p), category);
+    if (!categoryConfig) return res.status(400).json({ error: '费用类别不正确或当前模板未启用' });
+    if (categoryConfig.schema !== 'builtin') {
+      return res.status(400).json({ error: '自定义费用类别暂不支持票面识别，请手动填写' });
+    }
     if (!req.file) return res.status(400).json({ error: '未收到文件（multipart 字段名 file）' });
     const kind = recognizeKindOf(req.file.originalname);
     if (!kind) return res.status(400).json({ error: '仅支持图片（jpg/png/webp/gif/bmp）或 PDF 识别' });
@@ -741,6 +756,10 @@ o.post('/:code/row/:rid/file/:fid/recognize', (req, res, next) => {
     const { p, ctx, row } = got;
     const err = rowWriteError(ctx, p, row); // 行归属口径与上传完全一致：member 仅自己名下；closed 成员拦、owner 放
     if (err) return res.status(err.status).json({ error: err.error });
+    const categoryConfig = categoryOf(categoriesOfProject(p), row.category);
+    if (!categoryConfig || categoryConfig.schema !== 'builtin') {
+      return res.status(400).json({ error: '自定义费用类别暂不支持票面识别，请手动填写' });
+    }
     const fid = intParam(req.params.fid);
     const att = fid
       ? db.prepare('SELECT * FROM expense_attach WHERE id = ? AND row_id = ? AND project_id = ?').get(fid, row.id, p.id)
@@ -814,6 +833,7 @@ r.post('/', (req, res) => {
   const name = String((req.body || {}).name || '').trim().slice(0, 40);
   if (!name) return res.status(400).json({ error: '请填写项目名称' });
   const event = String((req.body || {}).event || '').trim().slice(0, 60);
+  const template = normalizeExpenseTemplate((req.body || {}).template);
   const roster = normalizeRosterTeams((req.body || {}).teams);
   const leaderName = displayNameOf(req.user).slice(0, 40);
   const aliases = selfAliases(req.user);
@@ -822,8 +842,8 @@ r.post('/', (req, res) => {
     const code = genInviteCode();
     db.exec('BEGIN');
     try {
-      const ins = db.prepare('INSERT INTO expense_project (owner, name, event, code) VALUES (?,?,?,?)')
-        .run(String(req.user.id), name, event, code);
+      const ins = db.prepare('INSERT INTO expense_project (owner, name, event, code, template_json) VALUES (?,?,?,?,?)')
+        .run(String(req.user.id), name, event, code, JSON.stringify(template));
       const pid = Number(ins.lastInsertRowid);
       const teamInsert = db.prepare(
         'INSERT INTO expense_team (project_id, name, ord, leader_user_id, leader_name) VALUES (?,?,?,?,?)'
@@ -834,7 +854,7 @@ r.post('/', (req, res) => {
       let memberOrd = 0;
       for (let ti = 0; ti < roster.teams.length; ti++) {
         const team = roster.teams[ti];
-        const teamInfo = teamInsert.run(pid, team.name, ti + 1, Number(req.user.id), leaderName);
+        const teamInfo = teamInsert.run(pid, team.name, ti + 1, null, '');
         const tid = Number(teamInfo.lastInsertRowid);
         for (const member of team.members) {
           memberOrd += 1;
@@ -849,7 +869,11 @@ r.post('/', (req, res) => {
       });
       return res.status(201).json({
         id: pid, code, name, event, status: 'open',
-        teams: roster.teams.map((team, index) => ({ id: undefined, name: team.name, ord: index + 1, leader_name: leaderName })),
+        template,
+        categories: template.categories,
+        teams: roster.teams.map((team, index) => ({
+          id: undefined, name: team.name, ord: index + 1, leader_user_id: null, leader_name: '',
+        })),
         roster: {
           total_teams: roster.teams.length,
           total_members: roster.total_members,
@@ -971,6 +995,7 @@ r.patch('/:id', (req, res) => {
   if (!p) return;
   const body = req.body || {};
   let name = p.name, event = p.event, status = p.status, allowMemberTeams = !!p.allow_member_teams;
+  let templateJson = p.template_json || '';
   if (body.name !== undefined) {
     name = String(body.name).trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: '项目名称不能为空' });
@@ -984,12 +1009,20 @@ r.patch('/:id', (req, res) => {
     if (typeof body.allow_member_teams !== 'boolean') return res.status(400).json({ error: 'allow_member_teams 需为布尔值' });
     allowMemberTeams = body.allow_member_teams;
   }
+  if (body.template !== undefined) {
+    const rowCount = db.prepare('SELECT COUNT(*) AS n FROM expense_row WHERE project_id = ?').get(p.id).n;
+    if (rowCount > 0) return res.status(409).json({ error: '项目已有费用记录，不能修改费用模板' });
+    templateJson = JSON.stringify(normalizeExpenseTemplate(body.template));
+  }
   db.prepare(`UPDATE expense_project
-      SET name = ?, event = ?, status = ?, allow_member_teams = ?, update_time = datetime('now','localtime')
+      SET name = ?, event = ?, status = ?, allow_member_teams = ?, template_json = ?, update_time = datetime('now','localtime')
       WHERE id = ?`)
-    .run(name, event, status, allowMemberTeams ? 1 : 0, p.id);
-  ownerAudit(req, 'expense-update', name, { pid: p.id, status, allow_member_teams: allowMemberTeams });
-  res.json({ id: p.id, name, event, status, allow_member_teams: allowMemberTeams });
+    .run(name, event, status, allowMemberTeams ? 1 : 0, templateJson, p.id);
+  ownerAudit(req, 'expense-update', name, { pid: p.id, status, allow_member_teams: allowMemberTeams, template_changed: body.template !== undefined });
+  res.json({
+    id: p.id, name, event, status, allow_member_teams: allowMemberTeams,
+    template: normalizeExpenseTemplate(JSON.parse(templateJson || 'null')),
+  });
 });
 
 // DELETE /api/expense/:id —— 删项目（清整目录 + DB 级联）

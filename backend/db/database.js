@@ -66,6 +66,7 @@ migCol('user', 'admin_perms', "ALTER TABLE user ADD COLUMN admin_perms TEXT DEFA
 migCol('share_post', 'is_ghost', 'ALTER TABLE share_post ADD COLUMN is_ghost INTEGER DEFAULT 0'); // 1=幽灵帖（仅幽灵用户可见）
 migCol('expense_member', 'is_owner', 'ALTER TABLE expense_member ADD COLUMN is_owner INTEGER DEFAULT 0'); // 1=负责人本人的队员身份（登录占用、不可被队员认领）
 migCol('expense_project', 'allow_member_teams', 'ALTER TABLE expense_project ADD COLUMN allow_member_teams INTEGER NOT NULL DEFAULT 0');
+migCol('expense_project', 'template_json', "ALTER TABLE expense_project ADD COLUMN template_json TEXT NOT NULL DEFAULT ''");
 migCol('expense_team', 'leader_user_id', 'ALTER TABLE expense_team ADD COLUMN leader_user_id INTEGER');
 migCol('expense_team', 'leader_name', "ALTER TABLE expense_team ADD COLUMN leader_name TEXT NOT NULL DEFAULT ''");
 db.exec(`CREATE TABLE IF NOT EXISTS expense_project_manager (

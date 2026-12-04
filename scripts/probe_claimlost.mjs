@@ -95,7 +95,7 @@ const stamp = Date.now().toString().slice(-8);
 const EMAIL = `probe_claimlost_${stamp}@test.dev`;
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
-let browser = null, P = 0, C = '', ta = '', uid = 0, ownerUser = null;
+let browser = null, P = 0, C = '', P2 = 0, C2 = '', ta = '', uid = 0, ownerUser = null;
 
 try {
   await waitUp(`${API}/health`);
@@ -206,6 +206,22 @@ try {
   await ownerCard.waitFor({ timeout: 10000 });
   ok('负责人大厅显示报销项目卡片', true);
   await page.getByRole('button', { name: '＋ 创建报销项目' }).click();
+  const createDialog = page.locator('.el-dialog:visible');
+  const templateCards = createDialog.locator('.template-card');
+  const templateNames = await templateCards.allTextContents();
+  ok('创建项目弹窗显示 4 个预设模板和自定义模板',
+    await templateCards.count() === 5
+      && ['完整费用报销', '差旅报销', '参赛报名与行程', '物料与邮寄', '自定义模板']
+        .every((name) => templateNames.some((text) => text.includes(name))));
+  await templateCards.filter({ hasText: '自定义模板' }).click();
+  await createDialog.getByRole('button', { name: '＋ 添加自定义费用类别' }).click();
+  const customTemplateCard = createDialog.locator('.custom-template-card').first();
+  const customTemplateName = customTemplateCard.getByRole('textbox', { name: '费用类别名称，如：签证费' });
+  await customTemplateName.fill('签证费');
+  await customTemplateCard.locator('.el-checkbox').filter({ hasText: '商家/收款方' }).click();
+  ok('自定义模板可添加费用类别并选择填写字段',
+    await customTemplateName.inputValue() === '签证费'
+      && await customTemplateCard.locator('.el-checkbox.is-checked').filter({ hasText: '商家/收款方' }).count() === 1);
   await page.locator('.el-dialog:visible input[type="file"]').setInputFiles(rosterPath);
   const rosterPreview = page.locator('.el-dialog:visible .roster-preview');
   await rosterPreview.waitFor({ timeout: 15000 });
@@ -224,6 +240,37 @@ try {
   await page.getByText('允许组员自建小队').waitFor({ timeout: 10000 });
   await page.getByText('项目负责人', { exact: true }).waitFor({ timeout: 10000 });
   ok('项目设置显示自建小队开关与负责人管理', true);
+  await page.getByText('报销模板已锁定', { exact: false }).waitFor({ timeout: 10000 });
+  ok('已有费用记录时项目设置锁定报销模板', true);
+
+  const settingsProject = await api('/expense', {
+    method: 'POST', token: ta,
+    body: {
+      name: '模板设置探针',
+      template: { preset: 'travel', categories: [{ key: 'train' }, { key: 'hotel' }, { key: 'mail' }] },
+    },
+  });
+  P2 = Number(settingsProject.id);
+  C2 = settingsProject.code;
+  await page.goto(`${WEB}/expense/${C2}`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /项目设置/ }).click();
+  const settingsTemplateCards = page.locator('.setting-template .template-card');
+  await settingsTemplateCards.first().waitFor({ timeout: 10000 });
+  ok('无费用记录的项目设置可编辑报销模板', await settingsTemplateCards.count() === 5);
+  await settingsTemplateCards.filter({ hasText: '自定义模板' }).click();
+  await page.locator('.setting-template').getByRole('button', { name: '＋ 添加自定义费用类别' }).click();
+  const settingCustomCard = page.locator('.setting-template .custom-template-card').first();
+  await settingCustomCard.getByRole('textbox', { name: '费用类别名称，如：签证费' }).fill('签证材料费');
+  await settingCustomCard.locator('.el-checkbox').filter({ hasText: '商家/收款方' }).click();
+  await page.getByRole('button', { name: '保存项目设置' }).click();
+  await page.locator('.el-message:has-text("项目设置已保存")').waitFor({ timeout: 10000 });
+  const updatedSettingsPayload = await api(`/expense/o/${C2}`, { token: ta });
+  ok('项目设置保存后费用模板和自定义字段即时生效',
+    updatedSettingsPayload.project.template.preset === 'custom'
+      && updatedSettingsPayload.categories.some((category) => category.name === '签证材料费'
+        && category.fields.some((field) => field.key === '商家')));
+  await api(`/expense/${P2}`, { method: 'DELETE', token: ta });
+  P2 = 0; C2 = '';
 
   ok('全程无未捕获的前端异常', pageErrors.length === 0);
   if (pageErrors.length) console.log(`      ↳ ${pageErrors.slice(0, 3).join(' | ')}`);

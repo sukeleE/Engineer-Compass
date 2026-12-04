@@ -561,6 +561,7 @@ CREATE TABLE IF NOT EXISTS expense_project (
   code        TEXT NOT NULL,                -- 邀请码（genInviteCode 唯一循环）
   status      TEXT DEFAULT 'open',          -- open 填报中 / closed 已截止（成员写操作 403）
   allow_member_teams INTEGER NOT NULL DEFAULT 0, -- 1=允许组员自建小队，创建者成为队长
+  template_json TEXT NOT NULL DEFAULT '',   -- 报销模板/费用类别配置（空=旧项目完整模板）
   create_time TEXT DEFAULT (datetime('now','localtime')),
   update_time TEXT DEFAULT (datetime('now','localtime'))
 );

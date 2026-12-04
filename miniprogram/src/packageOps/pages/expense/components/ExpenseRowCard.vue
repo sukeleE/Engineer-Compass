@@ -61,18 +61,19 @@ import { AI_UI_ENABLED } from '../../../../utils/features.js';
 import { confirm, toast } from '../../../../utils/guard.js';
 import { previewFile, previewImages } from '../../../../utils/preview.js';
 import { chooseInvoiceFile } from '../../../../utils/upload.js';
-import { FIELDS, SLOTS, catMeta, rowMoney, scopeTextOf } from '../../../utils/expenseMeta.js';
+import { fieldsForCategory, slotsForCategory, moneyForCategory, scopeTextOf } from '../../../utils/expenseMeta.js';
 
 const props = defineProps({
   row: { type: Object, required: true },
   code: { type: String, required: true },
+  category: { type: Object, default: null },
   editable: Boolean,
 });
 const emit = defineEmits(['edit', 'changed', 'edit-prefill', 'claim-lost']);
 
 const cat = props.row.category;
-const fields = FIELDS[cat] || [];
-const slots = SLOTS[cat] || [];
+const fields = fieldsForCategory(props.category);
+const slots = slotsForCategory(props.category);
 const scopeTxt = String(props.row.data?.['统一支付范围'] || '').trim();
 const isMulti = props.row.team_id == null || !!scopeTxt;
 const uploadingSlot = ref('');
@@ -124,7 +125,7 @@ async function removeAtt(a) {
 }
 
 async function removeRow() {
-  const zh = catMeta(cat)?.zh || cat;
+  const zh = props.category?.name || props.category?.zh || cat;
   const n = (props.row.atts || []).length;
   if (!(await confirm('删除这条' + zh + '记录' + (n ? '（含 ' + n + ' 个附件原件）' : '') + '？记录删除后不可恢复。', '删除记录'))) return;
   try {

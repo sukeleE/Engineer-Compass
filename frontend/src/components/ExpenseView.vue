@@ -114,6 +114,9 @@
         <el-form-item label="关联竞赛">
           <el-input v-model="form.event" maxlength="60" show-word-limit placeholder="选填" />
         </el-form-item>
+        <el-form-item label="报销模板">
+          <TemplateEditor v-model:preset="templatePreset" v-model:categories="customCategories" />
+        </el-form-item>
         <el-form-item label="分队伍名单">
           <input ref="rosterFileInput" type="file" accept=".xlsx,.xls,.csv" hidden @change="onRosterFile" />
           <div class="roster-import">
@@ -157,6 +160,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import auth from '../auth.js';
 import { api } from '../api.js';
+import { buildExpenseTemplate, expenseTemplateIssue } from '../utils/expenseMeta.js';
+import TemplateEditor from './expense/TemplateEditor.vue';
 
 const RECENT_KEY = 'expense_recent';
 const route = useRoute();
@@ -173,6 +178,8 @@ const creating = ref(false);
 const rosterFileInput = ref(null);
 const rosterLoading = ref(false);
 const roster = ref(null);
+const templatePreset = ref('full');
+const customCategories = ref([]);
 const form = reactive({ name: '', event: '' });
 
 const collectingCount = computed(() => ownerProjects.value.filter((p) => p.status === 'open').length);
@@ -234,15 +241,20 @@ function openCreate() {
   }
   form.name = '';
   form.event = '';
+  templatePreset.value = 'full';
+  customCategories.value = [];
   roster.value = null;
   createOpen.value = true;
 }
 
 async function createProject() {
   if (!form.name.trim()) return ElMessage.warning('请填写项目名称');
+  const templateIssue = expenseTemplateIssue(templatePreset.value, customCategories.value);
+  if (templateIssue) return ElMessage.warning(templateIssue);
   creating.value = true;
   try {
-    const project = await api.expenseCreate(form.name.trim(), form.event.trim(), roster.value?.teams || []);
+    const template = buildExpenseTemplate(templatePreset.value, customCategories.value);
+    const project = await api.expenseCreate(form.name.trim(), form.event.trim(), roster.value?.teams || [], template);
     ElMessage.success('项目已创建，邀请链接已生成');
     createOpen.value = false;
     goProject(project.code);
@@ -327,6 +339,18 @@ h2 { margin: 0 0 6px; font-size: 20px; }
 .loading-wrap { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--text-2); }
 .roster-import { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
 .roster-hint { color: var(--text-2); font-size: 12px; }
+.template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.template-card { text-align: left; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.template-card span { color: var(--text-2); font-size: 11.5px; line-height: 1.45; }
+.template-card.on { border-color: var(--primary); background: var(--primary-tint); }
+.template-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.custom-template-list { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.custom-template-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); display: flex; flex-direction: column; gap: 10px; }
+.custom-template-head { display: flex; gap: 8px; align-items: center; }
+.custom-template-head .el-input { flex: 1; }
+.custom-option-row { display: flex; gap: 10px; align-items: flex-start; }
+.custom-option-label { flex: none; width: 64px; color: var(--text-2); font-size: 12px; line-height: 24px; }
+.custom-option-row :deep(.el-checkbox-group) { line-height: 24px; }
 .roster-preview { margin-top: 10px; width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); }
 .roster-preview-head { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); font-size: 12.5px; }
 .roster-preview-head > span { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
@@ -345,5 +369,7 @@ h2 { margin: 0 0 6px; font-size: 20px; }
   .sc-num { font-size: 17px; }
   .tutorial-link { margin-left: 0; }
   .roster-preview-row { grid-template-columns: 1fr; gap: 3px; }
+  .template-grid { grid-template-columns: 1fr; }
+  .custom-option-row { flex-direction: column; gap: 3px; }
 }
 </style>

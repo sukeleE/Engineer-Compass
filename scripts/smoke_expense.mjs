@@ -502,7 +502,7 @@ try {
   vr = await visUp('票据.png', PNG_1x1, 'train'); vj = await vr.json();
   ok('匿名传图识别 403(先认领身份)', vr.status === 403 && String(vj.error).includes('认领'));
   vr = await visUp('票据.png', PNG_1x1, 'nope', M1); vj = await vr.json();
-  ok('非法类别传图识别 400(费用类别不正确)', vr.status === 400 && vj.error === '费用类别不正确');
+  ok('非法类别传图识别 400(费用类别不正确)', vr.status === 400 && String(vj.error).includes('费用类别不正确'));
   // PDF 支线（2026-09-10）：PNG 字节改名 .pdf 冒充 → 按 PDF 解析失败 → 400 可读文案（不是 500，离线确定）
   vr = await visUp('发票.pdf', PNG_1x1, 'train', M1); vj = await vr.json();
   ok('PDF 假字节(PNG 改名)识别 400(PDF 无法解析+给 hint)', vr.status === 400 && String(vj.error).includes('PDF 无法解析') && String(vj.hint || '').length > 4);

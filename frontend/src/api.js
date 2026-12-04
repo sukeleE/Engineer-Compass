@@ -534,7 +534,9 @@ export const api = {
   expenseZipUrl: (code, teamId) => `/api/expense/o/${encodeURIComponent(code)}/export/zip?team_id=${teamId}`,
   expenseXlsxUrl: (code) => `/api/expense/o/${encodeURIComponent(code)}/export/xlsx`,
   // 负责人管理（登录态；队伍/成员用各自 id 路由）
-  expenseCreate: (name, event, teams = []) => req('/expense', { method: 'POST', body: JSON.stringify({ name, event, teams }) }),
+  expenseCreate: (name, event, teams = [], template = null) => req('/expense', {
+    method: 'POST', body: JSON.stringify({ name, event, teams, template }),
+  }),
   expenseRosterPreview: (file) => {
     const fd = new FormData();
     fd.append('file', file);

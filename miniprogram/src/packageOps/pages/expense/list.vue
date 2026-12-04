@@ -82,6 +82,8 @@
         <text class="modal-title">新建报销项目</text>
         <input v-model="form.name" class="modal-input" maxlength="40" placeholder="项目名称（必填，如：电赛省赛报销）" />
         <input v-model="form.event" class="modal-input" maxlength="60" placeholder="关联竞赛（选填）" />
+        <text class="form-label">报销模板</text>
+        <ExpenseTemplateEditor v-model:preset="templatePreset" v-model:categories="customCategories" />
         <view class="roster-import">
           <button class="mini-action" :loading="rosterLoading" @click="chooseRoster">
             {{ rosterLoading ? 'AI 识别中…' : 'AI 智能识别 Excel' }}
@@ -120,6 +122,8 @@ import { api } from '../../../utils/api.js';
 import auth from '../../../utils/auth.js';
 import { confirm, toast, ensureLogin } from '../../../utils/guard.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import { buildExpenseTemplate, expenseTemplateIssue } from '../../utils/expenseMeta.js';
+import ExpenseTemplateEditor from './components/ExpenseTemplateEditor.vue';
 
 const list = ref([]);
 const recent = ref([]);
@@ -129,6 +133,8 @@ const inviteOpen = ref(false);
 const createOpen = ref(false);
 const rosterLoading = ref(false);
 const roster = ref(null);
+const templatePreset = ref('full');
+const customCategories = ref([]);
 const form = reactive({ name: '', event: '' });
 const mineCount = computed(() => list.value.length);
 const openCount = computed(() => list.value.filter((p) => p.status === 'open').length);
@@ -180,6 +186,8 @@ function openCreate() {
   if (!ensureLogin('登录后才能创建报销项目')) return;
   form.name = '';
   form.event = '';
+  templatePreset.value = 'full';
+  customCategories.value = [];
   roster.value = null;
   createOpen.value = true;
 }
@@ -208,11 +216,14 @@ function chooseRoster() {
 
 async function submitCreate() {
   if (!form.name.trim()) return toast('请填写项目名称');
+  const templateIssue = expenseTemplateIssue(templatePreset.value, customCategories.value);
+  if (templateIssue) return toast(templateIssue);
   try {
     const res = await api.expenseCreate({
       name: form.name.trim(),
       event: form.event.trim(),
       teams: roster.value?.teams || [],
+      template: buildExpenseTemplate(templatePreset.value, customCategories.value),
     });
     createOpen.value = false;
     toast('项目已创建，邀请码已生成', 'success');
@@ -302,6 +313,20 @@ onPullDownRefresh(async () => {
 .modal-actions { display: flex; gap: 18rpx; margin-top: 8rpx; }
 .modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
 .roster-import { display: flex; flex-direction: column; gap: 8rpx; margin-bottom: 16rpx; }
+.form-label { display: block; color: #64748b; font-size: 23rpx; font-weight: 700; margin: 8rpx 4rpx 10rpx; }
+.form-label.small { font-weight: 400; font-size: 21rpx; margin: 0; }
+.template-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10rpx; margin-bottom: 12rpx; }
+.template-item { border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 14rpx; background: #f8fafc; display: flex; flex-direction: column; gap: 5rpx; }
+.template-item.on { border-color: #2563eb; background: #eff6ff; }
+.template-name { color: #1e293b; font-size: 24rpx; font-weight: 700; }
+.template-desc { color: #64748b; font-size: 20rpx; line-height: 1.45; }
+.preset-tags { display: flex; flex-wrap: wrap; gap: 8rpx; margin-bottom: 14rpx; }
+.custom-template-list { display: flex; flex-direction: column; gap: 12rpx; margin-bottom: 16rpx; }
+.custom-template-card { border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 14rpx; background: #f8fafc; display: flex; flex-direction: column; gap: 12rpx; }
+.custom-template-head { display: flex; align-items: center; gap: 10rpx; }
+.custom-name-input { flex: 1; height: 72rpx; box-sizing: border-box; background: #fff; border: 1rpx solid #e2e8f0; border-radius: 12rpx; padding: 0 18rpx; font-size: 24rpx; }
+.custom-field-grid { display: flex; flex-wrap: wrap; gap: 8rpx 16rpx; }
+.custom-check { display: inline-flex; align-items: center; gap: 6rpx; color: #475569; font-size: 22rpx; }
 .roster-import .mini-action { width: 100%; }
 .roster-hint { display: block; color: #64748b; font-size: 21rpx; line-height: 1.5; }
 .roster-preview { border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 16rpx; margin-bottom: 16rpx; background: #f8fafc; }

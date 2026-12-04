@@ -83,7 +83,7 @@
         <view v-if="projPayRows.length">
           <view v-for="c in projectVisibleCategories" :key="'p' + c.key" class="category-card">
             <view class="category-head">
-              <text class="category-name">{{ c.num }} {{ c.zh }}</text>
+              <text class="category-name">{{ c.num }} {{ c.name || c.zh }}</text>
               <text v-if="projCategoryRows(c.key).length" class="category-sum">¥{{ money(projCategoryTotal(c.key)) }}</text>
               <text v-if="canAddProj" class="category-add" @click="openCreate(0, c.key)">＋</text>
             </view>
@@ -92,6 +92,7 @@
               :key="r.id"
               :row="r"
               :code="projectCode"
+              :category="categoryOf(r.category)"
               :editable="canEditProjRow(r)"
               @edit="openEdit"
               @changed="load"
@@ -118,7 +119,7 @@
         <view v-if="teamRows(activeTeam.id).length" class="team-category-list">
         <view v-for="c in activeTeamCategories" :key="c.key" class="category-card">
           <view class="category-head">
-            <text class="category-name">{{ c.num }} {{ c.zh }}</text>
+            <text class="category-name">{{ c.num }} {{ c.name || c.zh }}</text>
             <text v-if="teamCategoryRows(activeTeam.id, c.key).length" class="category-sum">
               ¥{{ money(teamCategoryTotal(activeTeam.id, c.key)) }}
             </text>
@@ -129,6 +130,7 @@
             :key="r.id"
             :row="r"
             :code="projectCode"
+            :category="categoryOf(r.category)"
             :editable="canEditRow(r)"
             @edit="openEdit"
             @changed="load"
@@ -152,8 +154,8 @@
           <text class="stat-value">¥{{ money(grandTotal) }}</text>
           <text class="stat-count">{{ data.rows.length }} 条记录</text>
         </view>
-        <view v-for="c in CATEGORIES" :key="c.key" class="stat-item">
-          <text class="stat-name">{{ c.num }} {{ c.zh }}</text>
+        <view v-for="c in projectCategories" :key="c.key" class="stat-item">
+          <text class="stat-name">{{ c.num }} {{ c.name || c.zh }}</text>
           <text class="stat-value">¥{{ money(catAgg[c.key].total) }}</text>
           <text class="stat-count">{{ catAgg[c.key].count }} 条</text>
         </view>
@@ -185,6 +187,22 @@
         <view class="manage-head">
           <text class="pane-title">项目设置</text>
           <text class="tag" :class="isOpen ? 'tag-green' : 'tag-gray'">{{ isOpen ? '收集中' : '已截止' }}</text>
+        </view>
+        <view class="setting-block">
+          <view class="template-head">
+            <text class="setting-name">报销模板</text>
+            <text v-if="!canEditTemplate" class="tag tag-gray">已有 {{ data.rows.length }} 条记录</text>
+          </view>
+          <text class="pane-sub">
+            {{ canEditTemplate ? '按项目实际支出选择预设模板，或自定义费用类别、填写字段和附件类型。' : '费用模板已锁定，避免历史记录字段错位。' }}
+          </text>
+          <ExpenseTemplateEditor v-if="canEditTemplate"
+            v-model:preset="templatePreset" v-model:categories="customTemplateCategories" />
+          <view v-else class="template-tags">
+            <text v-for="c in projectCategories" :key="c.key" class="tag tag-blue">{{ c.num }} {{ c.name || c.zh }}</text>
+          </view>
+          <button v-if="canEditTemplate" class="mini-action primary template-save"
+            :loading="savingTemplate" @click="saveTemplate">保存报销模板</button>
         </view>
         <view class="switch-row">
           <view>
@@ -283,6 +301,7 @@
       :members="data.members"
       :me="data.me"
       :code="projectCode"
+      :categories="projectCategories"
       :initial-cat="formCat"
       :prefill="formPrefill"
       @close="formOpen = false"
@@ -335,13 +354,19 @@ import { BASE_URL } from '../../../env.js';
 import auth from '../../../utils/auth.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { downloadAndOpen } from '../../utils/download.js';
-import { CATEGORIES, rowMoney } from '../../utils/expenseMeta.js';
+import {
+  CATEGORIES, buildExpenseTemplate, expenseTemplateForm, expenseTemplateIssue, moneyForCategory,
+} from '../../utils/expenseMeta.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import ExpenseRowCard from './components/ExpenseRowCard.vue';
 import ExpenseRowForm from './components/ExpenseRowForm.vue';
+import ExpenseTemplateEditor from './components/ExpenseTemplateEditor.vue';
 
-const TEAM_CATEGORIES = CATEGORIES.filter((c) => c.key !== 'misc');
+const projectCategories = computed(() => data.value?.categories?.length ? data.value.categories : CATEGORIES);
+const categoryOf = (key) => projectCategories.value.find((category) => category.key === key) || null;
+const amountOfRow = (row) => moneyForCategory(categoryOf(row?.category), row?.data);
+const TEAM_CATEGORIES = computed(() => projectCategories.value.filter((c) => c.key !== 'misc'));
 const id = ref(null);
 const code = ref('');
 const data = ref(null);
@@ -366,6 +391,9 @@ const inputTeam = ref(null);
 const inputMember = ref(null);
 const managerQuery = ref('');
 const managerHits = ref([]);
+const templatePreset = ref('full');
+const customTemplateCategories = ref([]);
+const savingTemplate = ref(false);
 
 const projectCode = computed(() => data.value?.project?.code || code.value);
 const role = computed(() => data.value?.me?.role || 'guest');
@@ -373,6 +401,7 @@ const isOwner = computed(() => role.value === 'owner');
 const isMember = computed(() => role.value === 'member');
 const myMember = computed(() => data.value?.me?.member || null);
 const isOpen = computed(() => data.value?.project?.status === 'open');
+const canEditTemplate = computed(() => (data.value?.rows?.length || 0) === 0);
 const roleText = computed(() => (isOwner.value ? '负责人' : isMember.value ? '成员' : '只读访客'));
 const projectTabs = computed(() => [
   { key: 'expense', label: '票据明细', badge: data.value?.rows?.length || 0 },
@@ -387,29 +416,29 @@ const projPaneVisible = computed(() => isOwner.value || projPayRows.value.length
 
 const catAgg = computed(() => {
   const out = {};
-  CATEGORIES.forEach((c) => { out[c.key] = { total: 0, count: 0 }; });
+  projectCategories.value.forEach((c) => { out[c.key] = { total: 0, count: 0 }; });
   for (const r of data.value?.rows || []) {
-    out[r.category].total += rowMoney(r.category, r.data);
+    out[r.category].total += amountOfRow(r);
     out[r.category].count++;
   }
   return out;
 });
-const grandTotal = computed(() => CATEGORIES.reduce((s, c) => s + catAgg.value[c.key].total, 0));
-const projPayTotal = computed(() => projPayRows.value.reduce((s, r) => s + rowMoney(r.category, r.data), 0));
+const grandTotal = computed(() => projectCategories.value.reduce((s, c) => s + catAgg.value[c.key].total, 0));
+const projPayTotal = computed(() => projPayRows.value.reduce((s, r) => s + amountOfRow(r), 0));
 const teamSummary = computed(() => (data.value?.teams || []).map((team) => {
   const rows = teamRows(team.id);
   return {
     ...team,
     rows: rows.length,
     members: membersOf(team.id).length,
-    total: rows.reduce((sum, row) => sum + rowMoney(row.category, row.data), 0),
+    total: rows.reduce((sum, row) => sum + amountOfRow(row), 0),
   };
 }));
 const myTotal = computed(() => {
   if (!myMember.value) return 0;
   return (data.value?.rows || [])
     .filter((r) => String(r.owner_name) === String(myMember.value.name))
-    .reduce((s, r) => s + rowMoney(r.category, r.data), 0);
+    .reduce((s, r) => s + amountOfRow(r), 0);
 });
 const viewTabs = computed(() => {
   const out = [];
@@ -419,6 +448,13 @@ const viewTabs = computed(() => {
   }
   return out;
 });
+
+watch(() => data.value?.project, (project) => {
+  if (!project) return;
+  const template = expenseTemplateForm(project.template);
+  templatePreset.value = template.preset;
+  customTemplateCategories.value = template.categories;
+}, { immediate: true });
 
 watch(viewTabs, (tabs) => {
   if (tabs.length && !tabs.some((t) => t.key === activeSubject.value)) activeSubject.value = tabs[0].key;
@@ -436,11 +472,11 @@ const teamRows = (tid) => (data.value?.rows || []).filter((r) => Number(r.team_i
 const categoryRows = (teamId, cat) => (teamId === 0 ? projPayRows.value : teamRows(teamId)).filter((r) => r.category === cat);
 const projCategoryRows = (cat) => categoryRows(0, cat);
 const teamCategoryRows = (tid, cat) => categoryRows(tid, cat);
-const projectVisibleCategories = computed(() => CATEGORIES.filter((c) => projCategoryRows(c.key).length));
+const projectVisibleCategories = computed(() => projectCategories.value.filter((c) => projCategoryRows(c.key).length));
 const activeTeamCategories = computed(() => activeTeam.value
-  ? TEAM_CATEGORIES.filter((c) => teamCategoryRows(activeTeam.value.id, c.key).length)
+  ? TEAM_CATEGORIES.value.filter((c) => teamCategoryRows(activeTeam.value.id, c.key).length)
   : []);
-const categoryTotal = (teamId, cat) => categoryRows(teamId, cat).reduce((s, r) => s + rowMoney(r.category, r.data), 0);
+const categoryTotal = (teamId, cat) => categoryRows(teamId, cat).reduce((s, r) => s + amountOfRow(r), 0);
 const projCategoryTotal = (cat) => categoryTotal(0, cat);
 const teamCategoryTotal = (tid, cat) => categoryTotal(tid, cat);
 const memberMoney = (m) => (data.value?.rows || [])
@@ -615,6 +651,21 @@ async function onAllowMemberTeams(e) {
     toast(e.detail.value ? '已允许组员自建小队' : '已关闭组员自建小队', 'success');
     await load();
   } catch (err) { /* request already shows error */ }
+}
+
+async function saveTemplate() {
+  const issue = expenseTemplateIssue(templatePreset.value, customTemplateCategories.value);
+  if (issue) return toast(issue);
+  savingTemplate.value = true;
+  try {
+    await api.expensePatch(data.value.project.id, {
+      template: buildExpenseTemplate(templatePreset.value, customTemplateCategories.value),
+    });
+    toast('报销模板已保存', 'success');
+    await load();
+  } catch (e) { /* request already shows error */ } finally {
+    savingTemplate.value = false;
+  }
 }
 
 async function searchManagers() {
@@ -854,6 +905,10 @@ onShareAppMessage(() => ({
 .manage-head { justify-content: space-between; gap: 16rpx; }
 .manage-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10rpx; margin-top: 16rpx; }
 .manage-actions .mini-action { width: 100%; }
+.setting-block { margin-top: 20rpx; padding-top: 20rpx; border-top: 1rpx solid #f1f5f9; }
+.template-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.template-tags { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 12rpx; }
+.template-save { width: 100%; margin-top: 16rpx; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-top: 20rpx; padding: 18rpx 0; border-top: 1rpx solid #f1f5f9; }
 .setting-name { display: block; color: #334155; font-size: 25rpx; font-weight: 700; }
 .manager-list { margin-top: 14rpx; }
