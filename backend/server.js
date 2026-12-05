@@ -31,6 +31,7 @@ import importPlan from './routes/importPlan.js';
 import feishu from './routes/feishu.js';
 import github from './routes/github.js';
 import wechat from './routes/wechat.js';
+import appUpdates from './routes/appUpdates.js';
 import { configured as githubConfigured } from './lib/githubClient.js';
 import expense from './routes/expense.js';
 import purchase from './routes/purchase.js';
@@ -61,6 +62,7 @@ app.use('/api/schedule', schedule);
 app.use('/api/study', study);
 app.use('/api/auth', auth);
 app.use('/api/auth', wechat); // 微信小程序登录/绑定（仅 /wechat-* 路径，与既有 auth 路由不冲突）
+app.use('/api/app', appUpdates); // Android 版本检查与最新安装包下载
 app.use('/api/notes', notes);
 // teamChat 必须挂在 team 之前：/chat-invites 单段路径会被 team 的 GET /:id 抢匹配
 app.use('/api/team', teamChat); // 小组多群聊（/chat-group、/chat-invites、/:id/chat-groups）

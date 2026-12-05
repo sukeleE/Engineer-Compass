@@ -156,6 +156,9 @@ backups/
 # 用户上传的资源文件（元数据在 DB，文件落盘不入库）
 backend/uploads/
 
+# Android 最新安装包由服务器单独维护，不提交进 Git
+backend/public/downloads/*.apk
+
 # 探针/冒烟临时产物（C 盘满时 TEMP 重定向于此）
 .tmp/
 

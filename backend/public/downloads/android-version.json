@@ -1,0 +1,18 @@
+{
+  "platform": "android",
+  "packageName": "xyz.gkjsdh.compass",
+  "latestVersion": "1.6.1",
+  "versionCode": 161,
+  "downloadUrl": "https://gkjsdh.xyz/api/app/download/latest.apk",
+  "sha256": "D6573B3A2F100D1978F9DD4C1FD9A4D9F7D23CBB039083DDCA9B055D4495A8DE",
+  "sizeBytes": 15233203,
+  "force": false,
+  "publishedAt": "2026-12-05T17:48:00+08:00",
+  "notes": [
+    "修复小组详情旧版九宫格界面，统一为团队工作台",
+    "新增 App 启动自动检查更新，并支持应用内下载安装",
+    "资源预约详情、我的预约和借用记录完成 UI 统一",
+    "协作模块 8 个工具页完成视觉优化",
+    "完善账号设置与资源扫一扫流程"
+  ]
+}
