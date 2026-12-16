@@ -4,6 +4,7 @@
 // 用户不存在 / 幽灵账号对非授权访问者：后端统一 404 防探测，本页就渲染 404 态。
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
+import { ArrowLeft, FileArchive, FolderOpen, Lock, MessageSquare, Star, ThumbsUp } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import GhIcon from '../share/GhIcon.vue';
@@ -48,14 +49,14 @@ const projectHref = (p) => `/${encodeURIComponent(username.value)}/${encodeURICo
   <main class="up-page" v-loading="loading">
     <!-- 返回大厅 -->
     <router-link class="up-back" to="/share">
-      <GhIcon name="arrow-left" :size="14" /> 返回开源大厅
+      <ArrowLeft :size="14" /> 返回资源分享
     </router-link>
 
     <!-- 404：用户不存在 / 无权看幽灵主页，文案一致防探测 -->
     <div v-if="errMsg" class="up-404">
-      <GhIcon name="book" :size="28" />
+      <FolderOpen :size="28" />
       <p>{{ errMsg }}</p>
-      <router-link class="up-btn" to="/share">去开源大厅看看</router-link>
+      <router-link class="up-btn" to="/share">去资源分享看看</router-link>
     </div>
 
     <template v-else-if="user">
@@ -81,7 +82,7 @@ const projectHref = (p) => `/${encodeURIComponent(username.value)}/${encodeURICo
             <router-link :to="projectHref(p)" class="up-name">
               <GhIcon name="repo" :size="16" />
               <span>{{ p.title }}</span>
-              <span v-if="p.is_public === 0" class="up-private" title="私密项目（仅作者可见）">🔒 私密</span>
+              <span v-if="p.is_public === 0" class="up-private" title="私密项目（仅作者可见）"><Lock :size="12" /> 私密</span>
             </router-link>
             <p v-if="excerpt(p.content, 110)" class="up-desc">{{ excerpt(p.content, 110) }}</p>
             <div class="up-tags" v-if="p.tags?.length">
@@ -90,17 +91,17 @@ const projectHref = (p) => `/${encodeURIComponent(username.value)}/${encodeURICo
           </div>
           <div class="up-item-meta">
             <span v-if="p.gitee_repo" class="up-stat"><GhIcon name="repo" :size="13" /> Gitee</span>
-            <span v-if="p.file_count" class="up-stat">📦 {{ p.file_count }}</span>
-            <span class="up-stat">👍 {{ cnt(p.like_count) }}</span>
-            <span class="up-stat">⭐ {{ cnt(p.fav_count) }}</span>
-            <span class="up-stat">💬 {{ cnt(p.comment_count) }}</span>
+            <span v-if="p.file_count" class="up-stat"><FileArchive :size="13" /> {{ p.file_count }}</span>
+            <span class="up-stat"><ThumbsUp :size="13" /> {{ cnt(p.like_count) }}</span>
+            <span class="up-stat"><Star :size="13" /> {{ cnt(p.fav_count) }}</span>
+            <span class="up-stat"><MessageSquare :size="13" /> {{ cnt(p.comment_count) }}</span>
             <span class="up-time">{{ fmtRelative(p.update_time || p.create_time) }}</span>
           </div>
         </article>
 
         <div v-if="!loading && !projects.length" class="up-empty">
           <p>{{ isSelf ? '你还没有上传过项目，去开源大厅点「项目上传」分享第一个' : '这个用户还没有公开项目' }}</p>
-          <router-link v-if="isSelf" class="up-btn" to="/share">📝 去发布</router-link>
+          <router-link v-if="isSelf" class="up-btn" to="/share">去发布项目</router-link>
         </div>
       </section>
     </template>
@@ -108,7 +109,7 @@ const projectHref = (p) => `/${encodeURIComponent(username.value)}/${encodeURICo
 </template>
 
 <style lang="scss" scoped>
-.up-page { max-width: 900px; margin: 0 auto; padding: 20px 24px 60px; }
+.up-page { padding: 22px 24px 56px; }
 
 .up-back {
   display: inline-flex; align-items: center; gap: 5px; margin-bottom: 14px;
@@ -122,16 +123,16 @@ const projectHref = (p) => `/${encodeURIComponent(username.value)}/${encodeURICo
   p { margin: 0; }
 }
 .up-btn {
-  border: 1px solid var(--border-2); background: var(--card-bg); color: var(--primary);
-  border-radius: 8px; padding: 6px 16px; font-size: 13px; text-decoration: none;
-  &:hover { border-color: var(--primary); }
+  border: 1px solid var(--border); background: var(--card-bg); color: var(--text);
+  border-radius: 9px; padding: 7px 16px; font-size: 12.5px; font-weight: 650; text-decoration: none;
+  &:hover { border-color: var(--border-2); color: var(--primary); }
 }
 
 // —— Profile 头 ——
 .up-head {
   display: flex; align-items: center; gap: 16px;
-  border: 1px solid var(--border-2); border-radius: 10px; background: var(--card-bg);
-  padding: 18px 22px; margin-bottom: 18px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--card-bg);
+  padding: 20px 22px; margin-bottom: 16px;
 }
 .up-avatar {
   width: 64px; height: 64px; border-radius: 50%; flex: none; overflow: hidden;
@@ -152,9 +153,9 @@ const projectHref = (p) => `/${encodeURIComponent(username.value)}/${encodeURICo
 .up-list { display: flex; flex-direction: column; gap: 12px; }
 .up-item {
   display: flex; justify-content: space-between; gap: 16px;
-  border: 1px solid var(--border-2); border-radius: 10px; background: var(--card-bg);
-  padding: 14px 18px; transition: border-color .15s;
-  &:hover { border-color: var(--primary); }
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg);
+  padding: 16px 18px; transition: border-color .15s, box-shadow .15s;
+  &:hover { border-color: var(--border-2); box-shadow: 0 5px 16px rgba(23,32,51,.05); }
 }
 .up-item-main { flex: 1; min-width: 0; }
 .up-name {

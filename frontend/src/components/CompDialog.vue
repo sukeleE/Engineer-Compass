@@ -3,6 +3,11 @@
 import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import {
+  BookOpen, Bot, BrainCircuit, Building2, CalendarDays, Check, CircleAlert, CircleCheck,
+  Clock3, Code2, ExternalLink, Feather, FileText, GitBranch, Import, Library, Link2,
+  MessageCircle, MonitorPlay, Music2, Sparkles,
+} from '@lucide/vue';
 import auth from '../auth.js';
 import { api } from '../api.js';
 import { exportPlanToFeishu } from '../utils/planExport.js';
@@ -31,22 +36,22 @@ const colorOf = (t) => TYPE_COLORS[t] || '#64748b';
 
 // 媒体平台元数据（学习资源 Tab）
 const PLATFORM_META = {
-  bilibili: { name: 'B站', icon: '📺', color: '#00a1d6' },
-  zhihu: { name: '知乎', icon: '🧠', color: '#0084ff' },
-  csdn: { name: 'CSDN', icon: '💻', color: '#cf0000' },
-  wechat: { name: '微信公众号', icon: '📱', color: '#07c160' },
-  douyin: { name: '抖音', icon: '🎵', color: '#3b3b3b' },
-  cnki: { name: '知网', icon: '📚', color: '#0b4da2' },
-  github: { name: 'GitHub', icon: '🐙', color: '#181717' },
-  docs: { name: '官方文档', icon: '📘', color: '#2563eb' },
-  mooc: { name: '公开课', icon: '🎓', color: '#7c3aed' },
-  video: { name: '视频', icon: '🎬', color: '#dc2626' },
-  article: { name: '文章', icon: '📝', color: '#475569' },
-  tencent: { name: '腾讯视频', icon: '🎬', color: '#ff7218' },
-  robomaster: { name: 'RoboMaster', icon: '🤖', color: '#b08d00' },
-  official: { name: '官网', icon: '🏛️', color: 'var(--primary)' },
+  bilibili: { name: 'B站', icon: MonitorPlay, color: '#00a1d6' },
+  zhihu: { name: '知乎', icon: BrainCircuit, color: '#0084ff' },
+  csdn: { name: 'CSDN', icon: Code2, color: '#cf0000' },
+  wechat: { name: '微信公众号', icon: MessageCircle, color: '#07c160' },
+  douyin: { name: '抖音', icon: Music2, color: '#3b3b3b' },
+  cnki: { name: '知网', icon: Library, color: '#0b4da2' },
+  github: { name: 'GitHub', icon: GitBranch, color: '#181717' },
+  docs: { name: '官方文档', icon: FileText, color: '#2563eb' },
+  mooc: { name: '公开课', icon: BookOpen, color: '#7c3aed' },
+  video: { name: '视频', icon: MonitorPlay, color: '#dc2626' },
+  article: { name: '文章', icon: FileText, color: '#475569' },
+  tencent: { name: '腾讯视频', icon: MonitorPlay, color: '#ff7218' },
+  robomaster: { name: 'RoboMaster', icon: Bot, color: '#b08d00' },
+  official: { name: '官网', icon: Building2, color: 'var(--primary)' },
 };
-const metaOf = (p) => PLATFORM_META[p] || { name: p, icon: '🔗', color: '#64748b' };
+const metaOf = (p) => PLATFORM_META[p] || { name: p, icon: Link2, color: '#64748b' };
 
 const selectedStackNode = ref(null);
 const curatedMedia = computed(() => (comp.value?.media || []).filter((m) => m.source_type !== 'search'));
@@ -94,7 +99,7 @@ async function join() {
   joining.value = true;
   try {
     joined.value = await api.scheduleAdd(props.compId);
-    ElMessage.success('✅ 备赛日程已保存，可在顶部「📋 我的备赛日程」查看');
+    ElMessage.success('备赛日程已保存，可在「计划」页查看');
   } catch (e) {
     ElMessage.error(e.message);
   } finally {
@@ -110,21 +115,21 @@ async function exportFs() {
   fsBusy.value = true;
   try {
     const r = await exportPlanToFeishu(comp.value?.name || '备赛计划', joined.value.plan);
-    ElMessage.success(`✅ 已创建飞书文档：${r.title}（新标签页已打开）`);
+    ElMessage.success(`已创建飞书文档：${r.title}`);
   } catch (e) { ElMessage.error(e.message); } finally { fsBusy.value = false; }
 }
 
 async function onChatDone(r) {
   showChat.value = false;
   joined.value = { id: r.plan_id, plan: r.plan };
-  ElMessage.success('✅ 备赛日程已按对话生成，可在顶部「📋 我的备赛日程」查看');
+  ElMessage.success('备赛日程已按对话生成，可在「计划」页查看');
 }
 
 // 文档导入完成（scheduleManual 返回 { id, plan }）→ 就地展示计划
 function onImportCreated(r) {
   importDlg.value = false;
   joined.value = { id: r.id, plan: r.plan };
-  ElMessage.success('✅ 备赛日程已导入，可在顶部「📋 我的备赛日程」查看');
+  ElMessage.success('备赛日程已导入，可在「计划」页查看');
 }
 
 // 窄屏 el-descriptions 降为 1 列（880px 弹窗在手机上靠全局兜底自适应）
@@ -145,7 +150,7 @@ function lab(full, short) { return isNarrow.value ? short : full; }
       <template v-if="comp">
         <!-- AI 收录标记 -->
         <div v-if="comp.source_type !== 'official'" class="ai-notice">
-          ⚠️ AI 收集信息，待核实 · 来源：
+          <CircleAlert :size="14" />AI 收集信息，待核实 · 来源：
           <a v-if="comp.source_url" :href="comp.source_url" target="_blank">{{ comp.source_url }}</a>
           <span v-else>无来源链接</span>
         </div>
@@ -155,15 +160,15 @@ function lab(full, short) { return isNarrow.value ? short : full; }
           <el-tab-pane :label="lab('基础信息', '信息')" name="info">
             <!-- 竞赛官网横幅 -->
             <a v-if="comp.official_url" class="official-banner" :href="comp.official_url" target="_blank">
-              <span class="ob-icon">🏛️</span>
+              <span class="ob-icon"><Building2 :size="22" /></span>
               <span class="ob-text">
                 <b>竞赛官网</b>
                 <em>{{ comp.official_url.replace(/^https?:\/\//, '').replace(/\/$/, '') }}</em>
               </span>
-              <span class="ob-go">前往官网 ↗</span>
+              <span class="ob-go">前往官网<ExternalLink :size="13" /></span>
             </a>
             <div v-else class="official-missing">
-              <span class="ob-icon">🏛️</span>
+              <span class="ob-icon"><Building2 :size="20" /></span>
               <span>官网未收录 — 可去「AI 收录」补充</span>
             </div>
             <el-descriptions :column="isNarrow ? 1 : 2" border>
@@ -224,7 +229,7 @@ function lab(full, short) { return isNarrow.value ? short : full; }
                 <div class="phase">
                   <div class="phase-name">{{ p.phase_name }}</div>
                   <div v-if="p.phase_desc" class="phase-desc">{{ p.phase_desc }}</div>
-                  <div v-if="p.check_standard" class="phase-check">✅ 达标要求：{{ p.check_standard }}</div>
+                  <div v-if="p.check_standard" class="phase-check"><CircleCheck :size="13" />达标要求：{{ p.check_standard }}</div>
                 </div>
               </el-timeline-item>
             </el-timeline>
@@ -270,7 +275,7 @@ function lab(full, short) { return isNarrow.value ? short : full; }
           </el-tab-pane>
 
           <!-- Tab4 学习资源（视频/文章，按分类 + 技术栈节点） -->
-          <el-tab-pane :label="lab('🎬 学习资源', '资源')" name="media">
+          <el-tab-pane :label="lab('学习资源', '资源')" name="media">
             <el-alert
               title="知识点资源请在「树状技术栈」中点击具体节点查看；这里只展示竞赛介绍和备赛流程资源。"
               type="info"
@@ -281,19 +286,19 @@ function lab(full, short) { return isNarrow.value ? short : full; }
             <template v-else>
               <!-- 竞赛介绍 -->
               <div v-if="mediaByCat('intro').length" class="media-block">
-                <h4 class="media-title">🎥 竞赛介绍 · 视频与文章</h4>
+                <h4 class="media-title"><MonitorPlay :size="16" />竞赛介绍 · 视频与文章</h4>
                 <div class="plat-grid">
                   <a
                     v-for="m in mediaByCat('intro')" :key="m.id"
                     class="plat-card" :href="m.url" target="_blank"
                     :style="{ borderTopColor: metaOf(m.platform).color }"
                   >
-                    <span class="p-icon">{{ metaOf(m.platform).icon }}</span>
+                    <span class="p-icon"><component :is="metaOf(m.platform).icon" :size="18" /></span>
                     <div class="p-info">
                       <b>{{ metaOf(m.platform).name }}</b>
                       <span class="p-kw">{{ m.title }}</span>
                     </div>
-                    <span class="p-go">↗</span>
+                    <span class="p-go"><ExternalLink :size="14" /></span>
                     <span v-if="m.source_type === 'manual'" class="p-badge">已核实</span>
                   </a>
                 </div>
@@ -301,19 +306,19 @@ function lab(full, short) { return isNarrow.value ? short : full; }
 
               <!-- 备赛流程 -->
               <div v-if="mediaByCat('process').length" class="media-block">
-                <h4 class="media-title">🗓️ 备赛流程 · 视频与攻略</h4>
+                <h4 class="media-title"><CalendarDays :size="16" />备赛流程 · 视频与攻略</h4>
                 <div class="plat-grid">
                   <a
                     v-for="m in mediaByCat('process')" :key="m.id"
                     class="plat-card" :href="m.url" target="_blank"
                     :style="{ borderTopColor: metaOf(m.platform).color }"
                   >
-                    <span class="p-icon">{{ metaOf(m.platform).icon }}</span>
+                    <span class="p-icon"><component :is="metaOf(m.platform).icon" :size="18" /></span>
                     <div class="p-info">
                       <b>{{ metaOf(m.platform).name }}</b>
                       <span class="p-kw">{{ m.title }}</span>
                     </div>
-                    <span class="p-go">↗</span>
+                    <span class="p-go"><ExternalLink :size="14" /></span>
                     <span v-if="m.source_type === 'manual'" class="p-badge">已核实</span>
                   </a>
                 </div>
@@ -321,7 +326,7 @@ function lab(full, short) { return isNarrow.value ? short : full; }
 
               <!-- 知识点（按子赛项分组，联动技术栈） -->
               <div v-if="knowledgeGroups.length" class="media-block">
-                <h4 class="media-title">📚 相关知识点视频 <span class="media-sub">（按阶段/子赛项分组）</span></h4>
+                <h4 class="media-title"><BookOpen :size="16" />相关知识点视频 <span class="media-sub">（按阶段/子赛项分组）</span></h4>
                 <el-collapse>
                   <el-collapse-item v-for="g in knowledgeGroups" :key="g.processName" :title="g.processName">
                     <div v-for="nd in g.nodes" :key="nd.name" class="kn-row">
@@ -332,7 +337,7 @@ function lab(full, short) { return isNarrow.value ? short : full; }
                           class="kn-chip" :href="m.url" target="_blank"
                           :style="{ borderColor: metaOf(m.platform).color, color: metaOf(m.platform).color }"
                         >
-                          {{ metaOf(m.platform).icon }} {{ metaOf(m.platform).name }}
+                          <component :is="metaOf(m.platform).icon" :size="12" />{{ metaOf(m.platform).name }}
                         </a>
                       </div>
                     </div>
@@ -349,12 +354,12 @@ function lab(full, short) { return isNarrow.value ? short : full; }
               <template v-if="auth.token">
                 <div class="join-intro">
                   <p>确认要参加 <b>{{ comp.name }}</b> 吗？</p>
-                  <p class="join-tip">💬 对话：AI 先确认基础与周期再出日程；⚡ 一键：按当前日期直接生成</p>
+                  <p class="join-tip"><MessageCircle :size="14" />对话：AI 先确认基础与周期再出日程；<Sparkles :size="14" />一键：按当前日期直接生成</p>
                 </div>
                 <div class="join-actions">
-                  <el-button type="primary" size="large" @click="showChat = true">💬 AI 对话生成备赛日程</el-button>
-                  <el-button size="large" :loading="joining" @click="join">⚡ 一键生成</el-button>
-                  <el-button size="large" plain @click="importDlg = true">📄 导入计划</el-button>
+                  <el-button type="primary" size="large" @click="showChat = true"><Bot :size="16" />AI 对话生成备赛日程</el-button>
+                  <el-button size="large" :loading="joining" @click="join"><Sparkles :size="16" />一键生成</el-button>
+                  <el-button size="large" plain @click="importDlg = true"><Import :size="16" />导入计划</el-button>
                 </div>
               </template>
               <el-empty v-else description="登录后生成备赛日程（按账号私有，仅本人可见）" :image-size="80">
@@ -363,28 +368,33 @@ function lab(full, short) { return isNarrow.value ? short : full; }
             </template>
             <template v-else>
               <div class="plan-head">
-                <h3>📋 {{ comp.short_name || comp.name }} 备赛计划</h3>
+                <h3><FileText :size="17" />{{ comp.short_name || comp.name }} 备赛计划</h3>
                 <div>
                   <el-button size="small" type="primary" plain tag="a" :href="api.scheduleExportUrl(joined.id)" target="_blank">
                     导出 Markdown
                   </el-button>
                   <el-button size="small" plain :disabled="fsBusy" @click="exportFs">
-                    📄 导出到飞书
+                    <Feather :size="14" />导出到飞书
                   </el-button>
                 </div>
               </div>
               <el-alert v-if="joined.note" :title="joined.note" type="info" :closable="false" style="margin-bottom:10px" />
               <div v-for="(ph, i) in (joined.plan.phases || [])" :key="i" class="phase plan-phase">
                 <div class="phase-name">阶段{{ i + 1 }}：{{ ph.phase || ph.阶段名称 }}</div>
-                <div v-if="ph.date" class="phase-date">🗓️ {{ ph.date }}</div>
+                <div v-if="ph.date" class="phase-date"><CalendarDays :size="13" />{{ ph.date }}</div>
                 <ul class="task-list">
-                  <li v-for="(t, j) in (ph.tasks || ph.任务清单 || [])" :key="j">☐ {{ typeof t === 'string' ? t : t.text }}</li>
+                  <li v-for="(t, j) in (ph.tasks || ph.任务清单 || [])" :key="j">
+                    <span class="plan-li-check" :class="{ on: typeof t === 'object' && t?.done }">
+                      <Check v-if="typeof t === 'object' && t?.done" :size="11" />
+                    </span>
+                    {{ typeof t === 'string' ? t : t.text }}
+                  </li>
                 </ul>
                 <div v-if="ph.check_standard || ph.达标要求" class="phase-check">
-                  ✅ 达标要求：{{ ph.check_standard || ph.达标要求 }}
+                  <CircleCheck :size="13" />达标要求：{{ ph.check_standard || ph.达标要求 }}
                 </div>
                 <div v-if="ph.week_hours" class="phase-week">
-                  🕐 每周最低学习时长：{{ ph.week_hours }} 小时
+                  <Clock3 :size="13" />每周最低学习时长：{{ ph.week_hours }} 小时
                 </div>
               </div>
               <el-button size="small" @click="joined = null">重新生成</el-button>
@@ -405,6 +415,7 @@ function lab(full, short) { return isNarrow.value ? short : full; }
 .comp-dialog { min-height: 320px; }
 
 .ai-notice {
+  display: flex; align-items: center; gap: 5px;
   background: var(--badge-tint); color: var(--badge-fg); border: 1px solid var(--badge-border);
   border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px;
   a { color: var(--badge-fg); word-break: break-all; }
@@ -418,17 +429,17 @@ function lab(full, short) { return isNarrow.value ? short : full; }
 // 官网横幅
 .official-banner {
   display: flex; align-items: center; gap: 12px; text-decoration: none;
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-  color: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 25%, transparent);
-  transition: transform .2s, box-shadow .2s;
-  &:hover { transform: translateY(-2px); box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 35%, transparent); }
-  .ob-icon { font-size: 24px; }
+  background: #172033;
+  color: #fff; border-radius: 13px; padding: 12px 16px; margin-bottom: 14px;
+  transition: background .2s;
+  &:hover { background: #22314b; }
+  .ob-icon { display: inline-flex; width: 38px; height: 38px; align-items: center; justify-content: center; border-radius: 10px; background: rgba(255,255,255,.1); flex: none; }
   .ob-text { flex: 1; min-width: 0;
     b { display: block; font-size: 15px; }
     em { font-style: normal; font-size: 12.5px; opacity: .85; word-break: break-all; }
   }
   .ob-go {
+    display: inline-flex; align-items: center; gap: 4px;
     font-size: 13px; font-weight: 600; white-space: nowrap;
     background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35);
     border-radius: 999px; padding: 5px 14px;
@@ -438,14 +449,15 @@ function lab(full, short) { return isNarrow.value ? short : full; }
   display: flex; align-items: center; gap: 8px;
   background: var(--surface-2); border: 1px dashed #cbd5e1; color: #94a3b8;
   border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px;
+  .ob-icon { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 9px; background: var(--card-bg); border: 1px solid var(--border); flex: none; }
 }
 
 .phase {
   background: var(--surface-3); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
   .phase-name { font-weight: 600; margin-bottom: 4px; }
   .phase-desc { color: var(--text-2); font-size: 13px; line-height: 1.6; white-space: normal; }
-  .phase-check { margin-top: 6px; color: #047857; font-size: 13px; }
-  &.plan-phase { margin-bottom: 10px; .task-list { margin: 6px 0; padding-left: 18px; color: var(--text-2); li { line-height: 1.7; } } }
+  .phase-check { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: #047857; font-size: 13px; }
+  &.plan-phase { margin-bottom: 10px; .task-list { margin: 6px 0; padding-left: 0; list-style: none; color: var(--text-2); li { display: flex; align-items: center; gap: 6px; line-height: 1.7; } } }
 }
 
 .stack-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -484,12 +496,12 @@ function lab(full, short) { return isNarrow.value ? short : full; }
 .nr-title { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nr-provider { flex-shrink: 0; color: var(--text-2); font-size: 11px; }
 
-.join-intro { margin-bottom: 16px; p { margin: 6px 0; } .join-tip { color: var(--text-2); font-size: 13px; } }
+.join-intro { margin-bottom: 16px; p { margin: 6px 0; } .join-tip { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--text-2); font-size: 13px; } }
 .join-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 // 学习资源
 .media-block { margin-bottom: 16px;
-  .media-title { margin: 0 0 10px; font-size: 14px;
+  .media-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; font-size: 14px;
     .media-sub { font-size: 12px; color: var(--text-2); font-weight: 400; }
   }
 }
@@ -500,11 +512,11 @@ function lab(full, short) { return isNarrow.value ? short : full; }
     background: var(--surface-3); border: 1px solid var(--border); border-top: 3px solid var(--border);
     border-radius: 8px; padding: 8px 10px; position: relative; transition: all .2s;
     &:hover { background: var(--surface-2); transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,.08); }
-    .p-icon { font-size: 18px; }
+    .p-icon { display: inline-flex; width: 34px; height: 34px; flex: 0 0 34px; align-items: center; justify-content: center; border-radius: 9px; color: var(--text-2); background: var(--card-bg); border: 1px solid var(--border); }
     .p-info { flex: 1; min-width: 0; b { display: block; font-size: 13px; }
       .p-kw { font-size: 11.5px; color: var(--text-2); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     }
-    .p-go { color: #94a3b8; font-size: 13px; }
+    .p-go { display: inline-flex; align-items: center; color: #94a3b8; }
     .p-badge {
       position: absolute; top: -7px; right: -5px; font-size: 10px; color: #fff;
       background: #16a34a; border-radius: 4px; padding: 1px 5px;
@@ -518,13 +530,19 @@ function lab(full, short) { return isNarrow.value ? short : full; }
   .kn-name { min-width: 130px; font-size: 13px; }
   .kn-links { display: flex; gap: 6px; flex-wrap: wrap;
     .kn-chip {
+      display: inline-flex; align-items: center; gap: 4px;
       font-size: 12px; text-decoration: none; border: 1px solid; border-radius: 999px;
       padding: 2px 10px; background: var(--card-bg); transition: all .2s;
       &:hover { background: var(--surface-2); }
     }
   }
 }
-.plan-head { display: flex; justify-content: space-between; align-items: center; h3 { margin: 0 0 10px; } }
-.phase-week { margin-top: 4px; color: var(--primary-dark); font-size: 13px; }
-.phase-date { margin-top: 4px; color: var(--text-2); font-size: 13px; }
+.plan-head { display: flex; justify-content: space-between; align-items: center; h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; } }
+.phase-week { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--primary-dark); font-size: 13px; }
+.phase-date { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--text-2); font-size: 13px; }
+.plan-li-check {
+  display: inline-flex; width: 14px; height: 14px; flex: 0 0 14px; align-items: center; justify-content: center;
+  border: 1px solid #cbd5e1; border-radius: 4px; color: #fff;
+  &.on { background: #16836b; border-color: #16836b; }
+}
 </style>

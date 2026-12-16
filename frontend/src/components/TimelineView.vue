@@ -4,16 +4,20 @@ import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import gsap from 'gsap';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Hourglass, Search, Trophy } from '@lucide/vue';
 import { api } from '../api.js';
 import auth, { patchUser } from '../auth.js';
+import { canAdmin } from '../utils/adminPerms.js';
 import { store } from '../store.js';
 import CompDialog from './CompDialog.vue';
 import AdminView from './AdminView.vue'; // AI 收录（集成在本页 tab 内）
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const router = useRouter();
 
 // 页面 tab：timeline 竞赛时间轴 | ingest AI 收录
 const viewTab = ref('timeline');
+const canIngest = computed(() => canAdmin('competition'));
 
 const list = ref([]);
 const loading = ref(true);
@@ -40,14 +44,14 @@ const mobileGroups = computed(() => {
   const f = filtered.value;
   const withM = f.filter((c) => c.start_month);
   const pend = f.filter((c) => !c.start_month);
-  if (mobilePending.value) return [{ label: '⏳ 时间待定', items: pend }];
+  if (mobilePending.value) return [{ label: '时间待定', items: pend }];
   if (mobileAll.value) {
     // MONTHS 是显示标签（'1月'…），start_month 是数字 1-12，用索引+1 比较
     const gs = MONTHS.map((label, i) => {
       const items = withM.filter((c) => c.start_month === i + 1);
       return { label: `${label} · ${items.length} 项`, items };
     }).filter((g) => g.items.length);
-    if (pend.length) gs.push({ label: `⏳ 时间待定 · ${pend.length} 项`, items: pend });
+    if (pend.length) gs.push({ label: `时间待定 · ${pend.length} 项`, items: pend });
     return gs;
   }
   const items = withM.filter((c) => c.start_month === mobileMonth.value);
@@ -158,14 +162,14 @@ async function enterGhost() {
     return;
   }
   if (auth.user.is_ghost) {
-    ElMessage.success('👻 你已在幽灵模式中，欢迎回来');
+    ElMessage.success('你已在幽灵模式中');
     router.push('/ghost-share');
     return;
   }
   try {
     const res = await api.ghostEnter();
     patchUser(res.user); // 局部合并，勿用 setAuth（会覆盖 token）；App.vue watch 自动切反色
-    ElMessage.success('👻 幽灵模式已激活，欢迎来到怪奇世界');
+    ElMessage.success('幽灵模式已激活');
     router.push('/ghost-share');
   } catch (e) {
     ElMessage.error(e.message);
@@ -182,8 +186,12 @@ async function doSearch() {
     searchResults.value = res;
     if (!res.found) {
       // 未收录 → 引导用户现场用 AI 收录（本页 tab 内即可完成）
+      if (!canIngest.value) {
+        ElMessage.info(res.hint || `「${q}」暂未收录，请联系竞赛审核管理员补充`);
+        return;
+      }
       ElMessageBox.confirm(res.hint || `「${q}」未收录，要不要试试 AI 收录？`, '未收录该竞赛', {
-        confirmButtonText: '🧠 去 AI 收录', cancelButtonText: '取消', type: 'info',
+        confirmButtonText: '去 AI 收录', cancelButtonText: '取消', type: 'info',
       }).then(() => { viewTab.value = 'ingest'; }).catch(() => {});
     }
   } catch (e) {
@@ -203,9 +211,16 @@ onMounted(load);
 
 <template>
   <main class="timeline-page">
+    <WebPageHeader
+      :icon="Trophy"
+      eyebrow="COMPETITION ATLAS"
+      title="竞赛"
+      description="按月份浏览竞赛时间节点，按赛道与难度筛选，并从竞赛详情生成备赛计划。"
+      tone="blue"
+    />
     <!-- 集成页签：竞赛时间轴 / AI 收录（搜索未命中可直接现场收录） -->
     <el-tabs v-model="viewTab" class="page-tabs">
-    <el-tab-pane label="🗓️ 竞赛时间轴" name="timeline">
+    <el-tab-pane label="竞赛时间轴" name="timeline">
 
     <!-- 筛选栏 -->
     <div class="filters">
@@ -288,24 +303,28 @@ onMounted(load);
     <!-- 移动端视图（≤768px 显示，桌面隐藏）：默认全年按月分组；点标题选月份；可看待定 -->
     <div v-loading="loading" class="timeline-mobile">
       <div class="tm-ctrl">
-        <button class="tm-arrow" aria-label="上一月" @click="shiftMonth(-1)">‹</button>
-        <div class="tm-title" @click="monthPicker = !monthPicker">
-          {{ mobilePending ? '⏳ 时间待定' : mobileAll ? '🗓️ 全年竞赛' : `${new Date().getFullYear()}年${mobileMonth}月` }}
-          <span class="tm-count">{{ mobileTotal }} 项</span>
-          <span class="tm-caret">{{ monthPicker ? '▴' : '▾' }}</span>
+        <div class="tm-nav-row">
+          <button class="tm-arrow" aria-label="上一月" @click="shiftMonth(-1)"><ChevronLeft :size="17" /></button>
+          <div class="tm-title" @click="monthPicker = !monthPicker">
+            <Hourglass v-if="mobilePending" :size="16" />
+            <CalendarDays v-else :size="16" />
+            <span class="tm-title-text">{{ mobilePending ? '时间待定' : mobileAll ? '全年竞赛' : `${new Date().getFullYear()}年${mobileMonth}月` }}</span>
+            <span class="tm-count">{{ mobileTotal }} 项</span>
+            <ChevronDown :size="14" class="tm-caret" :class="{ open: monthPicker }" />
+          </div>
+          <button class="tm-arrow" aria-label="下一月" @click="shiftMonth(1)"><ChevronRight :size="17" /></button>
         </div>
-        <button class="tm-arrow" aria-label="下一月" @click="shiftMonth(1)">›</button>
-        <button class="tm-pending" :class="{ active: mobilePending }" @click="mobilePending = !mobilePending">
-          待定
-        </button>
-        <button class="tm-today" @click="goToday">今天</button>
+        <div class="tm-quick-row">
+          <button class="tm-pending" :class="{ active: mobilePending }" @click="mobilePending = !mobilePending">待定</button>
+          <button class="tm-today" @click="goToday">今天</button>
+        </div>
       </div>
       <!-- 选择面板：点标题弹出，全年 / 12 个月直达 / 待定 -->
       <div v-if="monthPicker" class="tm-picker">
-        <button class="tm-pm" :class="{ active: mobileAll && !mobilePending }" @click="pickAll">🗓️ 全年</button>
+        <button class="tm-pm" :class="{ active: mobileAll && !mobilePending }" @click="pickAll"><CalendarDays :size="14" />全年</button>
         <button v-for="m in 12" :key="m" class="tm-pm"
           :class="{ active: !mobileAll && !mobilePending && mobileMonth === m }" @click="pickMonth(m)">{{ m }}月</button>
-        <button class="tm-pm" :class="{ active: mobilePending }" @click="pickPending">⏳ 待定</button>
+        <button class="tm-pm" :class="{ active: mobilePending }" @click="pickPending"><Hourglass :size="14" />待定</button>
       </div>
       <div v-if="!mobileGroups.length" class="tm-empty">
         {{ mobilePending ? '暂无时间待定的竞赛' : `当前条件下暂无竞赛，试试「今天」或筛选其他类别` }}
@@ -331,7 +350,7 @@ onMounted(load);
     <CompDialog :open="dialogOpen" :comp-id="currentId" @close="dialogOpen = false" />
     </el-tab-pane>
 
-    <el-tab-pane label="🧠 AI 收录" name="ingest">
+    <el-tab-pane v-if="canIngest" label="AI 收录" name="ingest">
       <AdminView />
     </el-tab-pane>
     </el-tabs>
@@ -419,13 +438,19 @@ onMounted(load);
   .timeline-mobile {
     display: flex; flex-direction: column; gap: 10px;
     .tm-ctrl {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; flex-direction: column; gap: 8px;
+      .tm-nav-row { display: flex; align-items: center; gap: 8px; }
+      .tm-quick-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
       .tm-arrow {
+        display: inline-flex; align-items: center; justify-content: center;
         border: 1px solid var(--border); background: var(--card-bg); border-radius: 10px;
-        font-size: 18px; line-height: 1; padding: 8px 14px; cursor: pointer;
+        padding: 8px 12px; cursor: pointer;
       }
       .tm-title {
-        flex: 1; text-align: center; font-weight: 700; font-size: 16px; cursor: pointer;
+        display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 5px;
+        font-weight: 700; font-size: 16px; cursor: pointer;
+        min-width: 0;
+        .tm-title-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tm-count { color: var(--text-2); font-size: 12px; font-weight: 400; margin-left: 6px; }
       }
       .tm-pending {
@@ -437,12 +462,13 @@ onMounted(load);
         border: none; background: var(--primary-tint); color: var(--primary); border-radius: 999px;
         font-size: 13px; padding: 7px 14px; cursor: pointer;
       }
-      .tm-caret { font-size: 10px; color: var(--text-2); margin-left: 3px; }
+      .tm-caret { color: var(--text-2); transition: transform .16s; &.open { transform: rotate(180deg); } }
     }
     .tm-picker {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
       background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px;
       .tm-pm {
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
         border: 1px solid var(--border); background: var(--card-bg); border-radius: 8px;
         padding: 8px 0; font-size: 13px; cursor: pointer; color: var(--text-2);
         &.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
@@ -460,6 +486,17 @@ onMounted(load);
     }
     .t-card { padding: 12px 14px; }
     .t-type { margin-left: auto; color: var(--text-2); font-size: 12px; }
+  }
+}
+@media (max-width: 420px) {
+  .timeline-mobile .tm-ctrl .tm-nav-row,
+  .timeline-mobile .tm-ctrl .tm-quick-row {
+    padding-right: 66px;
+  }
+}
+@media (max-width: 350px) {
+  .timeline-mobile .tm-ctrl .tm-count {
+    display: none;
   }
 }
 </style>

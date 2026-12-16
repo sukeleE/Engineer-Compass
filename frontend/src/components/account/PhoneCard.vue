@@ -2,6 +2,7 @@
 // 手机号卡：本期只做号段校验 + 存储（未接短信通道，保存后恒标「未验证」）；空串=解绑。
 import { ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Smartphone, Unlink } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth, { patchUser } from '../../auth.js';
 
@@ -35,7 +36,7 @@ async function unbind() {
 <template>
   <section class="ac-card">
     <div class="ac-head">
-      <span class="ac-icon">📱</span>
+      <span class="ac-icon"><Smartphone :size="21" /></span>
       <div class="ac-titles">
         <h3>手机号
           <el-tag v-if="auth.user?.phone" size="small" type="info" plain style="margin-left:8px">未验证</el-tag>
@@ -44,8 +45,12 @@ async function unbind() {
         <p class="ac-desc mono">{{ auth.user?.phone || '绑定 11 位大陆手机号，便于后续账号校验与通知（本期暂不支持短信验证）' }}</p>
       </div>
       <div class="ac-actions">
-        <el-button v-if="auth.user?.phone" type="danger" plain @click="unbind">解绑</el-button>
-        <el-button type="primary" plain @click="open">{{ auth.user?.phone ? '更换' : '绑定' }}</el-button>
+        <el-button v-if="auth.user?.phone" type="danger" plain @click="unbind">
+          <Unlink :size="15" />解绑
+        </el-button>
+        <el-button type="primary" plain @click="open">
+          <Smartphone :size="15" />{{ auth.user?.phone ? '更换' : '绑定' }}
+        </el-button>
       </div>
     </div>
 

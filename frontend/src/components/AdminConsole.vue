@@ -4,6 +4,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { ShieldCheck } from '@lucide/vue';
 import { api } from '../api.js';
 import auth from '../auth.js';
 import { fmtDateTime, fmtDateTimeS } from '../utils/time.js';
@@ -12,6 +13,7 @@ import { compressImage, shrinkHint } from '../utils/imageCompress.js';
 import { openImage } from '../utils/imageViewer.js';
 import { LEVEL_OPTS, RANK_OPTS } from '../utils/honorMeta.js';
 import { canAdmin, canAdminAny, isSuperAdmin, PERM_GROUPS, PERM_FLAT, PERM_LABELS, permSummary } from '../utils/adminPerms.js';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const tab = ref('users');
 
@@ -608,10 +610,12 @@ onMounted(() => {
 
 <template>
   <main class="admin-page">
-    <div class="page-head">
-      <h2>⚙️ 后台管理控制台</h2>
-      <p class="sub">用户操作审计 · 封禁/禁言 · 全局公告 · 服务器状态</p>
-    </div>
+    <WebPageHeader
+      :icon="ShieldCheck"
+      eyebrow="ADMIN CONSOLE"
+      title="管理后台"
+      description="用户管理、内容审核、审计日志、公告、反馈、荣誉与服务器状态。"
+    />
 
     <el-alert v-if="!visibleTabs.length" type="warning" :closable="false" show-icon style="margin-bottom:12px"
       title="当前账号没有任何后台模块权限，请联系超级管理员授权" />

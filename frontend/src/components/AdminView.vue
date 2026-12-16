@@ -2,9 +2,11 @@
 // AI 收录管理端：待审核列表（采纳/拒绝/查看）+ 未知竞赛 AI 收录表单
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { ShieldCheck } from '@lucide/vue';
 import { api } from '../api.js';
 import CompDialog from './CompDialog.vue';
 import CompetitionDataEditor from './CompetitionDataEditor.vue';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const tab = ref('pending');
 const pendingList = ref([]);
@@ -147,10 +149,12 @@ onMounted(loadPending);
 
 <template>
   <main class="admin-page">
-    <div class="page-head">
-      <h2>🧠 AI 收录管理端</h2>
-      <p class="sub">库外竞赛 AI 收录 → 人工审核转正</p>
-    </div>
+    <WebPageHeader
+      :icon="ShieldCheck"
+      eyebrow="COMPETITION REVIEW"
+      title="竞赛审核"
+      description="AI 收录库外竞赛，核对资料并人工审核转正。"
+    />
 
     <el-tabs v-model="tab">
       <!-- ========== Tab1 待审核列表 ========== -->

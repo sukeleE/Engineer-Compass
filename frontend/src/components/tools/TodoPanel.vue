@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
+import { ListChecks, Plus, Trash2 } from '@lucide/vue';
 import ToolPanel from './ToolPanel.vue';
 import {
   todos, addTodo, toggleTodo, removeTodo, clearDoneTodos, todayStr,
@@ -21,10 +22,10 @@ function add() {
 </script>
 
 <template>
-  <ToolPanel :open="open" :panel-style="panelStyle" icon="✅" title="今日待办" :subtitle="`${todayStr()} · 已完成 ${doneCount}/${todayList.length}`" @close="emit('close')">
+  <ToolPanel :open="open" :panel-style="panelStyle" :icon="ListChecks" title="今日待办" :subtitle="`${todayStr()} · 已完成 ${doneCount}/${todayList.length}`" @close="emit('close')">
     <div class="todo-form">
       <el-input v-model="text" placeholder="今天要完成什么？" maxlength="60" @keyup.enter="add" />
-      <el-button type="primary" @click="add">添加</el-button>
+      <el-button type="primary" @click="add"><Plus :size="15" />添加</el-button>
     </div>
 
     <div v-if="!todayList.length && !pastList.length" class="todo-empty">今天还没有待办，先列一件最重要的事。</div>
@@ -34,7 +35,9 @@ function add() {
       <div v-for="t in todayList" :key="t.id" class="todo-item" :class="{ done: t.done }">
         <el-checkbox :model-value="t.done" @change="toggleTodo(t.id)" />
         <span class="todo-text" @click="toggleTodo(t.id)">{{ t.text }}</span>
-        <el-button link type="danger" size="small" @click="removeTodo(t.id)">删除</el-button>
+        <el-button link type="danger" size="small" title="删除待办" @click="removeTodo(t.id)">
+          <Trash2 :size="14" />
+        </el-button>
       </div>
     </div>
 
@@ -44,7 +47,9 @@ function add() {
         <el-checkbox :model-value="t.done" @change="toggleTodo(t.id)" />
         <span class="todo-text" @click="toggleTodo(t.id)">{{ t.text }}</span>
         <span class="todo-date">{{ t.date.slice(5) }}</span>
-        <el-button link type="danger" size="small" @click="removeTodo(t.id)">删除</el-button>
+        <el-button link type="danger" size="small" title="删除待办" @click="removeTodo(t.id)">
+          <Trash2 :size="14" />
+        </el-button>
       </div>
     </div>
 

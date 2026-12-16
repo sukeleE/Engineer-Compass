@@ -3,6 +3,10 @@
 import { ref, computed, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  Award, BrainCircuit, Check, ChevronRight, Crown, Drama, KeyRound, Link2, Medal,
+  Plus, Star, Trophy, UserPlus, UsersRound,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import { displayName, teamDisplayName } from '../../utils/displayName.js';
 import { fmtDateOnly } from '../../utils/time.js';
@@ -311,12 +315,12 @@ loadLeaderboard('month');
     <!-- 打卡排行榜（简略：前 3 名小方块，点击方块看完整榜） -->
     <div class="tm-sec" v-if="lbActive.length">
       <div class="tm-sec-head">
-        <h4>🏆 打卡排行榜 <span class="tm-tip">本月，点击方块查看完整榜</span></h4>
-        <el-button size="small" text type="primary" @click="lbDlg = true">完整排行榜 →</el-button>
+        <h4><Trophy :size="16" />打卡排行榜 <span class="tm-tip">本月，点击方块查看完整榜</span></h4>
+        <el-button size="small" text type="primary" @click="lbDlg = true">完整排行榜<ChevronRight :size="13" /></el-button>
       </div>
       <div class="lb-chips" v-loading="lbLoading">
         <div v-for="(m, i) in lbTop" :key="m.id" class="lb-chip" :class="`r${i}`" @click="lbDlg = true">
-          <b class="lb-medal">{{ i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉' }}</b>
+          <b class="lb-medal"><Medal :size="18" /></b>
           <span class="lb-cavatar" v-if="m.avatar"><img :src="m.avatar" alt="" /></span>
           <span class="lb-cavatar" v-else>{{ (lbName(m) || '?').slice(0, 1) }}</span>
           <b class="lb-cname">{{ lbName(m) }}</b>
@@ -328,10 +332,10 @@ loadLeaderboard('month');
     <!-- 成员小方块 + 角色筛选 -->
     <div class="tm-sec" ref="membersSecRef">
       <div class="tm-sec-head">
-        <h4>👥 成员 <span class="tm-tip">{{ members.length }} 人，点击方块查看详情</span></h4>
+        <h4><UsersRound :size="16" />成员 <span class="tm-tip">{{ members.length }} 人，点击方块查看详情</span></h4>
         <span class="tm-head-btns" v-if="perms.member">
-          <el-button size="small" type="primary" plain @click="addIds = []; addOptions = []; addDlg = true">＋ 拉人进组</el-button>
-          <el-button size="small" type="primary" plain :loading="aiLoading" @click="aiGrouping">🧠 AI 智能分组</el-button>
+          <el-button size="small" type="primary" plain @click="addIds = []; addOptions = []; addDlg = true"><UserPlus :size="14" />拉人进组</el-button>
+          <el-button size="small" type="primary" plain :loading="aiLoading" @click="aiGrouping"><BrainCircuit :size="14" />AI 智能分组</el-button>
         </span>
       </div>
 
@@ -351,7 +355,7 @@ loadLeaderboard('month');
           </span>
           <b class="card-name">{{ memberName(m) }}</b>
           <span class="card-meta">
-            <template v-if="m.is_owner">👑 组长</template>
+            <template v-if="m.is_owner"><Crown :size="11" />组长</template>
             <template v-else-if="m.role_names?.length">{{ m.role_names[0] }}</template>
             <template v-else>无角色</template>
           </span>
@@ -374,7 +378,7 @@ loadLeaderboard('month');
           <div class="detail-title">
             <div class="detail-name-line">
               <b>{{ memberName(selectedMember) }}</b>
-              <el-tag v-if="selectedMember.is_owner" size="small" type="warning">👑 组长</el-tag>
+              <el-tag v-if="selectedMember.is_owner" size="small" type="warning"><Crown :size="11" />组长</el-tag>
               <el-tag v-if="selectedMember.is_me" size="small" type="info" effect="plain">我</el-tag>
             </div>
             <div class="detail-sub">@{{ selectedMember.username }} · 入组 {{ fmtDateOnly(selectedMember.join_time) }}</div>
@@ -401,7 +405,7 @@ loadLeaderboard('month');
           <el-button v-if="!selectedMember.is_owner" size="small" type="danger" plain @click="removeMember(selectedMember)">移出小组</el-button>
         </div>
         <div v-else-if="selectedMember.is_me" class="detail-admin">
-          <el-button size="small" type="primary" plain @click="openSelfRole">🎭 自选角色</el-button>
+          <el-button size="small" type="primary" plain @click="openSelfRole"><Drama :size="14" />自选角色</el-button>
           <span class="tm-tip">组长可以之后调整你的角色</span>
         </div>
       </div>
@@ -411,8 +415,8 @@ loadLeaderboard('month');
     <!-- 自定义角色小方块 -->
     <div class="tm-sec">
       <div class="tm-sec-head">
-        <h4>🎭 自定义角色 <span class="tm-tip">点击方块查看权限和成员</span></h4>
-        <el-button v-if="perms.role" size="small" type="primary" plain @click="newRole">＋ 新建角色</el-button>
+        <h4><Drama :size="16" />自定义角色 <span class="tm-tip">点击方块查看权限和成员</span></h4>
+        <el-button v-if="perms.role" size="small" type="primary" plain @click="newRole"><Plus :size="14" />新建角色</el-button>
       </div>
 
       <div class="role-grid">
@@ -427,7 +431,7 @@ loadLeaderboard('month');
             <el-button size="small" link type="danger" @click="removeRole(r)">删除</el-button>
           </span>
         </div>
-        <div v-if="perms.role" role="button" tabindex="0" class="role-card add-role" @click="newRole" @keydown.enter.prevent="newRole" @keydown.space.prevent="newRole">＋ 新建角色</div>
+        <div v-if="perms.role" role="button" tabindex="0" class="role-card add-role" @click="newRole" @keydown.enter.prevent="newRole" @keydown.space.prevent="newRole"><Plus :size="15" />新建角色</div>
       </div>
       <div v-if="!roles.length" class="tm-empty">暂无自定义角色</div>
 
@@ -461,7 +465,7 @@ loadLeaderboard('month');
     </div>
 
     <!-- 成员自选角色弹窗（≤3） -->
-    <el-dialog v-model="selfDlg" title="🎭 自选我的角色" width="420px" top="20vh">
+    <el-dialog v-model="selfDlg" title="自选我的角色" width="420px" top="20vh">
       <p class="self-note">选择你的角色（≤3 个），权限叠加，组长可调整</p>
       <el-select v-model="selfRoleIds" multiple collapse-tags collapse-tags-tooltip
         :multiple-limit="3" placeholder="选择你的角色（≤3 个）" style="width:100%">
@@ -494,7 +498,7 @@ loadLeaderboard('month');
     </el-dialog>
 
     <!-- 打卡排行榜完整弹窗 -->
-    <el-dialog v-model="lbDlg" title="🏆 打卡排行榜" width="560px" top="10vh">
+    <el-dialog v-model="lbDlg" title="打卡排行榜" width="560px" top="10vh">
       <div class="lb-tools">
         <el-radio-group v-model="lbRange" size="small" @change="switchLbRange">
           <el-radio-button label="month">本月</el-radio-button>
@@ -509,15 +513,15 @@ loadLeaderboard('month');
           <span class="lb-name" @click="goProfile({ id: m.id })">{{ lbName(m) }}</span>
           <span class="lb-stat">打卡 <b>{{ m.cnt }}</b></span>
           <span class="lb-stat">准时 <b>{{ m.ontime || 0 }}</b></span>
-          <span class="lb-stat">⭐ {{ m.avg_score || '—' }}</span>
-          <span v-if="m.featured_cnt" class="lb-stat">🏅 ×{{ m.featured_cnt }}</span>
+          <span class="lb-stat"><Star :size="13" />{{ m.avg_score || '—' }}</span>
+          <span v-if="m.featured_cnt" class="lb-stat"><Award :size="13" />×{{ m.featured_cnt }}</span>
         </div>
       </div>
       <div v-else class="lb-empty">该范围内还没有人打卡</div>
     </el-dialog>
 
     <!-- 拉人进组弹窗：全站搜索，选中后直接加入（默认组员角色，对方收到通知） -->
-    <el-dialog v-model="addDlg" title="＋ 拉人进组" width="480px" top="20vh">
+    <el-dialog v-model="addDlg" title="拉人进组" width="480px" top="20vh">
       <p class="self-note">搜索用户名 / 昵称 / 真实姓名，选中后直接加入本组，对方会收到通知</p>
       <el-select v-model="addIds" multiple filterable remote :remote-method="searchAdd"
         :loading="addSearching" :reserve-keyword="false" style="width:100%"
@@ -537,26 +541,26 @@ loadLeaderboard('month');
     </el-dialog>
 
     <!-- AI 智能分组建议弹窗 -->
-    <el-dialog v-model="aiDlg" title="🧠 AI 智能分组建议" width="560px" top="6vh">
+    <el-dialog v-model="aiDlg" title="AI 智能分组建议" width="560px" top="6vh">
       <p class="ai-note">AI 按成员信息与部门建议分组（组长除外）</p>
       <div v-for="a in aiSuggest" :key="a.user_id" class="ai-row">
         <span class="ai-name">{{ aiName(a) }}</span>
         <span class="ai-from">{{ a.current_role === '无' ? '（无角色）' : a.current_role }}</span>
-        <el-icon><i class="ai-arrow">→</i></el-icon>
+        <ChevronRight :size="15" class="ai-arrow" />
         <el-tag type="success" effect="light">{{ a.suggest_role }}</el-tag>
       </div>
       <template #footer>
         <el-button @click="aiDlg = false">取消</el-button>
-        <el-button type="primary" :loading="aiApplying" @click="applyAiGrouping">✅ 应用分组</el-button>
+        <el-button type="primary" :loading="aiApplying" @click="applyAiGrouping"><Check :size="14" />应用分组</el-button>
       </template>
     </el-dialog>
 
     <!-- 邀请 / 设置 -->
     <div class="tm-sec">
-      <h4>🔑 邀请与设置</h4>
+      <h4><KeyRound :size="16" />邀请与设置</h4>
       <div class="invite-row">
         <span class="invite-code">{{ inviteCode || '加载中…' }}</span>
-        <el-button size="small" type="primary" plain @click="copyInviteLink">🔗 复制邀请链接</el-button>
+        <el-button size="small" type="primary" plain @click="copyInviteLink"><Link2 :size="14" />复制邀请链接</el-button>
         <el-button size="small" @click="copyInviteCode">复制邀请码</el-button>
       </div>
       <div class="invite-tip">
@@ -571,12 +575,14 @@ loadLeaderboard('month');
 
 <style lang="scss" scoped>
 .tm-sec { margin-bottom: 20px;
-  h4 { margin: 0 0 10px; font-size: 14px; }
+  h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 14px; }
   .tm-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .tm-tip { font-size: 12px; color: #94a3b8; font-weight: 400; margin-left: 8px; }
   .tm-empty { color: #94a3b8; font-size: 13px; padding: 10px 0; text-align: center; }
 }
 .tm-head-btns { display: inline-flex; gap: 8px; }
+.tm :deep(.el-button) { gap: 4px; }
+.tm :deep(.el-tag) { gap: 3px; }
 .loading-wait { color: #94a3b8; font-size: 13px; }
 
 .filter-tags { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
@@ -601,7 +607,7 @@ loadLeaderboard('month');
 .member-card {
   &.me { background: var(--primary-tint); border-color: color-mix(in srgb, var(--primary) 30%, white); }
   .card-name { font-size: 13.5px; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card-meta { color: var(--text-2); font-size: 12px; }
+  .card-meta { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); font-size: 12px; }
   .card-badges { display: flex; gap: 4px; position: absolute; right: 8px; top: 8px;
     i { font-style: normal; font-size: 11px; line-height: 1; padding: 3px 5px; border-radius: 999px; background: rgba(148,163,184,.14); color: var(--text-2); }
   }
@@ -621,6 +627,7 @@ loadLeaderboard('month');
   .role-card-actions { position: absolute; right: 6px; bottom: 4px; display: flex; }
 }
 .add-role {
+  flex-direction: row !important; gap: 5px !important;
   align-items: center !important; justify-content: center; border-style: dashed; color: var(--primary);
   font-size: 14px; font-weight: 600;
 }
@@ -665,7 +672,7 @@ loadLeaderboard('month');
   padding: 8px 12px; margin-bottom: 8px;
   .ai-name { font-size: 13.5px; font-weight: 600; flex: 1; }
   .ai-from { color: #94a3b8; font-size: 12.5px; text-decoration: line-through; }
-  .ai-arrow { font-style: normal; color: var(--primary); }
+  .ai-arrow { flex: none; color: var(--primary); }
 }
 .lb-chips { display: flex; gap: 10px; flex-wrap: wrap; }
 .lb-chip {
@@ -674,7 +681,7 @@ loadLeaderboard('month');
   padding: 8px 14px 8px 10px; cursor: pointer; transition: all .15s;
   &:hover { border-color: #93c5fd; box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 10%, transparent); transform: translateY(-1px); }
   &.r0 { background: color-mix(in srgb, #f59e0b 10%, white); border-color: #fde68a; }
-  .lb-medal { font-size: 16px; }
+  .lb-medal { display: inline-flex; align-items: center; color: #b45309; }
   .lb-cavatar, .lb-avatar { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600;
     background: color-mix(in srgb, var(--primary) 12%, white); color: var(--primary);
@@ -691,7 +698,7 @@ loadLeaderboard('month');
   &.top { background: color-mix(in srgb, #f59e0b 8%, white); border-color: #fde68a; }
   .lb-rank { width: 26px; text-align: center; font-weight: 700; }
   .lb-name { min-width: 90px; cursor: pointer; &:hover { color: var(--primary); } }
-  .lb-stat { color: var(--text-2); font-size: 12.5px; b { color: var(--text-1); } }
+  .lb-stat { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); font-size: 12.5px; b { color: var(--text-1); } }
 }
 .lb-empty { color: #94a3b8; font-size: 13px; padding: 20px 0; text-align: center; }
 

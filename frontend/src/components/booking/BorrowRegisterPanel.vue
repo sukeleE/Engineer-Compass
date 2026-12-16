@@ -2,11 +2,11 @@
   <!-- 临时借用（设备 / 教室同一套表单）：即时使用，不预定时间段。 -->
   <div class="reg-card">
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: kind === 'device' }" @click="switchKind('device')">📦 借设备</button>
-      <button class="tabchip" :class="{ on: kind === 'room' }" @click="switchKind('room')">🏫 借教室</button>
+      <button class="tabchip" :class="{ on: kind === 'device' }" @click="switchKind('device')"><Package :size="14" />借设备</button>
+      <button class="tabchip" :class="{ on: kind === 'room' }" @click="switchKind('room')"><Building2 :size="14" />借教室</button>
     </div>
 
-    <h3 class="reg-title">{{ isRoom ? '🏫 临时借教室' : '📦 临时借设备' }}</h3>
+    <h3 class="reg-title"><Building2 v-if="isRoom" :size="18" /><Package v-else :size="18" />{{ isRoom ? '临时借教室' : '临时借设备' }}</h3>
     <p class="reg-sub">
       {{ isRoom ? '对着教室内环境拍一张照片，再填写教室编号、姓名、学号。' : '对着所借物品拍一张照片，再填写物品名称、姓名、学号。' }}
     </p>
@@ -14,7 +14,7 @@
     <div class="shot" @click="pickShot">
       <img v-if="reg.image" :src="reg.image" alt="借用照片" />
       <div v-else class="shot-ph">
-        <span>📷</span>
+        <span><Camera :size="28" /></span>
         <b>点击拍照</b>
         <i>{{ isRoom ? '对着教室内环境' : '对着所借物品' }}</i>
       </div>
@@ -35,7 +35,7 @@
       </el-form-item>
     </el-form>
 
-    <el-button type="primary" class="reg-submit" :loading="submitting" @click="submitReg">确认临时借用</el-button>
+    <el-button type="primary" class="reg-submit" :loading="submitting" @click="submitReg"><Check :size="15" />确认临时借用</el-button>
     <p class="reg-tip">临时借用立即生效，不进入周视图；使用结束后在记录详情中点击「使用完成」登记归还，照片可选。</p>
   </div>
 </template>
@@ -43,6 +43,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Building2, Camera, Check, Package } from '@lucide/vue';
 import auth, { patchUser } from '../../auth.js';
 import { api } from '../../api.js';
 import { compressImage } from '../../utils/imageCompress.js';
@@ -136,7 +137,8 @@ onMounted(() => { reg.student_no = auth.user?.student_no || ''; });
 
 <style lang="scss" scoped>
 .reg-card { padding: 14px; }
-.reg-title { margin: 12px 0 2px; font-size: 15px; }
+.reg-title { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; font-size: 15px; }
+.reg-card .tabchip { display: inline-flex; align-items: center; gap: 5px; }
 .reg-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--text-3); }
 .shot {
   position: relative;
@@ -159,7 +161,7 @@ onMounted(() => { reg.student_no = auth.user?.student_no || ''; });
   align-items: center;
   gap: 4px;
   color: var(--text-3);
-  span { font-size: 30px; }
+  span { display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 13px; background: var(--card-bg); border: 1px solid var(--border); }
   b { font-size: 13.5px; color: var(--text-2); }
   i { font-style: normal; font-size: 11.5px; }
 }

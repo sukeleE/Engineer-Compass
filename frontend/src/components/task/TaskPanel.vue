@@ -3,6 +3,11 @@
 // 面板只发事件不写数据：数据写入与保存由父级各自链路完成（个人计划全量保存 / 小组计划单项接口）
 import { ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  BookOpen, Bot, BrainCircuit, CalendarDays, Check, CircleCheck, ClipboardList, Clock3,
+  Code2, GitBranch, KeyRound, Library, Link2, MessageSquareText, MonitorPlay, Music2,
+  RefreshCw, Sparkles, UserRound, X,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 
@@ -20,16 +25,16 @@ const emit = defineEmits(['toggle-done', 'update:stars', 'update:links', 'split'
 
 // 平台元数据（与 StudyView/CompDialog 学习资源一致，代码库既有「各组件自带一份」先例）
 const PLATFORM_META = {
-  bilibili: { name: 'B站', icon: '📺', color: '#00a1d6' },
-  zhihu: { name: '知乎', icon: '🧠', color: '#0084ff' },
-  csdn: { name: 'CSDN', icon: '💻', color: '#cf0000' },
-  wechat: { name: '微信公众号', icon: '📱', color: '#07c160' },
-  douyin: { name: '抖音', icon: '🎵', color: '#3b3b3b' },
-  cnki: { name: '知网', icon: '📚', color: '#0b4da2' },
-  github: { name: 'GitHub', icon: '🐙', color: '#181717' },
-  tencent: { name: '腾讯视频', icon: '🎬', color: '#ff7218' },
+  bilibili: { name: 'B站', icon: MonitorPlay, color: '#00a1d6' },
+  zhihu: { name: '知乎', icon: BrainCircuit, color: '#0084ff' },
+  csdn: { name: 'CSDN', icon: Code2, color: '#cf0000' },
+  wechat: { name: '微信公众号', icon: MessageSquareText, color: '#07c160' },
+  douyin: { name: '抖音', icon: Music2, color: '#3b3b3b' },
+  cnki: { name: '知网', icon: Library, color: '#0b4da2' },
+  github: { name: 'GitHub', icon: GitBranch, color: '#181717' },
+  tencent: { name: '腾讯视频', icon: MonitorPlay, color: '#ff7218' },
 };
-const metaOf = (p) => PLATFORM_META[p] || { name: p, icon: '🔗', color: '#64748b' };
+const metaOf = (p) => PLATFORM_META[p] || { name: p, icon: Link2, color: '#64748b' };
 
 // ---- 暂存链接：URL 必填校验（http/https，双保险：后端同样清洗）、标题选填、去重 ----
 const linkUrl = ref('');
@@ -89,7 +94,7 @@ async function applySplit() {
     <!-- ① 完成 + 评星 -->
     <div class="tp-sec">
       <div class="tp-sec-head">
-        <span class="tp-sec-title">✅ 完成与评价</span>
+        <span class="tp-sec-title"><CircleCheck :size="15" />完成与评价</span>
       </div>
       <!-- 任务类型：一次任务 / 多次任务（个人恒可设；小组仅组长可设） -->
       <div v-if="canEditMode" class="tp-mode-row">
@@ -122,9 +127,9 @@ async function applySplit() {
       <template v-else>
         <div class="tp-multi-bar">
           <span class="tp-count" :class="{ ok: task.done }">×{{ (task.completions || []).length }}/{{ task.target || 3 }}</span>
-          <span v-if="task.done" class="tp-done-badge">✅ 已达标</span>
+          <span v-if="task.done" class="tp-done-badge"><CircleCheck :size="13" />已达标</span>
           <span v-else class="tp-tip2">完成 {{ (task.target || 3) - (task.completions || []).length }} 次即可达标</span>
-          <el-button size="small" type="success" :disabled="!canCheck" @click="emit('complete')">✅ 完成一次</el-button>
+          <el-button size="small" type="success" :disabled="!canCheck" @click="emit('complete')"><Check :size="13" />完成一次</el-button>
         </div>
         <div v-if="task.done" class="tp-done-row">
           <el-rate
@@ -137,10 +142,10 @@ async function applySplit() {
         <div v-if="(task.completions || []).length" class="tp-recs">
           <div v-for="(c, i) in task.completions" :key="i" class="tp-rec">
             <span class="tp-rec-i">#{{ i + 1 }}</span>
-            <span class="tp-rec-by">👤 {{ c.by }}</span>
-            <span class="tp-rec-at">📅 {{ c.at }}</span>
+            <span class="tp-rec-by"><UserRound :size="12" />{{ c.by }}</span>
+            <span class="tp-rec-at"><CalendarDays :size="12" />{{ c.at }}</span>
             <el-button v-if="canCheck && (Number(c.uid) === Number(auth.user?.id) || canEditMode)"
-              size="small" text type="danger" @click="emit('undo', i)">✕</el-button>
+              size="small" text type="danger" title="撤销记录" @click="emit('undo', i)"><X :size="13" /></el-button>
           </div>
         </div>
         <div v-else class="tp-empty">暂无完成记录</div>
@@ -150,7 +155,7 @@ async function applySplit() {
     <!-- ② 暂存网页链接 -->
     <div class="tp-sec">
       <div class="tp-sec-head">
-        <span class="tp-sec-title">🔗 暂存网页链接</span>
+        <span class="tp-sec-title"><Link2 :size="15" />暂存网页链接</span>
         <span class="tp-tip2">点击可跳转，方便回看资料</span>
       </div>
       <div v-if="canCheck" class="tp-link-form">
@@ -160,8 +165,8 @@ async function applySplit() {
       </div>
       <div v-if="(task.links || []).length" class="tp-link-list">
         <div v-for="(l, i) in task.links" :key="i" class="tp-link">
-          <a :href="l.url" target="_blank" rel="noopener" class="tp-link-a">🔗 {{ hostOf(l) }}</a>
-          <el-button v-if="canCheck" size="small" text type="danger" @click="removeLink(i)">✕</el-button>
+          <a :href="l.url" target="_blank" rel="noopener" class="tp-link-a"><Link2 :size="12" />{{ hostOf(l) }}</a>
+          <el-button v-if="canCheck" size="small" text type="danger" title="删除链接" @click="removeLink(i)"><X :size="13" /></el-button>
         </div>
       </div>
       <div v-else class="tp-empty">暂未添加链接</div>
@@ -170,11 +175,11 @@ async function applySplit() {
     <!-- ③ AI 拆解任务 + 推荐资源 -->
     <div class="tp-sec">
       <div class="tp-sec-head">
-        <span class="tp-sec-title">🤖 AI 拆解任务</span>
+        <span class="tp-sec-title"><Bot :size="15" />AI 拆解任务</span>
         <span class="tp-tip2">拆成可执行子任务 + 推荐各平台学习资源</span>
       </div>
       <el-button size="small" type="success" plain :loading="aiLoading" :disabled="!task.text" @click="runAssist">
-        {{ aiResult ? '🔄 重新生成' : '🤖 AI 拆解 + 推荐资源' }}
+        <RefreshCw v-if="aiResult" :size="14" /><Sparkles v-else :size="14" />{{ aiResult ? '重新生成' : 'AI 拆解 + 推荐资源' }}
       </el-button>
 
       <el-alert v-if="aiResult?.hint" type="warning" :closable="false" class="tp-hint" :title="aiResult.hint" />
@@ -183,24 +188,26 @@ async function applySplit() {
       <template v-if="aiResult">
         <!-- 子任务预览 -->
         <div class="tp-ai-block">
-          <div class="tp-ai-label">📋 拆分为 {{ aiResult.subtasks.length }} 个子任务（应用后替换原任务）</div>
+          <div class="tp-ai-label"><ClipboardList :size="14" />拆分为 {{ aiResult.subtasks.length }} 个子任务（应用后替换原任务）</div>
           <ol class="tp-subs">
             <li v-for="(s, i) in aiResult.subtasks" :key="i">{{ s }}</li>
           </ol>
-          <el-button v-if="canSplit" size="small" type="success" @click="applySplit">✅ 一键应用拆分</el-button>
+          <el-button v-if="canSplit" size="small" type="success" @click="applySplit"><Check :size="13" />一键应用拆分</el-button>
           <span v-else class="tp-tip2">仅组长可应用拆分</span>
         </div>
         <!-- 细分关键词 -->
         <div v-if="aiResult.keywords?.length" class="tp-ai-block">
-          <div class="tp-ai-label">🔑 细分关键词</div>
+          <div class="tp-ai-label"><KeyRound :size="14" />细分关键词</div>
           <el-tag v-for="(k, i) in aiResult.keywords" :key="i" size="small" effect="plain" class="tp-kw">{{ k }}</el-tag>
         </div>
         <!-- 推荐资源（平台搜索链接） -->
         <div v-if="aiResult.resources?.length" class="tp-ai-block">
-          <div class="tp-ai-label">📚 推荐资源（平台内搜索链接）</div>
+          <div class="tp-ai-label"><BookOpen :size="14" />推荐资源（平台内搜索链接）</div>
           <div class="tp-res">
             <a v-for="(x, i) in aiResult.resources" :key="i" :href="x.url" target="_blank" rel="noopener" class="tp-res-a">
-              <span class="tp-res-icon" :style="{ background: metaOf(x.platform).color }">{{ metaOf(x.platform).icon }}</span>
+              <span class="tp-res-icon" :style="{ background: metaOf(x.platform).color }">
+                <component :is="metaOf(x.platform).icon" :size="14" />
+              </span>
               <span class="tp-res-main">
                 <b>{{ x.title }}</b>
                 <span class="tp-res-sub">{{ metaOf(x.platform).name }} · {{ x.kind === 'detail' ? '细分检索' : '主题检索' }}</span>
@@ -221,7 +228,7 @@ async function applySplit() {
 }
 .tp-sec { display: flex; flex-direction: column; gap: 8px; }
 .tp-sec-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
-  .tp-sec-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .tp-sec-title { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text); }
   .tp-tip2 { font-size: 12px; color: #94a3b8; }
 }
 .tp-done-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -232,12 +239,12 @@ async function applySplit() {
 .tp-count { font-size: 13px; font-weight: 600; color: #f59e0b;
   &.ok { color: #16a34a; }
 }
-.tp-done-badge { font-size: 12px; font-weight: 600; color: #16a34a; }
+.tp-done-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #16a34a; }
 .tp-recs { display: flex; flex-direction: column; gap: 4px; }
 .tp-rec { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text);
   .tp-rec-i { color: #94a3b8; font-size: 11.5px; min-width: 20px; }
-  .tp-rec-by { font-weight: 500; }
-  .tp-rec-at { color: #94a3b8; }
+  .tp-rec-by { display: inline-flex; align-items: center; gap: 3px; font-weight: 500; }
+  .tp-rec-at { display: inline-flex; align-items: center; gap: 3px; color: #94a3b8; }
 }
 .tp-tip2 { font-size: 12px; color: #94a3b8; }
 .tp-link-form { display: flex; gap: 8px; flex-wrap: wrap;
@@ -245,7 +252,7 @@ async function applySplit() {
 }
 .tp-link-list { display: flex; flex-direction: column; gap: 4px; }
 .tp-link { display: flex; align-items: center; gap: 4px;
-  .tp-link-a { font-size: 12.5px; color: var(--primary); text-decoration: none; word-break: break-all;
+  .tp-link-a { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; color: var(--primary); text-decoration: none; word-break: break-all;
     &:hover { text-decoration: underline; }
   }
 }
@@ -253,7 +260,7 @@ async function applySplit() {
 .tp-hint { margin-top: 4px; border-radius: 8px; }
 .tp-err { color: #ef4444; font-size: 12.5px; }
 .tp-ai-block { display: flex; flex-direction: column; gap: 6px; }
-.tp-ai-label { font-size: 12.5px; color: var(--text-2); }
+.tp-ai-label { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-2); }
 .tp-subs { margin: 0; padding-left: 20px;
   li { font-size: 13px; line-height: 1.8; color: var(--text); }
 }

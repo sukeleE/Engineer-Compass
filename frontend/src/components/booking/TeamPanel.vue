@@ -2,12 +2,12 @@
   <div class="tp-wrap">
     <div class="tp-bar">
       <span class="dim tp-hint">固定组队在预约模块内自建，队长可直接带整队下单，下单时成员快照固化。</span>
-      <el-button type="primary" size="small" @click="create">＋ 新建组队</el-button>
+      <el-button type="primary" size="small" @click="create"><Plus :size="14" />新建组队</el-button>
     </div>
     <div v-loading="loading" class="tp-grid">
       <article v-for="t in teams" :key="t.id" class="tm-card card">
         <div class="tm-head">
-          <b>👥 {{ t.name }}</b>
+          <b><UsersRound :size="16" />{{ t.name }}</b>
           <el-tag size="small" type="info" effect="plain">队长 {{ t.owner_name }}</el-tag>
         </div>
         <div class="tm-members">
@@ -29,6 +29,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Plus, UsersRound } from '@lucide/vue';
 import { api } from '../../api.js';
 import TeamFormDialog from './TeamFormDialog.vue';
 
@@ -69,7 +70,9 @@ defineExpose({ reload: load });
 .tp-hint { font-size: 12.5px; }
 .tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 .tm-card { padding: 14px 16px; margin-bottom: 0; display: flex; flex-direction: column; gap: 10px; } // grid 间距走 gap，抵消全局 .card margin
-.tm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  b { display: inline-flex; align-items: center; gap: 5px; }
+}
 .tm-members { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
 .tm-member { border-radius: 999px; }
 .tm-actions { border-top: 1px dashed var(--border-2); padding-top: 6px; }

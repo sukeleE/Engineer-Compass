@@ -1,18 +1,17 @@
 <template>
   <div class="pv-wrap ex-hall">
-    <section class="pv-hero card">
-      <div>
-        <h2>🧾 报销整理</h2>
-        <p class="sub2">
-          按报销项目集中管理队伍、成员、票据附件与费用汇总。负责人创建项目并邀请队员认领姓名；
-          队员凭邀请码只维护自己名下的记录。
-        </p>
-      </div>
-      <div class="hero-actions">
-        <el-button @click="inviteOpen = true">输入邀请码</el-button>
-        <el-button type="primary" @click="openCreate">＋ 创建报销项目</el-button>
-      </div>
-    </section>
+    <WebPageHeader
+      :icon="ReceiptText"
+      eyebrow="EXPENSE WORKSPACE"
+      title="报销整理"
+      description="按项目集中管理队伍、成员、票据附件与费用汇总，负责人创建项目，成员凭邀请码认领并维护本人记录。"
+      tone="amber"
+    >
+      <template #actions>
+        <el-button @click="inviteOpen = true"><KeyRound :size="15" />输入邀请码</el-button>
+        <el-button type="primary" @click="openCreate"><Plus :size="15" />创建报销项目</el-button>
+      </template>
+    </WebPageHeader>
 
     <div class="stat-cards">
       <div class="stat-card">
@@ -34,9 +33,9 @@
     </div>
 
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: tab === 'mine' }" @click="tab = 'mine'">📁 我负责的项目</button>
-      <button class="tabchip" :class="{ on: tab === 'recent' }" @click="tab = 'recent'">🕘 最近参与</button>
-      <el-button class="tutorial-link" link @click="router.push('/expense/guide')">📖 使用教程</el-button>
+      <button class="tabchip" :class="{ on: tab === 'mine' }" @click="tab = 'mine'">我负责的项目</button>
+      <button class="tabchip" :class="{ on: tab === 'recent' }" @click="tab = 'recent'">最近参与</button>
+      <el-button class="tutorial-link" link @click="router.push('/expense/guide')">使用教程</el-button>
     </div>
 
     <div v-if="tab === 'mine'">
@@ -49,16 +48,16 @@
       <div v-else class="ex-grid">
         <article v-for="p in ownerProjects" :key="p.id" class="ex-proj card" @click="goProject(p.code)">
           <div class="ep-head">
-            <h3>📁 {{ p.name }}</h3>
+            <h3>{{ p.name }}</h3>
             <el-tag :type="p.status === 'open' ? 'success' : 'info'" size="small" effect="light">
               {{ p.status === 'open' ? '收集中' : '已截止' }}
             </el-tag>
           </div>
           <p class="ep-desc">{{ p.event || '未填写关联竞赛' }}</p>
           <div class="ep-foot">
-            <span>🏁 {{ p.team_count }} 队</span>
-            <span>👥 {{ p.member_count }} 人 · 已认领 {{ p.claimed_count }}</span>
-            <span>🧾 {{ p.row_count }} 条记录</span>
+            <span>{{ p.team_count }} 队</span>
+            <span>{{ p.member_count }} 人 · 已认领 {{ p.claimed_count }}</span>
+            <span>{{ p.row_count }} 条记录</span>
             <span v-if="Number(p.is_primary) === 0">共同负责人</span>
             <span class="ep-code">{{ p.code }}</span>
             <span class="ep-go">进入 →</span>
@@ -76,7 +75,7 @@
       <div class="ex-grid">
         <article v-for="r in recent" :key="r.code" class="ex-proj card" @click="goProject(r.code)">
           <div class="ep-head">
-            <h3>🧾 {{ r.name }}</h3>
+            <h3>{{ r.name }}</h3>
             <el-tag v-if="ownerByCode.get(r.code)" :type="ownerByCode.get(r.code).status === 'open' ? 'success' : 'info'"
               size="small" effect="light">
               {{ ownerByCode.get(r.code).status === 'open' ? '收集中' : '已截止' }}
@@ -158,10 +157,12 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { KeyRound, Plus, ReceiptText } from '@lucide/vue';
 import auth from '../auth.js';
 import { api } from '../api.js';
 import { buildExpenseTemplate, expenseTemplateIssue } from '../utils/expenseMeta.js';
 import TemplateEditor from './expense/TemplateEditor.vue';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const RECENT_KEY = 'expense_recent';
 const route = useRoute();

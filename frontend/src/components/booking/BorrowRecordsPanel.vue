@@ -31,8 +31,8 @@
           <el-option v-for="p in projectOptions" :key="p.id" :value="p.id" :label="p.name" />
         </el-select>
         <el-select v-model="f.kind" placeholder="全部类型" clearable style="width: 128px" @change="load">
-          <el-option value="device" label="📦 设备借用" />
-          <el-option value="room" label="🏫 教室借用" />
+          <el-option value="device" label="设备借用" />
+          <el-option value="room" label="教室借用" />
         </el-select>
         <el-select v-model="f.status" placeholder="全部状态" clearable style="width: 118px" @change="load">
           <el-option v-for="(m, k) in STATUS_META" :key="k" :value="k" :label="m.label" />
@@ -44,7 +44,7 @@
         <el-button @click="load">查询</el-button>
         <el-button @click="resetFilter">重置</el-button>
         <span class="spacer"></span>
-        <el-button type="primary" plain size="small" :loading="exporting" @click="doExport">⬇️ 导出 Excel</el-button>
+        <el-button type="primary" plain size="small" :loading="exporting" @click="doExport"><Download :size="14" />导出 Excel</el-button>
       </div>
 
       <div v-loading="loading">
@@ -61,7 +61,7 @@
               <tr v-for="b in records" :key="b.id">
                 <td>
                   <img v-if="b.item_thumb" :src="b.item_thumb" class="rec-thumb" alt="借用照片" @click="viewPhoto(b)" />
-                  <span v-else class="rec-thumb ph">{{ b.has_image ? '📷' : '—' }}</span>
+                  <span v-else class="rec-thumb ph"><Camera v-if="b.has_image" :size="16" /><template v-else>—</template></span>
                 </td>
                 <td class="dim">{{ b.project_name || '—' }}</td>
                 <td>{{ kindLabel(b.kind) }}</td>
@@ -86,7 +86,7 @@
         <div class="rec-cards">
           <div v-for="b in records" :key="b.id" class="rec-card">
             <img v-if="b.item_thumb" :src="b.item_thumb" class="rec-card-thumb" alt="借用照片" @click="viewPhoto(b)" />
-            <span v-else class="rec-card-thumb ph">{{ b.kind === 'room' ? '🏫' : '📦' }}</span>
+            <span v-else class="rec-card-thumb ph"><Building2 v-if="b.kind === 'room'" :size="20" /><Package v-else :size="20" /></span>
             <div class="rec-card-main">
               <div class="rc-line">
                 <b>{{ b.item_name || '—' }}</b>
@@ -117,6 +117,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Building2, Camera, Download, Package } from '@lucide/vue';
 import { api } from '../../api.js';
 import { STATUS_META } from '../../utils/booking.js';
 import { openImage } from '../../utils/imageViewer.js';
@@ -130,7 +131,7 @@ const stats = reactive({ total: 0, today: 0, device: 0, room: 0, people: 0 });
 const f = reactive({ project_id: null, kind: '', status: '', q: '' });
 const range = ref(null);
 
-const kindLabel = (k) => (k === 'room' ? '🏫 教室' : '📦 设备');
+const kindLabel = (k) => (k === 'room' ? '教室' : '设备');
 
 function params() {
   const p = {};
@@ -216,7 +217,7 @@ onMounted(async () => {
   width: 38px; height: 38px; border-radius: 8px; object-fit: cover;
   border: 1px solid var(--border); cursor: zoom-in;
   display: inline-flex; align-items: center; justify-content: center;
-  &.ph { cursor: default; background: var(--surface-2); color: var(--text-3); font-size: 15px; }
+  &.ph { cursor: default; background: var(--surface-2); color: var(--text-3); }
 }
 .rec-card { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border);
   &:last-child { border-bottom: 0; }
@@ -226,7 +227,7 @@ onMounted(async () => {
   border: 1px solid var(--border); cursor: zoom-in;
   &.ph {
     display: inline-flex; align-items: center; justify-content: center;
-    background: var(--surface-2); font-size: 20px; cursor: default;
+    background: var(--surface-2); cursor: default;
   }
 }
 .rec-card-main { min-width: 0; flex: 1; }

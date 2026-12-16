@@ -12,6 +12,7 @@ export const normAtts = (a) => {
 // 附件渲染：图片全屏预览、音视频内联播放、Word/Excel 弹窗预览、其他文件下载
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Download, Eye, FileText, ZoomIn } from '@lucide/vue';
 import { openImage } from '../../utils/imageViewer.js';
 import OfficePreview, { officePreviewType } from '../common/OfficePreview.vue';
 import { api } from '../../api.js';
@@ -195,7 +196,7 @@ function resetOfficeAtt() {
         @click="openImageAtt(entry)" title="点击预览 / 下载">
         <img v-if="displaySrc(entry.att)" :src="displaySrc(entry.att)" :alt="entry.att.name" loading="lazy" />
         <span v-else class="att-lazy"><b>图片附件</b><em>{{ entry.att.name }}</em></span>
-        <span class="att-zoom">🔍</span>
+        <span class="att-zoom"><ZoomIn :size="20" /></span>
       </div>
     </div>
     <!-- 视频 / 音频 / 文件 -->
@@ -204,11 +205,11 @@ function resetOfficeAtt() {
       <audio v-else-if="is(a, 'audio/') && hasPayload(a)" class="att-audio" :src="src(a)" controls preload="metadata" />
       <a v-else-if="canPreviewOfficeAtt(a)" class="att-file" href="#" :title="`预览 ${a.name}`"
         @click.prevent="openOfficeAtt(a)">
-        📄 {{ a.name }} <span class="att-size">{{ fmtSize(a.size) }}</span> 👁
+        <FileText :size="14" />{{ a.name }} <span class="att-size">{{ fmtSize(a.size) }}</span><Eye :size="14" />
       </a>
       <a v-else-if="!is(a, 'image/')" class="att-file" :href="src(a) || '#'" :title="a.name"
         @click.prevent="openFileAtt(a, i)">
-        📄 {{ a.name }} <span class="att-size">{{ fmtSize(a.size) }}</span> ⬇
+        <FileText :size="14" />{{ a.name }} <span class="att-size">{{ fmtSize(a.size) }}</span><Download :size="14" />
       </a>
     </template>
 
@@ -252,7 +253,7 @@ function resetOfficeAtt() {
       &:hover img { transform: scale(1.08); }
       .att-zoom {
         position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-        background: rgba(15, 23, 42, 0.35); color: #fff; font-size: 18px; opacity: 0;
+        background: rgba(15, 23, 42, 0.35); color: #fff; opacity: 0;
         transition: opacity 0.2s ease;
       }
       &:hover .att-zoom { opacity: 1; }
@@ -261,7 +262,7 @@ function resetOfficeAtt() {
   .att-media { max-width: 100%; max-height: 320px; border-radius: 8px; }
   .att-audio { width: 100%; max-width: 320px; }
   .att-file {
-    display: inline-block; max-width: 100%; vertical-align: middle;
+    display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle;
     font-size: 13px; color: var(--primary); text-decoration: none; background: var(--primary-tint);
     border: 1px solid color-mix(in srgb, var(--primary) 30%, white); border-radius: 8px; padding: 5px 10px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* 文件名不换行：过长省略 + title 全名 */

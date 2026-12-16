@@ -3,6 +3,7 @@
 // 流程与「先对话后成稿」一致：AI 产出 → 用户确认 → 才走 scheduleManual / studyManual / teamPlanSave 落库
 import { ref, computed, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Check, FileText, FolderOpen, RefreshCw } from '@lucide/vue';
 import { api } from '../api.js';
 import DocPicker from './team/DocPicker.vue';
 
@@ -75,15 +76,15 @@ async function confirm() {
   try {
     if (props.mode === 'study') {
       const res = await api.studyManual({ topic: p.topic.trim() || undefined, phases: p.phases });
-      ElMessage.success('✅ 导入成功，已保存为学习计划');
+      ElMessage.success('导入成功，已保存为学习计划');
       emit('created', res);
     } else if (props.mode === 'team') {
       const res = await api.teamPlanSave(props.teamId, { title: p.title.trim() || undefined, plan_json: { phases: p.phases } });
-      ElMessage.success('✅ 导入成功，已保存为小组计划');
+      ElMessage.success('导入成功，已保存为小组计划');
       emit('created', res);
     } else {
       const res = await api.scheduleManual({ title: p.title.trim() || undefined, phases: p.phases });
-      ElMessage.success('✅ 导入成功，已保存为备赛计划');
+      ElMessage.success('导入成功，已保存为备赛计划');
       emit('created', res);
     }
     emit('update:modelValue', false);
@@ -92,7 +93,7 @@ async function confirm() {
 </script>
 
 <template>
-  <el-dialog :model-value="modelValue" :title="mode === 'study' ? '📄 导入学习计划' : mode === 'team' ? '📄 导入小组计划' : '📄 导入备赛计划'"
+  <el-dialog :model-value="modelValue" :title="mode === 'study' ? '导入学习计划' : mode === 'team' ? '导入小组计划' : '导入备赛计划'"
     width="760px" :close-on-click-modal="false" append-to-body @update:model-value="(v) => emit('update:modelValue', v)">
     <p class="ip-tip">上传文档，AI 只做格式划分（保留原文），预览确认后保存</p>
 
@@ -101,8 +102,8 @@ async function confirm() {
       <input ref="fileInput" type="file" class="hide-file"
         accept=".docx,.pdf,.xls,.xlsx,.md,.txt" @change="onFile" />
       <div class="ip-btns">
-        <el-button type="primary" size="large" @click="fileInput?.click()">📂 选择文件导入</el-button>
-        <el-button type="success" size="large" plain @click="docDlg = true">📄 从飞书文档导入</el-button>
+        <el-button type="primary" size="large" @click="fileInput?.click()"><FolderOpen :size="16" />选择文件导入</el-button>
+        <el-button type="success" size="large" plain @click="docDlg = true"><FileText :size="16" />从飞书文档导入</el-button>
       </div>
       <p class="ip-hint">支持 Word .docx / PDF / Excel .xls/.xlsx / Markdown / 纯文本，单文件 ≤20MB；<br>
         或从飞书云文档导入（扫描版 PDF 无文字层、纯图片文档无法阅读）</p>
@@ -110,7 +111,7 @@ async function confirm() {
 
     <!-- ② AI 转换中 -->
     <div v-else-if="converting" v-loading="true" class="ip-loading">
-      <p>📄 正在阅读「{{ fileName }}」并生成计划…</p>
+      <p><FileText :size="16" />正在阅读「{{ fileName }}」并生成计划…</p>
       <p class="ip-hint">AI 划分结构需要 10-60 秒，请稍候</p>
     </div>
 
@@ -143,9 +144,9 @@ async function confirm() {
     </div>
 
     <template #footer>
-      <el-button v-if="result" @click="result = null">🔄 重新导入</el-button>
+      <el-button v-if="result" @click="result = null"><RefreshCw :size="14" />重新导入</el-button>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button v-if="result" type="primary" :loading="saving" @click="confirm">✅ 确认导入</el-button>
+      <el-button v-if="result" type="primary" :loading="saving" @click="confirm"><Check :size="14" />确认导入</el-button>
     </template>
 
     <!-- 飞书文档拾取（raw 模式仅回传 document_id/name/url，不落 biz 映射） -->
@@ -157,11 +158,11 @@ async function confirm() {
 .hide-file { display: none; }
 .ip-tip { color: #94a3b8; font-size: 12.5px; margin: 0 0 14px; }
 .ip-pick { text-align: center; padding: 30px 0 24px;
-  .ip-btns { display: flex; justify-content: center; gap: 12px; }
+  .ip-btns { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
   .ip-hint { color: #94a3b8; font-size: 12.5px; margin: 14px 0 0; line-height: 1.9; }
 }
 .ip-loading { text-align: center; padding: 30px 0; min-height: 120px;
-  p { margin: 0 0 6px; font-size: 14px; color: var(--text); }
+  p { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 6px; font-size: 14px; color: var(--text); }
 }
 .ip-preview {
   .ip-head { display: flex; gap: 8px; margin-bottom: 12px; }

@@ -3,6 +3,11 @@
 // 支持 AI 生成 / 自编计划 / 已有计划内容编辑（任务/阶段名/达标/增删阶段）
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  Bot, BrainCircuit, CalendarDays, ChevronDown, CircleCheck, Clock3, Code2, Compass,
+  Download, ExternalLink, FilePlus2, FileText, FileUp, GitBranch, Library, Link2,
+  MessageSquareText, MonitorPlay, Music2, Pencil, Sparkles, Target, Trash2, X,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import { fmtDate } from '../utils/noteStatus.js';
 import auth from '../auth.js';
@@ -29,16 +34,16 @@ const open = ref({});
 
 // 平台元数据（与 CompDialog 学习资源一致）
 const PLATFORM_META = {
-  bilibili: { name: 'B站', icon: '📺', color: '#00a1d6' },
-  zhihu: { name: '知乎', icon: '🧠', color: '#0084ff' },
-  csdn: { name: 'CSDN', icon: '💻', color: '#cf0000' },
-  wechat: { name: '微信公众号', icon: '📱', color: '#07c160' },
-  douyin: { name: '抖音', icon: '🎵', color: '#3b3b3b' },
-  cnki: { name: '知网', icon: '📚', color: '#0b4da2' },
-  github: { name: 'GitHub', icon: '🐙', color: '#181717' },
-  tencent: { name: '腾讯视频', icon: '🎬', color: '#ff7218' },
+  bilibili: { name: 'B站', icon: MonitorPlay, color: '#00a1d6' },
+  zhihu: { name: '知乎', icon: BrainCircuit, color: '#0084ff' },
+  csdn: { name: 'CSDN', icon: Code2, color: '#cf0000' },
+  wechat: { name: '微信公众号', icon: MessageSquareText, color: '#07c160' },
+  douyin: { name: '抖音', icon: Music2, color: '#3b3b3b' },
+  cnki: { name: '知网', icon: Library, color: '#0b4da2' },
+  github: { name: 'GitHub', icon: GitBranch, color: '#181717' },
+  tencent: { name: '腾讯视频', icon: MonitorPlay, color: '#ff7218' },
 };
-const metaOf = (p) => PLATFORM_META[p] || { name: p, icon: '🔗', color: '#64748b' };
+const metaOf = (p) => PLATFORM_META[p] || { name: p, icon: Link2, color: '#64748b' };
 
 const LEVEL_OPTIONS = [
   { label: '零基础', value: '零基础' },
@@ -81,7 +86,7 @@ async function generate() {
       goal: form.value.goal.trim() || undefined,
       hours: form.value.hours,
     });
-    ElMessage.success('✅ 学习日程已生成');
+    ElMessage.success('学习日程已生成');
     form.value.topic = '';
     form.value.goal = '';
     await loadList();
@@ -254,14 +259,14 @@ async function onChatDone(r, isEdit) {
     chatEdit.value = false;
     detail.value = await api.studyDetail(r.plan_id);
     await loadList();
-    ElMessage.success('✅ 学习日程已按对话修改');
+    ElMessage.success('学习日程已按对话修改');
     return;
   }
   chatCreate.value = false;
   await loadList();
   const item = list.value.find((s) => s.id === r.plan_id);
   if (item) select(item);
-  ElMessage.success('✅ 学习日程已生成');
+  ElMessage.success('学习日程已生成');
 }
 
 async function onManualCreated(res) {
@@ -274,14 +279,14 @@ async function onManualCreated(res) {
 const fsBusy = ref(false);
 function exportMd(s) {
   downloadPlanMd(s.topic || '学习计划', s.topic || '学习计划', s.plan);
-  ElMessage.success('✅ 已导出 Markdown 文件');
+  ElMessage.success('已导出 Markdown 文件');
 }
 async function exportFs(s) {
   if (fsBusy.value) return;
   fsBusy.value = true;
   try {
     const r = await exportPlanToFeishu(s.topic || '学习计划', s.plan);
-    ElMessage.success(`✅ 已创建飞书文档：${r.title}（新标签页已打开）`);
+    ElMessage.success(`已创建飞书文档：${r.title}（新标签页已打开）`);
   } catch (e) { ElMessage.error(e.message); } finally { fsBusy.value = false; }
 }
 
@@ -308,12 +313,12 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
     <div class="gen-card">
       <div class="gen-head" :class="{ open: genOpen }" @click="genOpen = !genOpen">
         <div>
-          <h2>🤖 AI 学习日程 <span class="gen-fold-arrow">▾</span></h2>
+          <h2><Bot :size="19" />AI 学习日程 <ChevronDown :size="15" class="gen-fold-arrow" /></h2>
           <p class="gen-tip">告诉 AI 想学的技能——生成分阶段计划 + 各平台学习资料</p>
         </div>
         <div class="gen-btns" @click.stop>
-          <el-button type="primary" plain @click="manualDlg = true">✍️ 自编计划</el-button>
-          <el-button plain @click="importDlg = true">📄 导入计划</el-button>
+          <el-button type="primary" plain @click="manualDlg = true"><FilePlus2 :size="15" />自编计划</el-button>
+          <el-button plain @click="importDlg = true"><FileUp :size="15" />导入计划</el-button>
         </div>
       </div>
       <template v-if="genOpen">
@@ -329,13 +334,13 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
           <el-input-number v-model="form.hours" :min="2" :max="80" size="large" style="width: 130px">
             <template #prefix>周</template>
           </el-input-number>
-          <el-button type="primary" size="large" @click="chatCreate = true">💬 AI 对话生成</el-button>
-          <el-button size="large" :loading="generating" @click="generate">⚡ 快速生成</el-button>
+          <el-button type="primary" size="large" @click="chatCreate = true"><MessageSquareText :size="16" />AI 对话生成</el-button>
+          <el-button size="large" :loading="generating" @click="generate"><Sparkles :size="16" />快速生成</el-button>
         </div>
         <div v-if="generating" class="gen-loading">
           <span class="spinner"></span> AI 正在规划学习路径与资料检索关键词…
         </div>
-        <div class="gen-chat-tip">💬 对话：AI 先确认主题/水平/目标/时间再出计划</div>
+        <div class="gen-chat-tip"><MessageSquareText :size="14" />对话：AI 先确认主题/水平/目标/时间再出计划</div>
       </template>
     </div>
 
@@ -354,8 +359,8 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
     <div class="study-body">
       <!-- 左：日程列表 -->
       <aside class="study-list">
-        <div class="list-title">📚 我的学习日程（{{ list.length }}）</div>
-        <div v-if="!list.length" class="list-empty">还没有学习日程 — 输入主题点「✨ AI 生成」</div>
+        <div class="list-title"><BookOpen :size="16" />我的学习日程（{{ list.length }}）</div>
+        <div v-if="!list.length" class="list-empty">还没有学习日程 — 输入主题后点击「快速生成」</div>
         <div
           v-for="s in list" :key="s.id"
           class="list-item" :class="{ active: s.id === detail?.id }"
@@ -376,7 +381,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
       <!-- 右：详情 -->
       <section class="study-detail" v-loading="loadingDetail">
         <div v-if="!detail" class="detail-empty">
-          <div class="de-icon">📖</div>
+          <div class="de-icon"><BookOpen :size="28" /></div>
           <p>选择左侧学习日程查看详情</p>
           <p class="de-sub">或输入主题生成第一份学习日程</p>
         </div>
@@ -386,22 +391,22 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
               <h3>{{ detail.topic }}</h3>
               <div class="dh-tags">
                 <el-tag v-if="detail.level" size="small">{{ detail.level }}</el-tag>
-                <el-tag v-if="detail.goal" size="small" type="warning" effect="plain">🎯 {{ detail.goal }}</el-tag>
-                <el-tag v-if="detail.hours" size="small" type="success" effect="plain">⏱ 每周 {{ detail.hours }}h</el-tag>
+                <el-tag v-if="detail.goal" size="small" type="warning" effect="plain"><Target :size="11" />{{ detail.goal }}</el-tag>
+                <el-tag v-if="detail.hours" size="small" type="success" effect="plain"><Clock3 :size="11" />每周 {{ detail.hours }}h</el-tag>
               </div>
               <p v-if="detail.plan?.summary" class="dh-summary">{{ detail.plan.summary }}</p>
             </div>
             <div class="dh-ops">
               <el-dropdown trigger="click" style="margin: 0 4px">
-                <el-button size="small" plain>⬇️ 导出</el-button>
+                <el-button size="small" plain><Download :size="14" />导出</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item @click="exportMd(detail)">Markdown 文件</el-dropdown-item>
-                    <el-dropdown-item :disabled="fsBusy" @click="exportFs(detail)">📄 导出到飞书</el-dropdown-item>
+                    <el-dropdown-item :disabled="fsBusy" @click="exportFs(detail)"><FileText :size="14" />导出到飞书</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-              <el-button size="small" type="success" plain @click="chatEdit = true">💬 AI 修改</el-button>
+              <el-button size="small" type="success" plain @click="chatEdit = true"><Bot :size="14" />AI 修改</el-button>
               <el-button size="small" type="danger" plain @click="removeStudy(detail)">删除</el-button>
             </div>
           </div>
@@ -421,17 +426,17 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
                 <template v-else>
                   {{ ph.phase }}
                   <el-button text size="small" class="name-edit-btn" title="重命名阶段"
-                    @click="ph._editingName = true">✏️</el-button>
+                    @click="ph._editingName = true"><Pencil :size="13" /></el-button>
                 </template>
               </span>
               <span class="phase-ops">
                 <el-button size="small" text type="primary" title="在此阶段后添加新阶段"
                   @click="addPhase(i)">＋ 阶段</el-button>
                 <el-button size="small" text type="danger" title="删除该阶段"
-                  @click="removePhase(i)">🗑</el-button>
+                  @click="removePhase(i)"><Trash2 :size="13" /></el-button>
               </span>
             </div>
-            <div v-if="ph.date" class="phase-date">🗓️ {{ ph.date }}</div>
+            <div v-if="ph.date" class="phase-date"><CalendarDays :size="13" />{{ ph.date }}</div>
             <ul class="task-list">
               <template v-for="(t, j) in (ph.tasks || [])" :key="j">
               <li @click="toggleOpen(`st${detail.id}|${i}|${j}`, t)">
@@ -448,7 +453,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
                   <span v-if="t.mode === 'multi'" class="multi-badge" :class="{ ok: t.done }"
                     title="多次任务完成进度">×{{ (t.completions || []).length }}/{{ t.target || 3 }}</span>
                   <span v-if="t.stars" class="star-badge" title="完成评星">★{{ t.stars }}</span>
-                  <span class="t-del" title="删除任务" @click.stop="removeTaskItem(ph, j)">✕</span>
+                  <span class="t-del" title="删除任务" @click.stop="removeTaskItem(ph, j)"><X :size="13" /></span>
                 </div>
                 <!-- 任务详情面板：完成评星 / 暂存链接 / AI 拆解（点击任务行展开） -->
                 <TaskPanel
@@ -466,7 +471,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
               </li>
               </template>
             </ul>
-            <div class="phase-check" v-if="ph.check_standard || ph._editCheck">✅ 达标要求：
+            <div class="phase-check" v-if="ph.check_standard || ph._editCheck"><CircleCheck :size="13" />达标要求：
               <template v-if="ph._editCheck">
                 <el-input v-model="ph.check_standard" size="small" class="check-edit" autofocus
                   @mousedown.stop
@@ -475,44 +480,44 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
               <template v-else>
                 {{ ph.check_standard }}
                 <el-button text size="small" class="meta-edit-btn" title="编辑达标要求"
-                  @click="ph._editCheck = true">✏️</el-button>
+                  @click="ph._editCheck = true"><Pencil :size="13" /></el-button>
               </template>
             </div>
             <el-button v-else text size="small" class="meta-add-btn" @click="ph._editCheck = true">＋ 达标要求</el-button>
-            <div v-if="ph.week_hours" class="phase-week">🕐 每周投入：{{ ph.week_hours }} 小时</div>
+            <div v-if="ph.week_hours" class="phase-week"><Clock3 :size="13" />每周投入：{{ ph.week_hours }} 小时</div>
           </div>
 
           <!-- 推荐学习资料 -->
           <div class="res-block">
-            <h4 class="res-title">🎯 主题学习资料 <span class="res-sub">（全平台检索）</span></h4>
+            <h4 class="res-title"><Target :size="16" />主题学习资料 <span class="res-sub">（全平台检索）</span></h4>
             <div class="plat-grid">
               <a
                 v-for="(m, i) in detailResources('topic')" :key="i"
                 class="plat-card" :href="m.url" target="_blank"
                 :style="{ borderTopColor: metaOf(m.platform).color }"
               >
-                <span class="p-icon">{{ metaOf(m.platform).icon }}</span>
+                <span class="p-icon"><component :is="metaOf(m.platform).icon" :size="19" /></span>
                 <div class="p-info">
                   <b>{{ metaOf(m.platform).name }}</b>
                   <span class="p-kw">{{ m.title }}</span>
                 </div>
-                <span class="p-go">↗</span>
+                <span class="p-go"><ExternalLink :size="14" /></span>
               </a>
             </div>
 
-            <h4 v-if="detailResources('detail').length" class="res-title">📌 AI 推荐细分方向 <span class="res-sub">（围绕主题的关键词）</span></h4>
+            <h4 v-if="detailResources('detail').length" class="res-title"><Compass :size="16" />AI 推荐细分方向 <span class="res-sub">（围绕主题的关键词）</span></h4>
             <div v-if="detailResources('detail').length" class="plat-grid">
               <a
                 v-for="(m, i) in detailResources('detail')" :key="i"
                 class="plat-card" :href="m.url" target="_blank"
                 :style="{ borderTopColor: metaOf(m.platform).color }"
               >
-                <span class="p-icon">{{ metaOf(m.platform).icon }}</span>
+                <span class="p-icon"><component :is="metaOf(m.platform).icon" :size="19" /></span>
                 <div class="p-info">
                   <b>{{ metaOf(m.platform).name }}</b>
                   <span class="p-kw">{{ m.title }}</span>
                 </div>
-                <span class="p-go">↗</span>
+                <span class="p-go"><ExternalLink :size="14" /></span>
               </a>
             </div>
           </div>
@@ -545,7 +550,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
   .gen-form { display: flex; gap: 10px; flex-wrap: wrap;
     .el-input { flex: 1; min-width: 220px; }
   }
-  .gen-chat-tip { margin-top: 10px; color: var(--text-2); font-size: 12.5px; }
+  .gen-chat-tip { display: flex; align-items: center; gap: 4px; margin-top: 10px; color: var(--text-2); font-size: 12.5px; }
   .gen-loading { margin-top: 12px; color: var(--primary); font-size: 13px; display: flex; align-items: center; gap: 8px;
     .spinner { width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--primary) 30%, white); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -569,7 +574,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
 // 左：列表
 .study-list {
   background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
-  .list-title { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 10px; }
+  .list-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 10px; }
   .list-empty { color: #94a3b8; font-size: 13px; text-align: center; padding: 24px 0; line-height: 1.8; }
   .list-item {
     border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
@@ -592,7 +597,10 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
   background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
   min-height: 420px;
   .detail-empty { text-align: center; color: #94a3b8; padding: 90px 0;
-    .de-icon { font-size: 40px; }
+    .de-icon {
+      display: inline-flex; width: 58px; height: 58px; align-items: center; justify-content: center;
+      border-radius: 16px; color: var(--text-2); background: var(--surface-3); border: 1px solid var(--border);
+    }
     p { margin: 8px 0 0; } .de-sub { font-size: 12.5px; color: #cbd5e1; }
   }
   .detail-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px;
@@ -612,7 +620,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
     .name-edit-btn { padding: 0 4px; }
   }
   .phase-ops { display: flex; align-items: center; gap: 2px; }
-  .phase-date { margin-top: 2px; color: var(--text-2); font-size: 13px; }
+  .phase-date { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--text-2); font-size: 13px; }
   .task-list { list-style: none; margin: 8px 0; padding: 0;
     li { line-height: 1.9; cursor: pointer; border-radius: 6px;
       &:hover .task-row { background: var(--surface-2); }
@@ -627,7 +635,7 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
           &.ok { color: #16a34a; }
         }
         .t-del {
-          color: #cbd5e1; font-size: 12px; padding: 0 4px; border-radius: 4px; cursor: pointer;
+          display: inline-flex; align-items: center; color: #cbd5e1; font-size: 12px; padding: 2px 4px; border-radius: 4px; cursor: pointer;
           &:hover { color: #ef4444; background: var(--danger-tint); }
         }
       }
@@ -640,12 +648,12 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
     .meta-edit-btn { padding: 0 4px; }
   }
   .meta-add-btn { color: #94a3b8; padding: 0 4px; }
-  .phase-week { margin-top: 4px; color: var(--primary-dark); font-size: 13px; }
+  .phase-week { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--primary-dark); font-size: 13px; }
 }
 
 // 推荐资料（与 CompDialog 学习资源同款卡片）
 .res-block { margin-top: 8px;
-  .res-title { margin: 16px 0 10px; font-size: 14px;
+  .res-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 16px 0 10px; font-size: 14px;
     .res-sub { font-size: 12px; color: var(--text-2); font-weight: 400; }
   }
 }
@@ -656,11 +664,14 @@ onMounted(() => loadList().catch((e) => ElMessage.error(`加载学习日程失�
     background: var(--surface-3); border: 1px solid var(--border); border-top: 3px solid var(--border);
     border-radius: 8px; padding: 8px 10px; transition: all .2s;
     &:hover { background: var(--surface-2); transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,.08); }
-    .p-icon { font-size: 18px; }
+    .p-icon {
+      display: inline-flex; width: 34px; height: 34px; flex: 0 0 34px; align-items: center; justify-content: center;
+      border-radius: 9px; color: var(--text-2); background: var(--card-bg); border: 1px solid var(--border);
+    }
     .p-info { flex: 1; min-width: 0; b { display: block; font-size: 13px; }
       .p-kw { font-size: 11.5px; color: var(--text-2); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     }
-    .p-go { color: #94a3b8; font-size: 13px; }
+    .p-go { display: inline-flex; align-items: center; color: #94a3b8; }
   }
 }
 </style>

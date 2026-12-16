@@ -6,11 +6,13 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { ArrowUpDown, FileText, FolderOpen, Lock, MessageSquare, Star, Tag, ThumbsUp, Upload, UserRound } from '@lucide/vue';
 import { api } from '../api.js';
 import auth from '../auth.js';
 import ShareFileTable from './share/ShareFileTable.vue';
 import SharePostDialog from './share/SharePostDialog.vue';
 import GhIcon from './share/GhIcon.vue';
+import WebPageHeader from './common/WebPageHeader.vue';
 import { shareKeep } from '../utils/shareKeep.js';
 
 const router = useRouter();
@@ -21,14 +23,14 @@ const props = defineProps({ ghost: { type: Boolean, default: false } });
 // —— 视图：标签页 + 排序 + 标签子板块 + 分页 ——
 // 「我的项目」不在标签页里 —— 入口是头部「项目上传」旁的我的按钮
 const TABS = [
-  { key: 'all', full: '🌍 全部开源', short: '开源' },
-  { key: 'favs', full: '⭐ 我的收藏', short: '收藏' },
+  { key: 'all', full: '全部开源', short: '开源' },
+  { key: 'favs', full: '我的收藏', short: '收藏' },
 ];
 // 大厅默认按收藏数从高到低
 const SORTS = [
-  { key: 'fav', full: '⭐ 收藏最高', short: '收藏' },
-  { key: 'hot', full: '🔥 最热门', short: '最热' },
-  { key: 'new', full: '🕐 最新', short: '最新' },
+  { key: 'fav', full: '收藏最高', short: '收藏' },
+  { key: 'hot', full: '最热门', short: '最热' },
+  { key: 'new', full: '最新', short: '最新' },
 ];
 
 // 详情页返回时的列表状态缓存：/share → /share/:id 是两个不同组件，后退时列表重挂载、
@@ -195,42 +197,49 @@ onMounted(() => { load(); loadTags(); });
 
 <template>
   <main class="share-page">
-    <!-- 大厅头：大标题（不展示仿路由面包屑）+ 描述 + 徽标 + 我的/上传按钮 -->
-    <header class="gh-repohead">
-      <div class="gh-title-row">
-        <h1 class="gh-title">{{ props.ghost ? '🔒 秘密分享' : '📚 开源资料大厅' }}</h1>
-        <div class="gh-actions">
-          <el-button v-if="!ghost" type="primary" :plain="!inMine" @click="goMine">📝 我的项目</el-button>
-          <el-button type="primary" @click="openNew">{{ props.ghost ? '👻 开幽灵帖' : '📤 项目上传' }}</el-button>
-        </div>
-      </div>
-      <p class="gh-desc">{{ props.ghost ? '怪奇小队专属领地：幽灵帖仅幽灵可见，普通世界完全无痕' : '全站用户开源共享的备赛资料、经验与作品；点作者名进 TA 的主页，点项目名在线浏览目录与文件' }}</p>
-      <div class="gh-headrow">
-        <div class="gh-badges">
-          <span class="gh-badge"><GhIcon name="file" :size="14" /> {{ stats.posts }} 个资源</span>
-          <span class="gh-badge"><GhIcon name="thumbsup" :size="14" /> {{ stats.likes }}</span>
-          <span class="gh-badge"><GhIcon name="star" :size="14" /> {{ stats.favs }}</span>
-          <span class="gh-badge"><GhIcon name="comment" :size="14" /> {{ stats.comments }}</span>
-          <span class="gh-badge"><GhIcon name="tag" :size="14" /> {{ tagList.length }} 个标签</span>
-        </div>
-      </div>
-    </header>
+    <WebPageHeader
+      :icon="ghost ? Lock : FolderOpen"
+      :eyebrow="ghost ? 'PRIVATE LIBRARY' : 'SHARED LIBRARY'"
+      :title="ghost ? '秘密分享' : '资源分享'"
+      :description="ghost ? '仅幽灵账号可见的项目空间，普通用户不会看到这里的内容。' : '集中浏览全站开源项目、竞赛资料与作品，支持目录浏览、在线预览和讨论。'"
+      :tone="ghost ? 'amber' : 'blue'"
+    >
+      <template #actions>
+        <el-button v-if="!ghost" :type="inMine ? 'primary' : 'default'" @click="goMine">
+          <UserRound :size="15" />{{ inMine ? '返回大厅' : '我的项目' }}
+        </el-button>
+        <el-button type="primary" @click="openNew">
+          <Upload :size="15" />{{ ghost ? '发布秘密项目' : '项目上传' }}
+        </el-button>
+      </template>
+      <template #stats>
+        <span class="share-stat"><FileText :size="14" />{{ stats.posts }} 个资源</span>
+        <span class="share-stat"><ThumbsUp :size="14" />{{ stats.likes }} 次点赞</span>
+        <span class="share-stat"><Star :size="14" />{{ stats.favs }} 次收藏</span>
+        <span class="share-stat"><MessageSquare :size="14" />{{ stats.comments }} 条讨论</span>
+        <span class="share-stat"><Tag :size="14" />{{ tagList.length }} 个标签</span>
+      </template>
+    </WebPageHeader>
 
     <!-- 标签页条（幽灵页只留一个静态标签：scope 非空会绕过幽灵隔离，混进普通帖） -->
-    <div class="gh-tabbar">
-      <nav class="gh-tabs" role="tablist">
+    <div class="share-tabbar">
+      <nav class="share-tabs" role="tablist">
         <template v-if="props.ghost">
-          <span class="gh-tab on static" role="tab" aria-selected="true">👻 秘密帖子</span>
+          <span class="share-tab on static" role="tab" aria-selected="true">秘密项目</span>
         </template>
         <template v-else>
           <button
-            v-for="t in TABS" :key="t.key" class="gh-tab" :class="{ on: tab === t.key }"
+            v-for="t in TABS" :key="t.key" class="share-tab" :class="{ on: tab === t.key }"
             role="tab" :aria-selected="tab === t.key" @click="changeTab(t.key)"
           >{{ tabLabel(t) }}</button>
         </template>
       </nav>
       <el-dropdown trigger="click" @command="changeSort">
-        <button class="gh-sortbtn">{{ sortLabel(SORTS.find((s) => s.key === sort)) }} <GhIcon name="chevron-down" :size="14" /></button>
+        <button class="share-sortbtn">
+          <ArrowUpDown :size="14" />
+          {{ sortLabel(SORTS.find((s) => s.key === sort)) }}
+          <GhIcon name="chevron-down" :size="13" />
+        </button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item v-for="s in SORTS" :key="s.key" :command="s.key" :disabled="s.key === sort">{{ sortLabel(s) }}</el-dropdown-item>
@@ -241,7 +250,7 @@ onMounted(() => { load(); loadTags(); });
 
     <!-- 「我的项目」视图提示条（头部按钮进入，含私密项目） -->
     <div v-if="inMine" class="gh-minebar">
-      <span>📝 我的项目<em>含 🔒 私密项目，行内开关可直接切换开源</em></span>
+      <span><UserRound :size="15" /> 我的项目<em>包含私密项目，可直接切换开源状态</em></span>
       <button class="gh-filterx" @click="goMine">返回大厅</button>
     </div>
 
@@ -268,11 +277,11 @@ onMounted(() => { load(); loadTags(); });
       <!-- About 侧栏：说明 + Topics（标签过滤的唯一入口） -->
       <aside class="gh-aside">
         <div class="gh-abox">
-          <div class="gh-ahead">About</div>
+          <div class="gh-ahead"><FolderOpen :size="15" /> 关于资源库</div>
           <p class="gh-atext">{{ props.ghost ? '幽灵帖仅幽灵账号可见，普通用户完全看不到这里的内容。' : '全站用户开源共享的备赛资料与作品：点项目名在线浏览目录与文件，正文、附件与讨论都在项目页里。' }}</p>
         </div>
         <div class="gh-abox">
-          <div class="gh-ahead">Topics</div>
+          <div class="gh-ahead"><Tag :size="15" /> 标签</div>
           <div class="gh-topics">
             <button class="gh-topic" :class="{ on: tag === '' }" @click="pickTag('')">全部</button>
             <button v-for="t in tagList" :key="t.name" class="gh-topic" :class="{ on: tag === t.name }" @click="pickTag(t.name)">
@@ -289,54 +298,45 @@ onMounted(() => { load(); loadTags(); });
 </template>
 
 <style lang="scss" scoped>
-.share-page { padding: 30px 28px 70px; max-width: 1220px; margin: 0 auto; }
-
-// —— 大厅头 ——
-.gh-repohead { margin-bottom: 18px; }
-.gh-title-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+.share-page { padding: 22px 24px 56px; }
+.share-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  font-size: 12px;
 }
-.gh-title {
-  display: flex; align-items: center; gap: 10px; margin: 0;
-  font-size: 27px; font-weight: 700; letter-spacing: .5px; color: var(--text);
-  svg { color: var(--primary); }
+.share-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
 }
-.gh-actions { display: flex; align-items: center; gap: 10px; }
-.gh-desc { margin: 10px 0 14px; color: var(--text-2); font-size: 14px; }
-.gh-headrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.gh-badges { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.gh-badge {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 13px; color: var(--text-2);
-  b { color: var(--text); }
-}
-
-// —— 标签页条：底边线通栏，页签压在线上（GitHub 的 repo 导航形态） ——
-.gh-tabbar {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
-  border-bottom: 1px solid var(--border-2); margin-bottom: 16px;
-}
-.gh-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none;
+.share-tabs { display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
 }
-.gh-tab {
-  border: 0; background: transparent; cursor: pointer; font-family: inherit;
-  padding: 8px 12px; font-size: 13.5px; color: var(--text-2); white-space: nowrap;
-  border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s;
+.share-tab {
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-family: inherit;
+  padding: 8px 14px; font-size: 12.5px; color: var(--text-2); white-space: nowrap;
+  transition: background .15s, color .15s;
   &:hover { color: var(--text); }
-  &.on { color: var(--text); font-weight: 600; border-bottom-color: var(--primary); }
+  &.on { background: #172033; color: #fff; font-weight: 700; }
   &.static { cursor: default; }
 }
-.gh-sortbtn {
-  display: inline-flex; align-items: center; gap: 5px; flex: none;
-  border: 1px solid var(--border-2); background: var(--card-bg); color: var(--text-2);
-  border-radius: 6px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; font-family: inherit;
-  margin-bottom: 8px;
-  &:hover { border-color: var(--primary); color: var(--primary); }
+.share-sortbtn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  border: 1px solid var(--border); background: var(--surface-3); color: var(--text-2);
+  border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+  &:hover { border-color: var(--border-2); color: var(--text); }
 }
 
 // —— 两栏主体 ——
-.gh-body { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 20px; align-items: start; }
+.gh-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
 .gh-main { min-width: 0; }
 
 .gh-filterbar, .gh-minebar {
@@ -353,7 +353,8 @@ onMounted(() => { load(); loadTags(); });
 .gh-minebar {
   margin: -4px 0 14px; padding: 9px 14px; border-radius: 8px;
   background: var(--primary-tint); color: var(--primary); font-size: 13px;
-  em { font-style: normal; color: var(--text-2); margin-left: 8px; font-size: 12.5px; }
+  > span { display: inline-flex; align-items: center; gap: 6px; }
+  em { font-style: normal; color: var(--text-2); margin-left: 3px; font-size: 12.5px; }
   .gh-filterx {
     background: var(--card-bg); color: var(--primary); border-color: var(--primary);
   }
@@ -363,10 +364,10 @@ onMounted(() => { load(); loadTags(); });
 // —— About 侧栏 ——
 .gh-aside { display: flex; flex-direction: column; gap: 14px; }
 .gh-abox {
-  border: 1px solid var(--border-2); border-radius: 6px; background: var(--card-bg);
-  padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg);
+  padding: 14px 15px;
 }
-.gh-ahead { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.gh-ahead { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 750; color: var(--text); margin-bottom: 9px; }
 .gh-atext { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--text-2);
   &.dim { color: var(--text-3); margin-top: 8px; }
 }
@@ -387,9 +388,11 @@ onMounted(() => { load(); loadTags(); });
   .gh-aside { order: -1; }
 }
 @media (max-width: 768px) {
-  .share-page { padding: 18px 12px 60px; }
-  .gh-title { font-size: 21px; }
-  .gh-actions { width: 100%; .el-button { flex: 1; margin-left: 0; } }
-  .gh-badge:nth-child(n + 4) { display: none; } /* 徽标瘦身，留资源数/赞/藏 */
+  .share-page { padding: 16px 14px 48px; }
+  .share-tabbar { align-items: stretch; flex-direction: column; }
+  .share-tabs { width: 100%; }
+  .share-tab { flex: 1; text-align: center; }
+  .share-sortbtn { justify-content: center; }
+  .share-stat:nth-child(n + 4) { display: none; }
 }
 </style>

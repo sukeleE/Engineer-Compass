@@ -2,6 +2,7 @@
 // 设备预约：设备台账 + 预约提交（冲突检测）+ 审批
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import { CalendarDays, ClipboardCheck, Plus, Trash2, Wrench } from '@lucide/vue';
 import { api } from '../../api.js';
 import { teamDisplayName } from '../../utils/displayName.js';
 
@@ -72,11 +73,11 @@ onMounted(() => reload().catch((e) => ElMessage.error(e.message)));
   <div class="tdv">
     <!-- 设备台账 -->
     <div class="tdv-tools">
-      <b>🔧 设备台账（{{ devices.length }}）</b>
+      <b><span class="tdv-title-icon"><Wrench :size="16" /></span>设备台账（{{ devices.length }}）</b>
       <div style="display:flex; gap:8px">
-        <el-button size="small" @click="showBook = true">🗓 预约设备</el-button>
+        <el-button size="small" @click="showBook = true"><CalendarDays :size="14" />预约设备</el-button>
         <el-button v-if="perms.device" size="small" type="primary" plain @click="showNewDev = !showNewDev">
-          {{ showNewDev ? '收起' : '＋ 添加设备' }}
+          <Plus :size="14" />{{ showNewDev ? '收起' : '添加设备' }}
         </el-button>
       </div>
     </div>
@@ -89,14 +90,14 @@ onMounted(() => reload().catch((e) => ElMessage.error(e.message)));
 
     <div v-if="!devices.length" class="tdv-empty">暂无设备 — 有「设备管理」权限的成员可添加</div>
     <div v-for="d in devices" :key="d.id" class="dev-row">
-      <span class="d-icon">🔧</span>
+      <span class="d-icon"><Wrench :size="17" /></span>
       <div class="d-info">
         <b>{{ d.name }}</b>
         <span v-if="d.spec" class="d-spec">{{ d.spec }}</span>
       </div>
       <el-tag v-if="d.in_use" size="small" type="danger">使用中</el-tag>
       <el-tag v-else size="small" type="success">空闲</el-tag>
-      <el-button v-if="perms.device" size="small" text type="danger" @click="removeDevice(d)">删</el-button>
+      <el-button v-if="perms.device" size="small" text type="danger" title="删除设备" @click="removeDevice(d)"><Trash2 :size="14" /></el-button>
     </div>
 
     <!-- 预约弹窗 -->
@@ -124,7 +125,7 @@ onMounted(() => reload().catch((e) => ElMessage.error(e.message)));
 
     <!-- 预约列表：我的 + 全部 -->
     <div class="tdv-bookings">
-      <h4>🗓 我的预约</h4>
+      <h4><CalendarDays :size="16" />我的预约</h4>
       <div v-if="!myBookings.length" class="tdv-empty">暂无预约</div>
       <div v-for="b in myBookings" :key="b.id" class="bk-row">
         <b>{{ b.device_name }}</b>
@@ -136,7 +137,7 @@ onMounted(() => reload().catch((e) => ElMessage.error(e.message)));
       </div>
 
       <template v-if="perms.device_approve">
-        <h4 class="bk-all-title">🛂 全部预约（审批）</h4>
+        <h4 class="bk-all-title"><ClipboardCheck :size="16" />全部预约（审批）</h4>
         <div v-for="b in allBookings" :key="'a' + b.id" class="bk-row">
           <b>{{ b.device_name }}</b>
           <span class="bk-time">{{ b.start_time }} ~ {{ b.end_time }}</span>
@@ -153,17 +154,24 @@ onMounted(() => reload().catch((e) => ElMessage.error(e.message)));
 </template>
 
 <style lang="scss" scoped>
-.tdv-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.tdv-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+  b { display: inline-flex; align-items: center; gap: 7px; }
+  :deep(.el-button) { display: inline-flex; gap: 5px; }
+}
+.tdv-title-icon {
+  display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center;
+  border-radius: 9px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border);
+}
 .tdv-empty { color: #94a3b8; font-size: 13px; padding: 12px 0; }
 .dev-new { display: flex; gap: 8px; background: var(--surface-3); border: 1px dashed var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
 .dev-row {
   display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 10px;
   padding: 8px 12px; margin-bottom: 8px;
-  .d-icon { font-size: 18px; }
+  .d-icon { display: inline-flex; width: 34px; height: 34px; flex: 0 0 34px; align-items: center; justify-content: center; border-radius: 9px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); }
   .d-info { flex: 1; b { font-size: 13.5px; } .d-spec { margin-left: 8px; color: var(--text-2); font-size: 12px; } }
 }
 .tdv-bookings { margin-top: 18px;
-  h4 { margin: 0 0 10px; font-size: 14px; }
+  h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 14px; }
   .bk-all-title { margin-top: 18px; }
   .bk-row {
     display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 10px;

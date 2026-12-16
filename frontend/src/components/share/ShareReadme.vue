@@ -5,6 +5,7 @@
 import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { Lock } from '@lucide/vue';
 import auth from '../../auth.js';
 import { openImage } from '../../utils/imageViewer.js';
 import { cnt } from '../../utils/share.js';
@@ -96,7 +97,7 @@ watch(() => props.post?.comment_count, () => { commentInput.value = ''; });
         <span :title="post.create_time">{{ fmtRelative(post.create_time) }}</span>
         <span v-for="t in post.tags" :key="t" class="gh-rtag">#{{ t }}</span>
         <!-- is_ghost 只有详情接口返回（列表不返回），所以归属徽标只能在这里给 -->
-        <span v-if="post.is_ghost" class="gh-rghost">👻 仅怪奇可见</span>
+        <span v-if="post.is_ghost" class="gh-rghost"><Lock :size="12" /> 仅幽灵账号可见</span>
       </div>
 
       <!-- 已关联飞书文档 → 直达链接（点「飞书编辑」后出现） -->
@@ -136,7 +137,7 @@ watch(() => props.post?.comment_count, () => { commentInput.value = ''; });
             <div class="gh-cbox">
               <div class="gh-ctop">
                 <span class="gh-cauthor" @click="toProfile(c.user_id)">{{ c.nickname }}</span>
-                <span class="gh-ctime">commented {{ fmtRelative(c.create_time) }}</span>
+                <span class="gh-ctime">评论于 {{ fmtRelative(c.create_time) }}</span>
                 <button v-if="canDelComment(c)" class="gh-cdel" title="删除评论" @click="emit('del-comment', c)">删除</button>
               </div>
               <div class="gh-ctext">{{ c.content }}</div>
@@ -163,8 +164,8 @@ watch(() => props.post?.comment_count, () => { commentInput.value = ''; });
 <style lang="scss" scoped>
 .gh-readme {
   margin-top: 16px;
-  border: 1px solid var(--border-2);
-  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: var(--card-bg);
   overflow: hidden;
 }
@@ -212,6 +213,7 @@ watch(() => props.post?.comment_count, () => { commentInput.value = ''; });
     border-radius: 999px; padding: 1px 9px; font-size: 11.5px;
   }
   .gh-rghost {
+    display: inline-flex; align-items: center; gap: 4px;
     background: var(--surface-2); color: var(--text-2);
     border-radius: 999px; padding: 1px 9px; font-size: 11.5px;
   }
@@ -248,7 +250,7 @@ watch(() => props.post?.comment_count, () => { commentInput.value = ''; });
   .gh-btn {
     display: inline-flex; align-items: center; gap: 6px;
     border: 1px solid var(--border-2); background: var(--card-bg); color: var(--text-2);
-    border-radius: 6px; padding: 5px 12px; font-size: 12.5px; cursor: pointer;
+    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
     font-family: inherit; transition: all .15s;
     &:hover { border-color: var(--primary); color: var(--primary); }
     &.on { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); font-weight: 600; }
@@ -275,7 +277,7 @@ watch(() => props.post?.comment_count, () => { commentInput.value = ''; });
     background: var(--surface-2); color: var(--text-2); font-size: 13px; font-weight: 600;
   }
 }
-.gh-cbox { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.gh-cbox { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .gh-ctop {
   display: flex; align-items: center; gap: 8px;
   padding: 5px 10px; background: var(--surface-1); border-bottom: 1px solid var(--border);

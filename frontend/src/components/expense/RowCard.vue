@@ -2,6 +2,7 @@
 // 报销记录卡片：meta 驱动展示字段 + 每槽位附件 chip（图片大图预览 / PDF 新开 / 其余下载）
 import { ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Download, FileImage, FileText, FileType, Pencil, Plus, ScanText, Trash2, X } from '@lucide/vue';
 import { api } from '../../api.js';
 import { fieldsForCategory, slotsForCategory, moneyForCategory } from '../../utils/expenseMeta.js';
 import { openImage } from '../../utils/imageViewer.js';
@@ -51,6 +52,7 @@ const attUrl = (a) => api.expenseFileUrl(props.code, a.id);
 const isImg = (a) => (a.mime || '').startsWith('image/');
 // PDF 附件 2026-09-10 起同样可识别：mime 列历史数据可能为空 → 扩展名兜底，与服务端 recognizeKindOf 同口径
 const isPdf = (a) => (a.mime || '') === 'application/pdf' || /\.pdf$/i.test(String(a.orig_name || ''));
+const attIcon = (a) => isImg(a) ? FileImage : (isPdf(a) ? FileType : FileText);
 
 function openAtt(a) {
   const url = attUrl(a);
@@ -135,8 +137,8 @@ async function recognize(a) {
       <span class="rc-time">{{ (row.update_time || '').slice(0, 16) }}</span>
       <span class="grow"></span>
       <template v-if="editable">
-        <el-button size="small" text type="primary" @click="emit('edit', row)">✏ 编辑</el-button>
-        <el-button size="small" text type="danger" @click="delRow">🗑</el-button>
+        <el-button size="small" text type="primary" @click="emit('edit', row)"><Pencil :size="13" />编辑</el-button>
+        <el-button size="small" text type="danger" title="删除记录" @click="delRow"><Trash2 :size="13" /></el-button>
       </template>
     </div>
 
@@ -170,13 +172,15 @@ async function recognize(a) {
         <template v-if="rowMulti">
           <div v-for="a in attListOf(s.key)" :key="a.id" class="att-chip has">
             <span class="att-ok" :title="slotText(s.key)">
-              {{ isImg(a) ? '🖼️' : (a.mime === 'application/pdf' ? '📕' : '📄') }}
+              <component :is="attIcon(a)" :size="14" />
               <a class="att-name" :title="a.orig_name" @click.prevent="openAtt(a)">{{ a.orig_name }}</a>
             </span>
             <span class="att-meta">{{ fmtBytes(a.size) }}</span>
-            <a v-if="editable" class="att-x" title="下载" :href="api.expenseFileUrl(code, a.id, true)">⬇</a>
-            <a v-if="editable && (isImg(a) || isPdf(a))" class="att-x vis-go" title="识别图片/PDF 并预填编辑表单" @click.prevent="recognize(a)">{{ recogId === a.id ? '识别中…' : '🔍识别' }}</a>
-            <a v-if="editable" class="att-x" title="删除" @click.prevent="delAtt(a)">✕</a>
+            <a v-if="editable" class="att-x" title="下载" :href="api.expenseFileUrl(code, a.id, true)"><Download :size="13" /></a>
+            <a v-if="editable && (isImg(a) || isPdf(a))" class="att-x vis-go" title="识别图片/PDF 并预填编辑表单" @click.prevent="recognize(a)">
+              <ScanText :size="13" />{{ recogId === a.id ? '识别中…' : '识别' }}
+            </a>
+            <a v-if="editable" class="att-x" title="删除" @click.prevent="delAtt(a)"><X :size="13" /></a>
           </div>
           <!-- 再传入口（统一支付原件往往不止一张；槽位为空时即是上传入口） -->
           <span v-if="editable" class="att-empty" :title="`「${slotText(s.key)}」统一支付行可存多份`" @click="clickUpload(s.key)">
@@ -189,18 +193,23 @@ async function recognize(a) {
           <!-- 已上传 -->
           <div v-if="attOf(s.key)" class="att-chip has">
             <span class="att-ok" :title="slotText(s.key)">
-              {{ isImg(attOf(s.key)) ? '🖼️' : (attOf(s.key).mime === 'application/pdf' ? '📕' : '📄') }}
+              <component :is="attIcon(attOf(s.key))" :size="14" />
               <a class="att-name" :title="attOf(s.key).orig_name" @click.prevent="openAtt(attOf(s.key))">{{ attOf(s.key).orig_name }}</a>
             </span>
             <span class="att-meta">{{ fmtBytes(attOf(s.key).size) }}</span>
-            <a v-if="editable" class="att-x" title="下载" :href="api.expenseFileUrl(code, attOf(s.key).id, true)">⬇</a>
-            <a v-if="editable && (isImg(attOf(s.key)) || isPdf(attOf(s.key)))" class="att-x vis-go" title="识别图片/PDF 并预填编辑表单" @click.prevent="recognize(attOf(s.key))">{{ recogId === attOf(s.key).id ? '识别中…' : '🔍识别' }}</a>
-            <a v-if="editable" class="att-x" title="删除" @click.prevent="delAtt(attOf(s.key))">✕</a>
+            <a v-if="editable" class="att-x" title="下载" :href="api.expenseFileUrl(code, attOf(s.key).id, true)"><Download :size="13" /></a>
+            <a v-if="editable && (isImg(attOf(s.key)) || isPdf(attOf(s.key)))" class="att-x vis-go" title="识别图片/PDF 并预填编辑表单" @click.prevent="recognize(attOf(s.key))">
+              <ScanText :size="13" />{{ recogId === attOf(s.key).id ? '识别中…' : '识别' }}
+            </a>
+            <a v-if="editable" class="att-x" title="删除" @click.prevent="delAtt(attOf(s.key))"><X :size="13" /></a>
           </div>
           <!-- 未上传 -->
           <span v-else class="att-empty" @click="clickUpload(s.key)">
             {{ slotText(s.key) }}
-            <i v-if="editable">{{ uploading === `${row.id}/${s.key}` ? '上传中…' : '＋上传' }}</i>
+            <i v-if="editable">
+              <template v-if="uploading === `${row.id}/${s.key}`">上传中…</template>
+              <template v-else><Plus :size="11" />上传</template>
+            </i>
             <i v-else>未交</i>
           </span>
         </template>
@@ -233,12 +242,13 @@ async function recognize(a) {
 .att-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .att-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
 .att-chip.has { background: var(--card-bg); border: 1px solid var(--border); }
+.att-ok { display: inline-flex; align-items: center; gap: 4px; }
 .att-name { cursor: pointer; color: var(--primary); text-decoration: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 .att-meta { color: var(--text-2); font-size: 11px; }
-.att-x { cursor: pointer; color: var(--text-2); font-size: 12px; text-decoration: none; }
+.att-x { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; color: var(--text-2); font-size: 12px; text-decoration: none; }
 .vis-go { color: var(--primary); font-weight: 600; }
 .att-empty { border: 1px dashed #cbd5e1; color: var(--text-2); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
-.att-empty i { font-style: normal; }
+.att-empty i { display: inline-flex; align-items: center; gap: 2px; font-style: normal; }
 .att-empty[data-ok] { cursor: default; }
 .att-empty { cursor: pointer; }
 </style>

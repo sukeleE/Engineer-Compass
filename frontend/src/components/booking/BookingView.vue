@@ -1,14 +1,17 @@
 <template>
   <AuthView v-if="!auth.token" />
   <div v-else class="pv-wrap bk-wrap">
-    <!-- 页头 -->
-    <div class="pv-hero card">
-      <div>
-        <h2>🏢 资源预约</h2>
-        <p class="sub2">按项目管理空间与物品两类资源：空间资源独占、按容量限人数，物品资源按库存数量共享；拖选时段即可预约，支持固定组队与临时多人；没有台账的物品/教室也可在项目内拍照快速登记。</p>
-      </div>
-      <el-button type="primary" @click="openCreate">＋ 创建预约项目</el-button>
-    </div>
+    <WebPageHeader
+      :icon="Building2"
+      eyebrow="RESOURCE BOOKING"
+      title="资源预约"
+      description="按项目管理空间与物品资源，支持甘特排期、固定组队、临时借用、游客扫码使用和审批。"
+      tone="green"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate"><Plus :size="15" />创建预约项目</el-button>
+      </template>
+    </WebPageHeader>
 
     <!-- 顶部统计卡 -->
     <div class="stat-cards">
@@ -31,10 +34,10 @@
     </div>
 
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: tab === 'all' }" @click="switchTab('all')">📅 全部项目</button>
-      <button class="tabchip" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">📋 我的预约</button>
-      <button class="tabchip" :class="{ on: tab === 'managed' }" @click="switchTab('managed')">🛠 我管理的</button>
-      <button v-if="canAdmin('lab')" class="tabchip" :class="{ on: tab === 'records' }" @click="switchTab('records')">🗂️ 借用记录</button>
+      <button class="tabchip" :class="{ on: tab === 'all' }" @click="switchTab('all')">全部项目</button>
+      <button class="tabchip" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的预约</button>
+      <button class="tabchip" :class="{ on: tab === 'managed' }" @click="switchTab('managed')">我管理的</button>
+      <button v-if="canAdmin('lab')" class="tabchip" :class="{ on: tab === 'records' }" @click="switchTab('records')">借用记录</button>
     </div>
 
     <!-- 借用记录（仅借用记录管理员；跨项目登记汇总） -->
@@ -44,15 +47,15 @@
     <div v-show="tab === 'all' || tab === 'managed'" class="bk-grid">
       <article v-for="p in shownProjects" :key="p.id" class="bk-proj card" @click="enter(p.id)">
         <div class="bp-head">
-          <h3>📁 {{ p.name }}</h3>
+          <h3>{{ p.name }}</h3>
           <el-tag v-if="p.status === 'closed'" type="info" size="small">已关闭</el-tag>
           <el-tag v-else type="success" size="small" effect="light">开放中</el-tag>
         </div>
         <p class="bp-desc">{{ p.description || '暂无项目说明' }}</p>
         <div class="bp-foot">
-          <span class="bp-stat">📦 {{ p.resource_count }} 项资源</span>
-          <span v-if="p.canManage && p.pending_count" class="bp-stat warn">⏳ {{ p.pending_count }} 待审批</span>
-          <span v-if="p.my_booking_count" class="bp-stat">🙋 我有 {{ p.my_booking_count }} 个预约</span>
+          <span class="bp-stat">{{ p.resource_count }} 项资源</span>
+          <span v-if="p.canManage && p.pending_count" class="bp-stat warn">{{ p.pending_count }} 项待审批</span>
+          <span v-if="p.my_booking_count" class="bp-stat">我的 {{ p.my_booking_count }} 个预约</span>
           <span class="bp-go">进入 →</span>
         </div>
       </article>
@@ -83,7 +86,7 @@
               <template v-if="isRegBooking(b)">登记于 {{ b.start_time }}</template>
               <template v-else>{{ b.start_time }}<br />～ {{ b.end_time }}</template>
             </td>
-            <td>{{ isRegBooking(b) ? '—' : (b.is_space ? `👥 ${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}`) }}</td>
+              <td>{{ isRegBooking(b) ? '—' : (b.is_space ? `${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}`) }}</td>
             <td><el-tag :type="STATUS_META[b.status]?.type || 'info'" size="small">{{ STATUS_META[b.status]?.label || b.status }}</el-tag></td>
             <td><el-button link type="primary" size="small">查看</el-button></td>
           </tr>
@@ -134,11 +137,13 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { Building2, Plus } from '@lucide/vue';
 import auth from '../../auth.js';
 import { api } from '../../api.js';
 import AuthView from '../AuthView.vue';
 import BookingDetailDialog from './BookingDetailDialog.vue';
 import BorrowRecordsPanel from './BorrowRecordsPanel.vue';
+import WebPageHeader from '../common/WebPageHeader.vue';
 import { canAdmin } from '../../utils/adminPerms.js';
 import { STATUS_META, REG_KIND_META, isRegBooking } from '../../utils/booking.js';
 

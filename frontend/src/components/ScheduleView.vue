@@ -4,6 +4,10 @@
 import { ref, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  Bot, CalendarDays, CircleCheck, Clock3, Download, FilePlus2, FileText, FileUp,
+  Pencil, RefreshCw, Save, Sparkles, Trash2, X,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import ManualPlanDialog from './ManualPlanDialog.vue';
 import ImportPlanDialog from './ImportPlanDialog.vue';
@@ -16,6 +20,7 @@ import auth from '../auth.js';
 import { fmtDate } from '../utils/noteStatus.js';
 import { exportPlanToFeishu } from '../utils/planExport.js';
 import PlanChat from './PlanChat.vue';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 // 页面 tab：team 小组任务（默认）| comp 竞赛日程 | study 学习日程 | calendar 月历（支持 ?tab=xx 深链）
 const route = useRoute();
@@ -79,7 +84,7 @@ async function exportFs(s) {
   fsBusy.value = true;
   try {
     const r = await exportPlanToFeishu(s.title || s.comp_name || '备赛计划', { phases: s.phases });
-    ElMessage.success(`✅ 已创建飞书文档：${r.title}（新标签页已打开）`);
+    ElMessage.success(`已创建飞书文档：${r.title}（新标签页已打开）`);
   } catch (e) { ElMessage.error(e.message); } finally { fsBusy.value = false; }
 }
 
@@ -247,7 +252,7 @@ async function optimize(s) {
     const res = await api.scheduleOptimize(s.id);
     s.phases = res.plan.phases || [];
     s.is_custom = 0;
-    ElMessage.success('🤖 AI 已生成优化版计划（已完成任务自动保留勾选）');
+    ElMessage.success('AI 已生成优化版计划（已完成任务自动保留勾选）');
   } catch (e) {
     ElMessage.error(`${e.message}${e.message.includes('KEY') ? '（在 backend/.env 配置 DEEPSEEK_API_KEY 后可用）' : ''}`);
   }
@@ -267,7 +272,7 @@ function onChatDone(r) {
     s.phases = r.plan.phases;
     s.is_custom = 0;
   }
-  ElMessage.success('✅ 备赛日程已按对话修改');
+  ElMessage.success('备赛日程已按对话修改');
 }
 
 async function remove(s) {
@@ -300,27 +305,31 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
 
 <template>
   <main class="schedule-page">
+    <WebPageHeader
+      :icon="CalendarDays"
+      eyebrow="PLANNING"
+      title="计划"
+      description="统一管理小组任务、竞赛备赛、学习路径与完成月历。"
+      tone="green"
+    >
+      <template v-if="viewTab === 'comp' && auth.token" #actions>
+        <el-button @click="openManual"><FilePlus2 :size="15" />自编计划</el-button>
+        <el-button @click="importDlg = true"><FileUp :size="15" />导入计划</el-button>
+        <el-button :loading="loading" @click="load"><RefreshCw :size="15" />刷新</el-button>
+      </template>
+    </WebPageHeader>
     <!-- 四 tab：小组任务默认；笔记浮窗四 tab 共用，挂在 tabs 外层 -->
     <el-tabs v-model="viewTab" class="page-tabs">
-    <el-tab-pane :label="lab('🏗️ 小组任务', '小组')" name="team">
+    <el-tab-pane :label="lab('小组任务', '小组')" name="team">
       <template v-if="auth.token">
         <MyTeamTasks />
       </template>
       <el-empty v-else description="登录后查看所在小组的备赛任务" :image-size="80" />
     </el-tab-pane>
 
-    <el-tab-pane :label="lab('🏆 竞赛日程', '竞赛')" name="comp">
+    <el-tab-pane :label="lab('竞赛日程', '竞赛')" name="comp">
     <!-- 2026-09-05 收紧：竞赛/学习日程与月历均为登录私有（服务端 authRequired + 归属校验），未登录只给引导 -->
     <template v-if="auth.token">
-    <div class="page-head">
-      <h2>📋 我的备赛日程</h2>
-      <div class="head-right">
-        <el-button size="small" type="primary" plain @click="openManual">✍️ 自编计划</el-button>
-        <el-button size="small" plain @click="importDlg = true">📄 导入计划</el-button>
-        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
-      </div>
-    </div>
-
     <!-- 自编计划弹窗（手动编写，不经 AI） -->
     <ManualPlanDialog v-model="manualDlg" mode="schedule" :competitions="competitions" @created="onCreated" />
 
@@ -352,11 +361,11 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
               <span class="s-time">生成于 {{ s.create_time }}</span>
             </div>
             <div class="s-actions">
-              <el-button size="small" :loading="savingId === s.id" @click="save(s)">💾 保存</el-button>
-              <el-button size="small" type="success" plain @click="openChat(s)">💬 AI 修改</el-button>
-              <el-button size="small" type="warning" plain @click="optimize(s)">⚡ AI 优化</el-button>
+              <el-button size="small" :loading="savingId === s.id" @click="save(s)"><Save :size="14" />保存</el-button>
+              <el-button size="small" type="success" plain @click="openChat(s)"><Bot :size="14" />AI 修改</el-button>
+              <el-button size="small" type="warning" plain @click="optimize(s)"><Sparkles :size="14" />AI 优化</el-button>
               <el-dropdown trigger="click" style="margin: 0 4px">
-                <el-button size="small" plain>⬇️ 导出</el-button>
+                <el-button size="small" plain><Download :size="14" />导出</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item>
@@ -365,7 +374,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
                     <el-dropdown-item>
                       <a :href="api.scheduleExportUrl(s.id, 'excel')" target="_blank" style="text-decoration:none;color:inherit">Excel（CSV）</a>
                     </el-dropdown-item>
-                    <el-dropdown-item :disabled="fsBusy" @click="exportFs(s)">📄 导出到飞书</el-dropdown-item>
+                    <el-dropdown-item :disabled="fsBusy" @click="exportFs(s)"><FileText :size="14" />导出到飞书</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -384,7 +393,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
           </div>
 
           <!-- 无阶段数据兜底 -->
-          <div v-if="!s.phases?.length" class="phase-empty">该日程暂无阶段数据，可点「💬 AI 修改」重新生成</div>
+          <div v-if="!s.phases?.length" class="phase-empty">该日程暂无阶段数据，可点「AI 修改」重新生成</div>
 
           <!-- 分阶段任务 -->
           <div v-for="(ph, i) in s.phases" :key="i" class="phase-block">
@@ -397,11 +406,11 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
                 <template v-else>
                   {{ ph.phase }}
                   <el-button text size="small" class="name-edit-btn" title="重命名阶段"
-                    @click="ph._editingName = true">✏️</el-button>
+                    @click="ph._editingName = true"><Pencil :size="13" /></el-button>
                 </template>
               </span>
               <span class="ph-right">
-                <span class="ph-date">🗓️
+                <span class="ph-date"><CalendarDays :size="13" />
                   <el-input
                     v-model="ph.date" size="small" class="date-input" clearable
                     placeholder="起止日期（如 3月-5月）" @change="save(s)"
@@ -410,7 +419,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
                 <el-button size="small" text type="primary" title="在此阶段后添加新阶段"
                   @click="addPhase(s, i)">＋ 阶段</el-button>
                 <el-button size="small" text type="danger" title="删除该阶段"
-                  @click="removePhase(s, i)">🗑</el-button>
+                  @click="removePhase(s, i)"><Trash2 :size="13" /></el-button>
               </span>
             </div>
 
@@ -429,7 +438,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
                 <span v-if="t.mode === 'multi'" class="multi-badge" :class="{ ok: t.done }"
                   title="多次任务完成进度">×{{ (t.completions || []).length }}/{{ t.target || 3 }}</span>
                 <span v-if="t.stars" class="star-badge" title="完成评星">★{{ t.stars }}</span>
-                <span class="t-del" title="删除任务" @click.stop="removeTask(s, ph, j)">✕</span>
+                <span class="t-del" title="删除任务" @click.stop="removeTask(s, ph, j)"><X :size="13" /></span>
               </div>
               <!-- 任务详情面板：完成评星 / 暂存链接 / AI 拆解（点击任务行展开） -->
               <TaskPanel
@@ -457,7 +466,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
             </div>
 
             <div class="ph-meta">
-              <span v-if="ph.check_standard || ph._editCheck" class="check">✅ 达标：
+              <span v-if="ph.check_standard || ph._editCheck" class="check"><CircleCheck :size="13" />达标：
                 <template v-if="ph._editCheck">
                   <el-input v-model="ph.check_standard" size="small" class="check-edit" autofocus
                     @mousedown.stop
@@ -466,12 +475,12 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
                 <template v-else>
                   {{ ph.check_standard }}
                   <el-button text size="small" class="meta-edit-btn" title="编辑达标要求"
-                    @click="ph._editCheck = true">✏️</el-button>
+                    @click="ph._editCheck = true"><Pencil :size="13" /></el-button>
                 </template>
               </span>
               <el-button v-else-if="!ph._editCheck" text size="small" class="meta-add-btn"
                 @click="ph._editCheck = true">＋ 达标要求</el-button>
-              <span v-if="ph.week_hours" class="week">🕐 {{ ph.week_hours }}h/周</span>
+              <span v-if="ph.week_hours" class="week"><Clock3 :size="13" />{{ ph.week_hours }}h/周</span>
             </div>
           </div>
         </div>
@@ -485,7 +494,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
     </el-empty>
     </el-tab-pane>
 
-    <el-tab-pane :label="lab('📚 学习日程', '学习')" name="study">
+    <el-tab-pane :label="lab('学习日程', '学习')" name="study">
       <template v-if="auth.token">
         <div class="study-wrap">
           <StudyView />
@@ -496,7 +505,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
       </el-empty>
     </el-tab-pane>
 
-    <el-tab-pane :label="lab('🗓️ 月历', '月历')" name="calendar">
+    <el-tab-pane :label="lab('月历', '月历')" name="calendar">
       <template v-if="auth.token">
         <CalendarView />
       </template>
@@ -598,7 +607,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
         &.ok { color: #16a34a; }
       }
       .t-del {
-        color: #cbd5e1; font-size: 12px; padding: 0 4px; border-radius: 4px;
+        display: inline-flex; align-items: center; color: #cbd5e1; font-size: 12px; padding: 2px 4px; border-radius: 4px;
         &:hover { color: #ef4444; background: var(--danger-tint); }
       }
     }
@@ -613,7 +622,7 @@ onMounted(() => { if (auth.token) load(); }); // 未登录不再请求个人日�
       .meta-edit-btn { padding: 0 4px; }
     }
     .meta-add-btn { color: #94a3b8; padding: 0 4px; }
-    .week { color: var(--primary-dark); }
+    .week { display: inline-flex; align-items: center; gap: 4px; color: var(--primary-dark); }
   }
 
   .phase-empty {

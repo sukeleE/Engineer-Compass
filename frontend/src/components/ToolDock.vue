@@ -3,6 +3,7 @@
 // 一级菜单保留现有 日程笔记 / AI 对话 / 消息中心；「工具」进入学习工具库
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Bell, Bot, Ghost, StickyNote, Wrench, X } from '@lucide/vue';
 import { api } from '../api.js';
 import auth from '../auth.js';
 import { pomo, formatClock, setPomodoroCompleteHandler } from '../utils/studyTools.js';
@@ -133,10 +134,18 @@ function pick(t) {
   dockOpen.value = false;
 }
 
+function onOpenToolRequest(event) {
+  const tool = event?.detail?.tool;
+  if (!tool) return;
+  if (tool === 'msg' && !auth.user?.id) return ElMessage.info('请先登录后再查看消息');
+  activeTool.value = tool;
+  dockOpen.value = false;
+}
+
 function onClosePanel() { activeTool.value = null; }
 
 function onPomodoroComplete({ wasFocus } = {}) {
-  ElMessage.success(wasFocus ? '🍅 专注完成，休息一下' : '☕ 休息结束，继续专注');
+  ElMessage.success(wasFocus ? '专注完成，休息一下' : '休息结束，继续专注');
 }
 
 function onKeydown(e) {
@@ -159,6 +168,7 @@ onMounted(() => {
   loadSchedules();
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('resize', onResize);
+  window.addEventListener('ec-open-tool', onOpenToolRequest);
 });
 onBeforeUnmount(() => {
   stopNotificationRealtime();
@@ -166,6 +176,7 @@ onBeforeUnmount(() => {
   setPomodoroCompleteHandler(null);
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('resize', onResize);
+  window.removeEventListener('ec-open-tool', onOpenToolRequest);
 });
 </script>
 
@@ -175,20 +186,20 @@ onBeforeUnmount(() => {
     <transition name="dock">
       <div v-if="dockOpen" class="dock-tools" :class="{ left: dockLeftMode, below: dockToolsBelow }">
         <button class="dock-tool tool-home" :class="{ on: activeTool === 'gallery' }" title="学习工具" @click="pick('gallery')">
-          🧰<span class="tool-name">工具</span>
+          <Wrench :size="20" /><span class="tool-name">工具</span>
         </button>
         <button class="dock-tool" :class="{ on: activeTool === 'notes' }" title="日程笔记" @click="pick('notes')">
-          📝<span class="tool-name">日程笔记</span>
+          <StickyNote :size="20" /><span class="tool-name">日程笔记</span>
         </button>
         <button class="dock-tool" :class="{ on: activeTool === 'ai' }" title="AI 对话" @click="pick('ai')">
-          💬<span class="tool-name">AI 对话</span>
+          <Bot :size="20" /><span class="tool-name">AI 对话</span>
         </button>
         <button class="dock-tool" :class="{ on: activeTool === 'msg' }" title="消息中心" @click="pick('msg')">
-          🔔<span class="tool-name">消息中心</span>
+          <Bell :size="20" /><span class="tool-name">消息中心</span>
           <span v-if="unread > 0" class="dock-badge">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
         <button v-if="auth.user?.is_ghost" class="dock-tool" :class="{ on: activeTool === 'ghost' }" title="怪奇小队" @click="pick('ghost')">
-          👻<span class="tool-name">怪奇小队</span>
+          <Ghost :size="20" /><span class="tool-name">怪奇小队</span>
         </button>
       </div>
     </transition>
@@ -199,7 +210,8 @@ onBeforeUnmount(() => {
       @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp"
       @pointercancel="onPointerCancel" @click="onFabClick">
       <span v-if="pomo.running && !dockOpen" class="fab-time">{{ formatClock(pomo.remaining) }}</span>
-      <span v-else>🧰</span>
+      <X v-else-if="dockOpen" :size="23" />
+      <Wrench v-else :size="22" />
       <span v-if="!dockOpen && unread > 0" class="dock-badge">{{ unread > 99 ? '99+' : unread }}</span>
     </button>
   </div>
@@ -224,13 +236,14 @@ onBeforeUnmount(() => {
 .dock-fab {
   position: absolute; inset: 0; z-index: 1;
   width: 56px; height: 56px; border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, .28); cursor: pointer; font-size: 26px;
-  background: rgba(15, 23, 42, .92); color: #fff;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
-  transition: transform .2s;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255, 255, 255, .22); cursor: pointer;
+  background: #172033; color: #fff;
+  box-shadow: 0 9px 24px rgba(23, 32, 51, .3);
+  transition: transform .2s, background .2s;
   touch-action: none; user-select: none;
   &:hover { transform: scale(1.06); }
-  &.active { transform: rotate(45deg); }
+  &.active { background: #26344e; }
   &.timer { font-size: 11px; font-weight: 700; }
 }
 .fab-time { font-size: 11px; font-weight: 700; letter-spacing: 0; }
@@ -252,13 +265,15 @@ onBeforeUnmount(() => {
 
 .dock-tool {
   position: relative; width: 48px; height: 48px; border-radius: 50%;
-  border: 1px solid var(--border); cursor: pointer; font-size: 22px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); cursor: pointer;
   background: var(--card-bg); color: var(--text);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+  box-shadow: 0 6px 16px rgba(23, 32, 51, .14);
   transition: transform .15s;
   &:hover { transform: scale(1.1); }
-  &.on { background: var(--primary-tint); border-color: var(--primary); }
-  &.tool-home { background: var(--primary-tint); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+  &.on { background: #172033; border-color: #172033; color: #fff; }
+  &.tool-home { background: var(--surface-2); }
+  &.tool-home.on { background: #172033; }
   .tool-name {
     position: absolute; right: 56px; top: 50%; transform: translateY(-50%);
     background: rgba(15, 23, 42, .85); color: #fff;

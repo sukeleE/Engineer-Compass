@@ -2,6 +2,7 @@
 // 邮箱卡：绑定 / 更换邮箱（新邮箱验证码，purpose=bind）。从「我的」页迁入，逻辑不重写。
 import { ref, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Mail } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth, { patchUser } from '../../auth.js';
 
@@ -54,7 +55,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); });
 <template>
   <section class="ac-card">
     <div class="ac-head">
-      <span class="ac-icon">📧</span>
+      <span class="ac-icon"><Mail :size="21" /></span>
       <div class="ac-titles">
         <h3>邮箱绑定
           <el-tag :type="auth.user?.email ? 'success' : 'warning'" plain size="small" style="margin-left:8px">
@@ -63,7 +64,9 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); });
         </h3>
         <p class="ac-desc mono">{{ auth.user?.email || '绑定邮箱后可用于登录、接收验证码与找回密码' }}</p>
       </div>
-      <el-button type="primary" plain @click="open">{{ auth.user?.email ? '更换邮箱' : '绑定邮箱' }}</el-button>
+      <el-button type="primary" plain @click="open">
+        <Mail :size="15" />{{ auth.user?.email ? '更换邮箱' : '绑定邮箱' }}
+      </el-button>
     </div>
 
     <el-dialog v-model="dlg" :title="auth.user?.email ? '更换邮箱' : '绑定邮箱'" width="440px" destroy-on-close>

@@ -67,7 +67,7 @@ onUnmounted(() => { if (dmTimer) clearInterval(dmTimer); });
 
 <template>
   <!-- 私聊弹窗（轮询拉新，关闭即停；destroy-on-close 保证每次打开全新状态） -->
-  <el-dialog v-model="show" :title="props.user ? `💬 私聊 · ${props.user.nickname}` : '私聊'" width="480px" top="6vh"
+    <el-dialog v-model="show" :title="props.user ? `私聊 · ${props.user.nickname}` : '私聊'" width="480px" top="6vh"
     destroy-on-close append-to-body>
     <div ref="dmListEl" class="dm-list">
       <div v-for="m in dmMsgs" :key="m.id" :class="['dm-bubble', Number(m.from_id) === Number(auth.user?.id) ? 'mine' : 'other']">

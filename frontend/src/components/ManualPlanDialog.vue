@@ -2,6 +2,7 @@
 // 自编计划弹窗（备赛/学习通用）：不依赖 AI，用户手写标题 + 阶段（名称/日期/任务/达标要求）
 import { ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Plus, Trash2 } from '@lucide/vue';
 import { api } from '../api.js';
 
 const props = defineProps({
@@ -60,7 +61,7 @@ async function submit() {
         title: customTitle.value.trim() || undefined,
         phases: list,
       });
-      ElMessage.success('✅ 自编备赛计划已保存');
+      ElMessage.success('自编备赛计划已保存');
       emit('created', res);
       emit('update:modelValue', false);
     } catch (e) { ElMessage.error(e.message); } finally { submitting.value = false; }
@@ -74,7 +75,7 @@ async function submit() {
         goal: goal.value.trim() || undefined,
         phases: list,
       });
-      ElMessage.success('✅ 自编学习计划已保存');
+      ElMessage.success('自编学习计划已保存');
       emit('created', res);
       emit('update:modelValue', false);
     } catch (e) { ElMessage.error(e.message); } finally { submitting.value = false; }
@@ -83,7 +84,7 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog :model-value="modelValue" :title="mode === 'schedule' ? '✍️ 自编备赛计划' : '✍️ 自编学习计划'"
+  <el-dialog :model-value="modelValue" :title="mode === 'schedule' ? '自编备赛计划' : '自编学习计划'"
     width="720px" :close-on-click-modal="false" append-to-body @update:model-value="(v) => emit('update:modelValue', v)">
     <p class="mp-tip">不依赖 AI：填标题 + 分阶段任务，随时可改</p>
 
@@ -106,14 +107,14 @@ async function submit() {
         <span class="mp-idx">阶段{{ i + 1 }}</span>
         <el-input v-model="p.phase" placeholder="阶段名称（如：基础入门）" size="small" style="flex:1.4" />
         <el-input v-model="p.date" placeholder="起止日期（如 3月-4月，选填）" size="small" style="flex:1" />
-        <el-button size="small" text type="danger" @click="removePhase(i)" :disabled="phases.length <= 1">🗑</el-button>
+        <el-button size="small" text type="danger" title="删除阶段" @click="removePhase(i)" :disabled="phases.length <= 1"><Trash2 :size="14" /></el-button>
       </div>
       <el-input v-model="p.tasks" type="textarea" :rows="3" resize="none"
         placeholder="任务清单，每行一条，如：&#10;搭建开发环境&#10;跑通第一个示例&#10;整理核心概念笔记" />
       <el-input v-model="p.check_standard" size="small" placeholder="本阶段达标要求（选填）" style="margin-top:6px" />
     </div>
 
-    <el-button size="small" plain @click="newPhase" style="margin-top:8px">＋ 添加阶段</el-button>
+    <el-button size="small" plain @click="newPhase" style="margin-top:8px"><Plus :size="14" />添加阶段</el-button>
 
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>

@@ -14,7 +14,9 @@
       <!-- 概览 -->
       <div class="ov">
         <div class="ov-top">
-          <span class="ev-name">{{ d.kind === '项目' ? '📁' : '🏆' }} {{ d.event_name }}</span>
+          <span class="ev-name">
+            <FolderKanban v-if="d.kind === '项目'" :size="16" /><Trophy v-else :size="16" />{{ d.event_name }}
+          </span>
           <el-tag :type="statusType(d.status)" effect="dark" size="small">{{ STATUS_ZH[d.status] }}</el-tag>
         </div>
         <div class="ov-meta">
@@ -43,7 +45,7 @@
             <td class="num">{{ it.qty }}</td>
             <td class="num">{{ it.unit_price.toFixed(2) }}</td>
             <td class="num amt">{{ it.amount.toFixed(2) }}</td>
-            <td><a v-if="it.link" :href="it.link" target="_blank" rel="noopener" class="ext-link">查看↗</a><span v-else>—</span></td>
+            <td><a v-if="it.link" :href="it.link" target="_blank" rel="noopener" class="ext-link">查看<ExternalLink :size="12" /></a><span v-else>—</span></td>
             <td>
               <img v-if="it.shot" class="thumb" :src="thumbUrl(it.shot)" alt="" @click="previewFile(it.shot)" />
               <span v-else>—</span>
@@ -58,7 +60,7 @@
       <!-- 发票区 -->
       <div class="inv-zone">
         <div class="zone-head">
-          <b>🧾 发票</b>
+          <b><ReceiptText :size="16" />发票</b>
           <span class="hint">
             {{ d.invoice_count ? `已上传 ${d.invoice_count} 张` : '尚未上传发票' }}
           </span>
@@ -72,9 +74,9 @@
         </div>
         <div v-if="d.invoices.length" class="inv-list">
           <div v-for="f in d.invoices" :key="f.id" class="inv-chip">
-            <span class="pdf-ic" @click="previewFile(f)">{{ isImage(f) ? '🖼️' : '📄' }}</span>
+            <span class="pdf-ic" @click="previewFile(f)"><FileImage v-if="isImage(f)" :size="20" /><FileText v-else :size="20" /></span>
             <a class="inv-name" @click="previewFile(f)">{{ f.orig_name }}</a>
-            <span class="inv-del" v-if="d.perm.canInvoice || auth.user?.is_admin" @click="delInvoice(f)">✕</span>
+            <span class="inv-del" v-if="d.perm.canInvoice || auth.user?.is_admin" title="删除发票" @click="delInvoice(f)"><X :size="14" /></span>
           </div>
         </div>
         <div v-else-if="!d.perm.canInvoice" class="zone-empty">审批通过后由申请人上传</div>
@@ -119,7 +121,7 @@
         <!-- 审批人：通过 / 驳回（不能审自己，admin 除外——以服务端 canApprove 为准） -->
         <template v-if="d.perm.canApprove">
           <el-button type="danger" plain :loading="acting" @click="reject">驳回</el-button>
-          <el-button type="success" :loading="acting" @click="approve">✓ 通过</el-button>
+          <el-button type="success" :loading="acting" @click="approve"><Check :size="14" />通过</el-button>
         </template>
         <el-button @click="emit('update:modelValue', false)">关闭</el-button>
       </template>
@@ -131,6 +133,7 @@
 <script setup>
 import { ref, reactive, watch, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Check, ExternalLink, FileImage, FileText, FolderKanban, ReceiptText, Trophy, X } from '@lucide/vue';
 import { api } from '../../api.js';
 import { openImage } from '../../utils/imageViewer.js';
 import auth from '../../auth.js';
@@ -320,7 +323,7 @@ function onClosed() { for (const v of blobUrls.values()) if (v) URL.revokeObject
 @keyframes pv-spin { to { transform: rotate(360deg); } }
 .ov { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; background: var(--surface-1); }
 .ov-top { display: flex; align-items: center; gap: 10px; }
-.ov-top .ev-name { font-weight: 700; font-size: 15px; }
+.ov-top .ev-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 15px; }
 .ov-meta { display: flex; gap: 18px; flex-wrap: wrap; color: var(--text-2); font-size: 13px; margin-top: 6px; }
 .ov-remark { margin-top: 6px; font-size: 13px; color: var(--text-2); }
 .rej-alert { margin-top: 10px; }
@@ -331,20 +334,21 @@ function onClosed() { for (const v of blobUrls.values()) if (v) URL.revokeObject
 .d-table .amt { color: var(--primary); font-weight: 600; }
 .sum-label { text-align: right; font-weight: 600; }
 .sum-amt { font-size: 15px; font-weight: 700; color: var(--primary); }
-.ext-link { color: var(--primary); text-decoration: none; }
+.ext-link { display: inline-flex; align-items: center; gap: 3px; color: var(--primary); text-decoration: none; }
 .thumb { width: 46px; height: 46px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: zoom-in; }
 .thumb.sm { width: 34px; height: 34px; }
 .inv-zone, .trail { margin-top: 18px; }
 .zone-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.zone-head b { display: inline-flex; align-items: center; gap: 5px; }
 .zone-head .hint { color: var(--text-3); font-size: 12px; }
 .zone-head .spacer { flex: 1; }
 .zone-head-title { font-size: 14px; display: block; margin-bottom: 10px; }
 .zone-empty { color: var(--text-3); font-size: 13px; padding: 8px 2px; }
 .inv-list { display: flex; flex-direction: column; gap: 6px; }
 .inv-chip { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--surface-1); }
-.pdf-ic { font-size: 22px; cursor: pointer; }
+.pdf-ic { display: inline-flex; align-items: center; cursor: pointer; color: var(--text-2); }
 .inv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; cursor: pointer; color: var(--primary); }
-.inv-del { cursor: pointer; color: var(--danger); padding: 2px 6px; border-radius: 6px; }
+.inv-del { display: inline-flex; align-items: center; cursor: pointer; color: var(--danger); padding: 3px 6px; border-radius: 6px; }
 .inv-del:hover { background: var(--danger-tint); }
 .trail { margin-top: 20px; }
 .tl { margin-top: 8px; padding-left: 4px; }

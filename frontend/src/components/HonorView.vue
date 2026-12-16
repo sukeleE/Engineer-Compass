@@ -18,11 +18,12 @@
 // 切换视图靠 v-if，各视图用独立类名（.editorial/.ecard、.marquee/.hcard、.hall-grid/.gcard）。
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
+import { CalendarDays, Medal, School, Settings, Target, UserRound } from '@lucide/vue';
 import { api } from '../api.js';
-import auth from '../auth.js';
 import { openImage } from '../utils/imageViewer.js';
 import { LEVEL_OPTS, RANK_OPTS } from '../utils/honorMeta.js';
 import { canAdmin } from '../utils/adminPerms.js';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const router = useRouter();
 
@@ -239,42 +240,45 @@ watch(filteredList, () => {
 <template>
   <div class="honor-page">
     <div class="honor-wrap">
+      <WebPageHeader
+        :icon="Medal"
+        eyebrow="HALL OF HONOR"
+        title="荣誉墙"
+        description="集中登记比赛奖状与成果，按级别、奖等、班级和赛项快速检索。"
+        tone="amber"
+      >
+        <template v-if="canAdmin('honor')" #actions>
+          <el-button plain @click="router.push('/admin-console?tab=honors')">
+            <Settings :size="15" />后台维护
+          </el-button>
+        </template>
+        <template #stats>
+          <span class="honor-header-stat"><b>{{ stat.n }}</b>荣誉记录</span>
+          <span class="honor-header-stat"><b>{{ stat.top }}</b>国家级 / 国际级</span>
+          <span class="honor-header-stat"><b>{{ stat.years }}</b>获奖年份</span>
+        </template>
+      </WebPageHeader>
+
       <!-- 加载态保持高度：整块塌缩会让浏览器把 scrollY 钳回顶部（本仓 3753f7a 的教训） -->
       <div v-if="loading" class="card honor-skel" aria-busy="true">
         <span class="sk-bar" v-for="i in 3" :key="i"></span>
       </div>
 
       <div v-else-if="err" class="card honor-rstate err">
-        <p>😵 {{ err }}</p>
+        <p>{{ err }}</p>
         <button class="adm" type="button" @click="load">重试</button>
       </div>
 
       <div v-else-if="!list.length" class="card honor-rstate">
-        <el-empty description="荣誉墙正在建设中" />
+        <div class="honor-empty-icon"><Medal :size="28" /></div>
+        <h2>还没有公开荣誉记录</h2>
+        <p>比赛奖状登记后会在这里展示。</p>
         <button v-if="canAdmin('honor')" class="adm" type="button" @click="router.push('/admin-console?tab=honors')">
-          🏅 去上传第一张奖状
+          <Settings :size="14" /> 去登记第一条荣誉
         </button>
       </div>
 
       <template v-else>
-        <!-- ===== ① 精选 hero（满屏着陆；与卡片列表拆成兄弟节点，好让筛选栏夹在中间） ===== -->
-        <header v-if="mode === 'editorial'" class="e-hero">
-          <p class="e-eyebrow">HALL&nbsp;&nbsp;OF&nbsp;&nbsp;HONOR</p>
-          <h1 class="e-title">荣誉墙</h1>
-          <p class="e-sub">每一块奖牌背后，都是一整个赛季的加班</p>
-          <p class="e-statline">
-            {{ stat.n }} 项荣誉<i>·</i>国家级 / 国际级 {{ stat.top }} 项
-            <template v-if="stat.years"><i>·</i>跨越 {{ stat.years }} 个获奖年份</template>
-          </p>
-          <button v-if="canAdmin('honor')" class="e-adm" type="button" @click="router.push('/admin-console?tab=honors')">
-            ⚙️ 后台维护
-          </button>
-          <span class="e-cue" aria-hidden="true">
-            <span class="e-cue-txt">向下滚动</span>
-            <span class="e-cue-line"></span>
-          </span>
-        </header>
-
         <!-- ===== 四维筛选（三视图共用；选中态本地留存，不进 URL） ===== -->
         <div class="honor-filters card" role="group" aria-label="按标签筛选荣誉">
           <div class="hf-row" v-for="g in chipGroups" :key="g.key">
@@ -324,18 +328,18 @@ watch(filteredList, () => {
                 v-if="showImg(h)" :src="h.image_url" :alt="h.title"
                 decoding="async" draggable="false" @error="onImgErr(h.id)"
               />
-              <span v-else class="e-ph">🏅</span>
+              <span v-else class="e-ph"><Medal :size="42" /></span>
             </button>
             <span class="e-zoomhint" v-if="showImg(h)">点击图片查看大图</span>
 
             <p class="e-tags" v-if="h.event_name || (h.class_tags && h.class_tags.length)">
-              <i class="etag etag-event" v-if="h.event_name">🎯 {{ h.event_name }}</i>
-              <i class="etag" v-for="c in (h.class_tags || [])" :key="c">🏫 {{ c }}</i>
+              <i class="etag etag-event" v-if="h.event_name"><Target :size="12" />{{ h.event_name }}</i>
+              <i class="etag" v-for="c in (h.class_tags || [])" :key="c"><School :size="12" />{{ c }}</i>
             </p>
 
             <p class="e-meta">
-              <span v-if="h.award_date">🗓 {{ h.award_date }}</span>
-              <span v-if="h.winner">👤 {{ h.winner }}</span>
+              <span v-if="h.award_date"><CalendarDays :size="13" />{{ h.award_date }}</span>
+              <span v-if="h.winner"><UserRound :size="13" />{{ h.winner }}</span>
             </p>
             <p class="e-desc" v-if="h.description">{{ h.description }}</p>
           </section>
@@ -368,7 +372,7 @@ watch(filteredList, () => {
                       v-if="showImg(h)" :src="h.image_url" :alt="h.title"
                       decoding="async" draggable="false" @error="onImgErr(h.id)"
                     />
-                    <span v-else class="hph">🏅</span>
+                    <span v-else class="hph"><Medal :size="30" /></span>
                   </span>
                   <b class="httl">{{ h.title }}</b>
                   <span class="htiers" v-if="h.award_level || h.prize_rank">
@@ -377,12 +381,12 @@ watch(filteredList, () => {
                     </span>
                     <span class="htier htier-rank" v-if="h.prize_rank">{{ h.prize_rank }}</span>
                   </span>
-                  <span class="hevent" v-if="h.event_name">🎯 {{ h.event_name }}</span>
+                  <span class="hevent" v-if="h.event_name"><Target :size="11" />{{ h.event_name }}</span>
                   <span class="hclass" v-if="h.class_tags && h.class_tags.length">
-                    🏫 {{ h.class_tags.join('、') }}
+                    <School :size="11" />{{ h.class_tags.join('、') }}
                   </span>
-                  <span class="hmeta" v-if="h.award_date">🗓 {{ h.award_date }}</span>
-                  <span class="hwin" v-if="h.winner">👤 {{ h.winner }}</span>
+                  <span class="hmeta" v-if="h.award_date"><CalendarDays :size="11" />{{ h.award_date }}</span>
+                  <span class="hwin" v-if="h.winner"><UserRound :size="11" />{{ h.winner }}</span>
                 </button>
               </div>
             </div>
@@ -404,7 +408,7 @@ watch(filteredList, () => {
                 v-if="showImg(h)" :src="h.image_url" :alt="h.title"
                 loading="lazy" decoding="async" draggable="false" @error="onImgErr(h.id)"
               />
-              <span v-else class="gph">🏅</span>
+              <span v-else class="gph"><Medal :size="40" /></span>
             </span>
             <b class="gttl">{{ h.title }}</b>
             <span class="htiers" v-if="h.award_level || h.prize_rank">
@@ -413,14 +417,14 @@ watch(filteredList, () => {
               </span>
               <span class="htier htier-rank" v-if="h.prize_rank">{{ h.prize_rank }}</span>
             </span>
-            <span class="hevent" v-if="h.event_name">🎯 {{ h.event_name }}</span>
+            <span class="hevent" v-if="h.event_name"><Target :size="11" />{{ h.event_name }}</span>
             <span class="hclass" v-if="h.class_tags && h.class_tags.length">
-              🏫 {{ h.class_tags.join('、') }}
+              <School :size="11" />{{ h.class_tags.join('、') }}
             </span>
             <span class="gdesc" v-if="h.description">{{ h.description }}</span>
             <span class="gfoot">
-              <span v-if="h.award_date">🗓 {{ h.award_date }}</span>
-              <span v-if="h.winner">👤 {{ h.winner }}</span>
+              <span v-if="h.award_date"><CalendarDays :size="11" />{{ h.award_date }}</span>
+              <span v-if="h.winner"><UserRound :size="11" />{{ h.winner }}</span>
             </span>
           </button>
         </div>
@@ -441,11 +445,16 @@ watch(filteredList, () => {
 <style scoped lang="scss">
 .honor-page { position: relative; min-height: 100vh; padding: 18px 14px 110px; }
 .honor-wrap { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; }
+.honor-header-stat {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  color: var(--text-3); font-size: 12px;
+  b { color: var(--text); font-size: 18px; line-height: 1; }
+}
 
 .card {
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 16px;
   padding: 18px 20px;
   margin-bottom: 14px;
 }
@@ -459,7 +468,13 @@ watch(filteredList, () => {
 @keyframes sk-pulse { 50% { opacity: .55; } }
 .honor-rstate { text-align: center; }
 .honor-rstate p { color: var(--text-2); }
+.honor-rstate h2 { margin: 10px 0 4px; font-size: 19px; }
+.honor-empty-icon {
+  display: inline-flex; width: 52px; height: 52px; align-items: center; justify-content: center;
+  border-radius: 15px; background: #fff3df; color: #9d551c;
+}
 .adm {
+  display: inline-flex; align-items: center; gap: 5px;
   font-size: 12px; padding: 5px 12px; border-radius: 8px; cursor: pointer;
   color: var(--primary); background: var(--primary-tint);
   border: 1px solid color-mix(in srgb, var(--primary) 33%, transparent);
@@ -632,6 +647,7 @@ watch(filteredList, () => {
   display: flex; justify-content: center; flex-wrap: wrap; gap: 8px;
 }
 .etag {
+  display: inline-flex; align-items: center; gap: 5px;
   font-style: normal; font-size: 12px; line-height: 1;
   padding: 5px 13px; border-radius: 999px;
   color: var(--text-2); background: var(--surface-2);
@@ -645,6 +661,7 @@ watch(filteredList, () => {
 .e-meta {
   margin: 26px 0 0; display: flex; justify-content: center; gap: 22px; flex-wrap: wrap;
   font-size: 13px; color: var(--text-2);
+  span { display: inline-flex; align-items: center; gap: 5px; }
 }
 .e-desc { margin: 18px auto 0; max-width: 580px; font-size: 14px; line-height: 1.9; color: var(--text-2); }
 
@@ -745,6 +762,7 @@ watch(filteredList, () => {
 .htiers { display: flex; flex-wrap: wrap; gap: 4px; }
 .htier-rank { color: var(--text-2); background: var(--surface-2); border-color: var(--border); }
 .hclass, .hevent, .hmeta, .hwin {
+  display: inline-flex; align-items: center; gap: 4px;
   font-size: 11px; color: var(--text-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -795,7 +813,7 @@ watch(filteredList, () => {
   margin-top: auto; padding-top: 4px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font-size: 11px; color: var(--text-3);
-  span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* 降级：不滚，但内容一张不少、可手动横滚（内容不可达才是最坏的降级） */

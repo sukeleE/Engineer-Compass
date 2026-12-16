@@ -3,6 +3,10 @@
 // 写笔记 / 回看统一走居中大弹窗（富文本 + 学习状态 + 关联备赛）
 import { ref, computed, watch, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import {
+  CheckCircle2, Download, ExternalLink, Feather, FileText, NotebookPen, Pencil,
+  RefreshCw, Save, Trash2, X,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import RichEditor from './team/RichEditor.vue';
 import DocPicker from './team/DocPicker.vue';
@@ -98,7 +102,7 @@ async function saveNote() {
     });
     await loadMonth();
     backToView();
-    ElMessage.success('📝 笔记已保存');
+    ElMessage.success('笔记已保存');
   } catch (e) {
     ElMessage.error(`保存失败：${e.message}`);
   } finally {
@@ -111,7 +115,7 @@ async function saveNote() {
 const feishuBusy = ref(false);
 const feishuDoc = ref('');      // 已关联飞书文档链接（查看模式显示「在飞书打开」）
 const feishuOpened = ref(false); // 本次编辑已打开飞书（显示「飞书编辑中」状态条）
-// 「📝 写笔记」主按钮：每次点击都新建一篇（同天可多篇），直跳新飞书文档；防双击锁开头即置位
+// 写笔记主按钮：每次点击都新建一篇（同天可多篇），直跳新飞书文档；防双击锁开头即置位
 async function feishuNewNote() {
   if (feishuBusy.value) return;
   feishuBusy.value = true;
@@ -176,7 +180,7 @@ async function feishuSyncNote() {
   feishuBusy.value = true;
   try {
     const r = await api.feishuBizSync('daily_note', n.id);
-    ElMessage.success(r.message || '✅ 已从飞书同步');
+    ElMessage.success(r.message || '已从飞书同步');
     await loadMonth();
     applyDate();
   } catch (e) { ElMessage.error(e.message); }
@@ -212,16 +216,21 @@ onMounted(() => { loadMonth().then(applyDate); });
   <transition name="chat">
     <div v-if="props.open" class="note-panel" :style="props.panelStyle">
       <div class="note-head">
-        <b>📝 日程笔记</b>
-        <div class="note-sub">{{ date }} · 今日记录</div>
+        <span class="note-head-icon"><NotebookPen :size="20" /></span>
+        <div class="note-head-copy">
+          <b>日程笔记</b>
+          <div class="note-sub">{{ date }} · 今日记录</div>
+        </div>
         <div class="note-actions">
-          <el-button link size="small" @click="emit('close')">收起</el-button>
+          <el-button text size="small" title="关闭面板" @click="emit('close')"><X :size="16" />收起</el-button>
         </div>
       </div>
 
       <div class="note-body">
         <!-- 写笔记入口：直接跳飞书编辑页（未绑定飞书则提示绑定）；防御样式不依赖主题变量层 -->
-        <el-button type="primary" size="large" class="note-write" :loading="feishuBusy" @click="feishuNewNote">📝 写笔记（飞书编辑）</el-button>
+        <el-button type="primary" size="large" class="note-write" :loading="feishuBusy" @click="feishuNewNote">
+          <NotebookPen :size="17" />写笔记（飞书编辑）
+        </el-button>
 
         <div class="note-list-head">本月笔记（{{ history.length }}）</div>
         <div class="note-list" v-loading="loading">
@@ -235,11 +244,13 @@ onMounted(() => { loadMonth().then(applyDate); });
               <div class="note-item-top">
                 {{ n.note_date.slice(5) }}
                 <template v-if="n.dayIdx > 1"> · 第{{ n.dayIdx }}篇</template>
-                <template v-if="statusOf(n.status)">· {{ statusOf(n.status).emoji }} {{ statusOf(n.status).label }}</template>
+                <template v-if="statusOf(n.status)"> · {{ statusOf(n.status).label }}</template>
               </div>
               <div class="note-item-ex">{{ excerpt(n.content) }}</div>
             </div>
-            <el-button text size="small" type="danger" title="删除该笔记" @click.stop="deleteNote(n)">🗑</el-button>
+            <el-button text size="small" type="danger" title="删除该笔记" aria-label="删除该笔记" @click.stop="deleteNote(n)">
+              <Trash2 :size="14" />
+            </el-button>
           </div>
           <el-empty v-if="!history.length" description="本月还没有笔记" :image-size="50" />
         </div>
@@ -251,11 +262,12 @@ onMounted(() => { loadMonth().then(applyDate); });
         <!-- 回看模式（嵌入式查看：站内渲染 + 飞书链接徽标） -->
         <template v-if="dlgMode === 'view' && activeNote">
           <div v-if="feishuDoc" class="dn-feishu-link">
-            🪶 已关联飞书文档 <a :href="feishuDoc" target="_blank" rel="noopener">📄 在飞书打开 →</a>
+            <Feather :size="14" />已关联飞书文档
+            <a :href="feishuDoc" target="_blank" rel="noopener">在飞书打开<ExternalLink :size="12" /></a>
           </div>
           <div v-if="statusOf(activeNote.status)" class="dn-status"
             :style="{ color: statusOf(activeNote.status).color, background: statusOf(activeNote.status).color + '1a' }">
-            {{ statusOf(activeNote.status).emoji }} 今日状态：{{ statusOf(activeNote.status).label }}
+            今日状态：{{ statusOf(activeNote.status).label }}
           </div>
           <div v-if="activeNote.content" class="dn-body" v-html="activeNote.content"></div>
           <div v-else class="dn-empty">只有状态，无文字记录</div>
@@ -267,7 +279,7 @@ onMounted(() => { loadMonth().then(applyDate); });
               :clearable="false" @change="onDateChange" />
             <el-select v-model="status" size="small" placeholder="今日学习状态" clearable>
               <el-option v-for="st in NOTE_STATUS" :key="st.key" :value="st.key"
-                :label="`${st.emoji} ${st.label}`" />
+                :label="st.label" />
             </el-select>
             <el-select v-if="schedules.length" v-model="scheduleId" size="small" clearable filterable
               placeholder="关联备赛（选填）" class="dn-schedule">
@@ -276,27 +288,41 @@ onMounted(() => { loadMonth().then(applyDate); });
           </div>
           <!-- 可切到飞书文档写长文（P1）；无笔记时点按钮自动保存草稿再创建；打开后本站留窗显示状态条 -->
           <div class="dn-feishu">
-            <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuEditNote">📄 飞书编辑</el-button>
-            <el-button size="small" plain :loading="feishuBusy" @click="feishuSyncNote">🔄 从飞书同步</el-button>
-            <el-button size="small" plain @click="impDlg = true">📥 从飞书导入</el-button>
-            <el-button v-if="feishuDoc" size="small" text type="primary" @click="feishuOpened = true">📄 已在飞书打开</el-button>
+            <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuEditNote">
+              <FileText :size="14" />飞书编辑
+            </el-button>
+            <el-button size="small" plain :loading="feishuBusy" @click="feishuSyncNote">
+              <RefreshCw :size="14" />从飞书同步
+            </el-button>
+            <el-button size="small" plain @click="impDlg = true"><Download :size="14" />从飞书导入</el-button>
+            <el-button v-if="feishuDoc" size="small" text type="primary" @click="feishuOpened = true">
+              <FileText :size="14" />已在飞书打开
+            </el-button>
           </div>
           <div v-if="feishuOpened" class="dn-feishu-open">
-            ✅ 已在飞书打开该文档 — 在飞书写完后点「🔄 从飞书同步」更新到这里
+            <CheckCircle2 :size="15" />已在飞书打开该文档，写完后点「从飞书同步」更新到这里
           </div>
           <RichEditor v-model="content" placeholder="今天学了什么？卡在哪？明天做什么…" />
         </template>
         <template #footer>
           <template v-if="dlgMode === 'view' && activeNote">
-            <el-button size="small" type="danger" plain :loading="deleting" @click="deleteNote(activeNote)">🗑 删除</el-button>
-            <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuEditNote">📄 飞书编辑</el-button>
-            <el-button size="small" type="primary" plain @click="dlgMode = 'edit'">✏️ 编辑</el-button>
+            <el-button size="small" type="danger" plain :loading="deleting" @click="deleteNote(activeNote)">
+              <Trash2 :size="14" />删除
+            </el-button>
+            <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuEditNote">
+              <FileText :size="14" />飞书编辑
+            </el-button>
+            <el-button size="small" type="primary" plain @click="dlgMode = 'edit'">
+              <Pencil :size="14" />编辑
+            </el-button>
           </template>
           <template v-else>
             <el-button size="small" @click="dlg = false">取消</el-button>
             <el-button v-if="activeNote" size="small" type="danger" plain :loading="deleting"
-              @click="deleteNote(activeNote)">🗑 删除</el-button>
-            <el-button size="small" type="primary" :loading="saving" @click="saveNote">💾 保存</el-button>
+              @click="deleteNote(activeNote)"><Trash2 :size="14" />删除</el-button>
+            <el-button size="small" type="primary" :loading="saving" @click="saveNote">
+              <Save :size="14" />保存
+            </el-button>
           </template>
         </template>
       </el-dialog>
@@ -316,20 +342,21 @@ onMounted(() => { loadMonth().then(applyDate); });
   display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
   font-size: 12.5px; color: var(--text-2); background: var(--primary-tint); border: 1px solid color-mix(in srgb, var(--primary) 30%, white);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 12px;
-  a { color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
+  a { display: inline-flex; align-items: center; gap: 3px; color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
 }
 // 编写留窗状态条：飞书打开后提示回站同步
 .dn-feishu-open {
+  display: flex; align-items: center; gap: 6px;
   font-size: 12.5px; color: var(--success-fg); background: var(--success-tint); border: 1px solid var(--success-border);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 6px;
 }
 
-// 面板：与 AI 对话 / 消息中心完全同款（420×640 白底圆角阴影 + 蓝色头部 + 滚动内容区；移动端全屏）
+// 面板：与 AI 对话 / 消息中心同款（420×640；移动端全屏）
 .note-panel {
   position: fixed; right: 22px; bottom: 86px; z-index: 1000;
   width: 420px; height: 640px; max-height: calc(100vh - 120px);
-  background: var(--card-bg); border-radius: 14px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .2); border: 1px solid var(--border, #e2e8f0);
+  background: var(--card-bg); border-radius: 16px;
+  box-shadow: 0 20px 55px rgba(23, 32, 51, .18); border: 1px solid var(--border, #e2e8f0);
   display: flex; flex-direction: column; overflow: hidden;
   @media (max-width: 768px) {
     right: 0; bottom: 0; width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0;
@@ -337,24 +364,37 @@ onMounted(() => { loadMonth().then(applyDate); });
 }
 
 .note-head {
-  padding: 12px 16px; background: var(--primary); color: #fff; position: relative; flex-shrink: 0;
-  b { font-size: 15px; }
-  .note-sub { font-size: 12.5px; opacity: .85; margin-top: 3px; }
-  .note-actions { position: absolute; top: 8px; right: 8px; :deep(.el-button) { color: #dbeafe; } }
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+  padding: 14px 16px; background: var(--card-bg); color: var(--text);
+  border-bottom: 1px solid var(--border);
+  .note-head-icon {
+    display: inline-flex; width: 40px; height: 40px; flex: 0 0 40px;
+    align-items: center; justify-content: center; border-radius: 11px;
+    color: #fff; background: #172033;
+  }
+  .note-head-copy {
+    flex: 1; min-width: 0;
+    b { display: block; font-size: 16px; line-height: 1.3; }
+    .note-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  }
+  .note-actions {
+    flex-shrink: 0;
+    :deep(.el-button) { display: inline-flex; gap: 4px; color: var(--text-2); }
+  }
 }
 
-.note-body { flex: 1; overflow-y: auto; padding: 12px 14px; background: var(--surface-3); }
+.note-body { flex: 1; overflow-y: auto; padding: 12px 14px; background: var(--bg); }
 
-// 写笔记主按钮：颜色写死，不依赖 Element Plus 主题变量层（线上偶发缺失 → 白字透明不可见）
 .note-write {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   width: 100%; margin-bottom: 12px;
-  --el-button-bg-color: var(--primary);
-  --el-button-border-color: var(--primary);
+  --el-button-bg-color: var(--web-action, #172033);
+  --el-button-border-color: var(--web-action, #172033);
   --el-button-text-color: #fff;
-  --el-button-hover-bg-color: var(--primary-dark);
-  --el-button-hover-border-color: var(--primary-dark);
-  --el-button-active-bg-color: #1e40af;
-  background: var(--primary); border-color: var(--primary); color: #fff;
+  --el-button-hover-bg-color: var(--web-action-hover, #26344e);
+  --el-button-hover-border-color: var(--web-action-hover, #26344e);
+  --el-button-active-bg-color: #26344e;
+  background: var(--web-action, #172033); border-color: var(--web-action, #172033); color: #fff;
 }
 
 .note-list-head { margin: 0 0 8px; font-size: 12.5px; color: var(--text-2, #64748b); font-weight: 600; }
@@ -365,7 +405,7 @@ onMounted(() => { loadMonth().then(applyDate); });
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--border, #e2e8f0); cursor: pointer; background: var(--card-bg);
   transition: all .15s;
-  &:hover { border-color: #93c5fd; background: var(--primary-tint); }
+  &:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); background: var(--primary-tint); }
   &.cur { border-color: var(--primary); background: var(--primary-tint); }
 
   .note-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-2); flex-shrink: 0; }
@@ -393,4 +433,5 @@ onMounted(() => { loadMonth().then(applyDate); });
   :deep(a) { color: var(--primary); }
 }
 .dn-empty { color: #94a3b8; font-size: 13px; text-align: center; padding: 40px 0; }
+.dn-feishu :deep(.el-button) { display: inline-flex; gap: 4px; }
 </style>

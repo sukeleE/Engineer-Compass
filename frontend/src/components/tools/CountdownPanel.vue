@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { CalendarDays, Plus, Trash2 } from '@lucide/vue';
 import ToolPanel from './ToolPanel.vue';
 import {
   countdowns, addCountdown, removeCountdown, daysLeft, daysText, todayStr,
@@ -30,11 +31,11 @@ async function remove(item) {
 </script>
 
 <template>
-  <ToolPanel :open="open" :panel-style="panelStyle" icon="📅" title="倒数日" subtitle="竞赛 / 考试 / 截止日期" @close="emit('close')">
+  <ToolPanel :open="open" :panel-style="panelStyle" :icon="CalendarDays" title="倒数日" subtitle="竞赛 / 考试 / 截止日期" @close="emit('close')">
     <div class="cd-form">
       <el-input v-model="title" placeholder="目标名称，如：省赛" maxlength="20" @keyup.enter="add" />
       <el-date-picker v-model="date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" class="cd-date" />
-      <el-button type="primary" @click="add">添加</el-button>
+      <el-button type="primary" @click="add"><Plus :size="15" />添加</el-button>
     </div>
 
     <div v-if="!items.length" class="cd-empty">还没有倒数日，先添加一个目标吧</div>
@@ -45,7 +46,9 @@ async function remove(item) {
           <span class="cd-date">{{ it.date }}</span>
         </div>
         <span class="cd-days" :class="{ soon: it.days <= 7 && it.days >= 0, past: it.days < 0 }">{{ it.label }}</span>
-        <el-button link type="danger" size="small" @click="remove(it)">删除</el-button>
+        <el-button link type="danger" size="small" title="删除倒数日" @click="remove(it)">
+          <Trash2 :size="14" />删除
+        </el-button>
       </div>
     </div>
   </ToolPanel>

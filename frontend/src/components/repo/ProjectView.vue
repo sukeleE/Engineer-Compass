@@ -6,6 +6,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { ArrowLeft, Download, Lock, EyeOff, RefreshCw } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { normAtts } from '../team/AttachmentList.vue';
@@ -238,16 +239,16 @@ const dirItemCount = (n) => `${n.children.length} 项`;
     <!-- 面包屑：每段都是真实链接 —— @用户 → 用户主页；项目名 → 项目根；目录段逐级累积 -->
     <header class="pv-crumb-wrap">
       <router-link class="pv-back" to="/share">
-        <GhIcon name="arrow-left" :size="14" /> 返回开源大厅
+        <ArrowLeft :size="14" /> 返回资源分享
       </router-link>
       <div v-if="!errMsg" class="pv-crumb">
-        <GhIcon name="book" :size="16" />
+        <GhIcon name="book" :size="17" />
         <router-link :to="userHref" class="pv-seg owner">@{{ username }}</router-link>
         <span class="pv-slash">/</span>
         <router-link :to="rootHref" class="pv-seg name">
           {{ cur?.title || slug }}
-          <span v-if="cur && cur.is_public === 0" class="pv-lock" title="私密项目">🔒</span>
-          <span v-if="cur?.is_ghost" class="pv-ghost" title="幽灵帖">👻</span>
+          <span v-if="cur && cur.is_public === 0" class="pv-lock" title="私密项目"><Lock :size="13" /></span>
+          <span v-if="cur?.is_ghost" class="pv-ghost" title="幽灵帖"><EyeOff :size="13" /></span>
         </router-link>
         <template v-for="(c, i) in crumbs" :key="i">
           <span class="pv-slash">/</span>
@@ -322,12 +323,12 @@ const dirItemCount = (n) => `${n.children.length} 项`;
       <aside class="pv-aside">
         <!-- About：含开源/私密开关（作者/管理员） -->
         <div class="pv-abox">
-          <div class="pv-ahead">About</div>
+          <div class="pv-ahead">关于项目</div>
           <p class="pv-atext">项目正文、附件与讨论都在左侧；URL 即位置，可随时复制分享。</p>
           <div v-if="isMine" class="pv-visrow">
             <span class="pv-vis-label">项目可见性</span>
             <el-switch
-              :model-value="cur.is_public !== 0" inline-prompt active-text="🌍 开源" inactive-text="🔒 私密"
+              :model-value="cur.is_public !== 0" inline-prompt active-text="开源" inactive-text="私密"
               style="--el-switch-on-color: var(--success-fg, #16a34a)"
               @change="toggleVisibility($event)"
             />
@@ -339,10 +340,10 @@ const dirItemCount = (n) => `${n.children.length} 项`;
           <p class="pv-atext"><b>{{ uploadFiles.length }}</b> 个文件 · {{ fmtSize(uploadFiles.reduce((s, f) => s + (Number(f.size) || 0), 0)) }}</p>
           <!-- 开源：浏览器直连（匿名也能下，带原生下载进度）；私密：fetch+blob 带 Authorization -->
           <a v-if="cur.is_public !== 0" class="pv-zip" :href="api.shareZipUrl(cur.id)" download>
-            <GhIcon name="download" :size="14" /> 下载整个项目（ZIP）
+            <Download :size="14" /> 下载整个项目（ZIP）
           </a>
           <button v-else class="pv-zip" :disabled="zipBusy" @click="downloadZip">
-            <GhIcon name="download" :size="14" /> {{ zipBusy ? '打包中…' : '下载整个项目（ZIP）' }}
+            <Download :size="14" /> {{ zipBusy ? '打包中…' : '下载整个项目（ZIP）' }}
           </button>
         </div>
 
@@ -353,12 +354,12 @@ const dirItemCount = (n) => `${n.children.length} 项`;
           </a>
           <p v-if="giteeFiles.length" class="pv-atext dim" style="margin-top:8px">已收录 {{ giteeFiles.length }} 个仓库文件</p>
           <button v-if="isMine" class="pv-zip" :disabled="giteeBusy" style="margin-top:8px" @click="syncGitee">
-            {{ giteeBusy ? '同步中…' : '↻ 同步仓库' }}
+            <RefreshCw :size="14" /> {{ giteeBusy ? '同步中…' : '同步仓库' }}
           </button>
         </div>
 
         <div v-if="cur.tags?.length" class="pv-abox">
-          <div class="pv-ahead">Topics</div>
+          <div class="pv-ahead">标签</div>
           <div class="pv-topics">
             <router-link v-for="t in cur.tags" :key="t" :to="`/share`" class="pv-topic">{{ t }}</router-link>
           </div>
@@ -371,17 +372,22 @@ const dirItemCount = (n) => `${n.children.length} 项`;
 </template>
 
 <style lang="scss" scoped>
-.pv-page { padding: 20px 24px 60px; max-width: 1180px; margin: 0 auto; }
+.pv-page { padding: 22px 24px 56px; }
 
-.pv-crumb-wrap { margin-bottom: 14px; }
+.pv-crumb-wrap {
+  margin-bottom: 14px;
+  padding: 15px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-bg);
+}
 .pv-back {
-  display: inline-flex; align-items: center; gap: 5px; margin-bottom: 10px;
-  border: 1px solid var(--border-2); background: var(--card-bg); color: var(--text-2);
-  border-radius: 6px; padding: 4px 12px; font-size: 12.5px; text-decoration: none;
-  &:hover { border-color: var(--primary); color: var(--primary); }
+  display: inline-flex; align-items: center; gap: 5px; margin-bottom: 9px;
+  color: var(--text-2); font-size: 12px; text-decoration: none;
+  &:hover { color: var(--primary); }
 }
 .pv-crumb {
-  display: flex; align-items: center; gap: 7px; font-size: 18px; color: var(--text-2);
+  display: flex; align-items: center; gap: 7px; font-size: 20px; color: var(--text-2);
   flex-wrap: wrap;
 }
 .pv-seg {
@@ -393,8 +399,7 @@ const dirItemCount = (n) => `${n.children.length} 项`;
   &.cur { color: var(--text); font-weight: 600; }
 }
 .pv-slash { color: var(--text-3); }
-.pv-lock { font-size: 13px; }
-.pv-ghost { font-size: 13px; }
+.pv-lock, .pv-ghost { display: inline-flex; align-items: center; color: var(--web-amber); }
 
 .pv-loading { min-height: 320px; }
 .pv-404, .pv-missing {
@@ -408,28 +413,28 @@ const dirItemCount = (n) => `${n.children.length} 项`;
   &:hover { border-color: var(--primary); }
 }
 
-.pv-body { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 18px; align-items: start; }
+.pv-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
 .pv-main { min-width: 0; }
 
 // —— GitHub 风文件表 ——
 .pv-files {
-  border: 1px solid var(--border-2); border-radius: 6px;
+  border: 1px solid var(--border); border-radius: 12px;
   background: var(--card-bg); overflow: hidden;
 }
 .pv-fhead {
   display: flex; align-items: center; gap: 6px;
-  padding: 8px 14px; background: var(--surface-1); border-bottom: 1px solid var(--border);
+  min-height: 40px; box-sizing: border-box; padding: 8px 15px; background: var(--surface-3); border-bottom: 1px solid var(--border);
   font-size: 13px; color: var(--text-2); font-weight: 600;
 }
 .pv-fmeta { color: var(--text-3); font-weight: 400; font-size: 12px; }
 .pv-fbody { }
 .pv-frow {
   display: flex; align-items: center; gap: 8px; width: 100%;
-  height: 36px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--border);
+  height: 44px; padding: 0 15px; border: 0; border-bottom: 1px solid var(--border);
   background: transparent; color: var(--text-2); font-size: 13px;
   font-family: inherit; text-align: left; cursor: pointer;
   &:last-child { border-bottom: 0; }
-  &:hover, &.dir:hover { background: var(--surface-1); color: var(--primary); }
+  &:hover, &.dir:hover { background: var(--surface-3); color: var(--primary); }
   &.dir .pv-fname { color: var(--text); font-weight: 500; }
 }
 .pv-ficon { flex: none; color: var(--text-3); &.dir { color: var(--badge-fg, #d29922); } &.gitee { color: var(--primary); } }
@@ -446,8 +451,8 @@ const dirItemCount = (n) => `${n.children.length} 项`;
 // —— 侧栏 ——
 .pv-aside { display: flex; flex-direction: column; gap: 12px; }
 .pv-abox {
-  border: 1px solid var(--border-2); border-radius: 6px; background: var(--card-bg);
-  padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg);
+  padding: 14px 15px;
 }
 .pv-ahead { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
 .pv-atext {
@@ -461,8 +466,8 @@ const dirItemCount = (n) => `${n.children.length} 项`;
 .pv-vis-label { font-size: 12.5px; color: var(--text-2); }
 .pv-zip {
   display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-  border: 1px solid var(--border-2); background: var(--card-bg); color: var(--text-2);
-  border-radius: 6px; padding: 4px 12px; font-size: 12.5px; font-family: inherit;
+  border: 1px solid var(--border); background: var(--surface-3); color: var(--text-2);
+  border-radius: 8px; padding: 6px 12px; font-size: 12px; font-family: inherit;
   &:not([disabled]) { cursor: pointer; &:hover { border-color: var(--primary); color: var(--primary); } }
   &[disabled] { opacity: .6; cursor: default; }
 }
@@ -478,7 +483,8 @@ const dirItemCount = (n) => `${n.children.length} 项`;
   .pv-aside { order: -1; }
 }
 @media (max-width: 768px) {
-  .pv-page { padding: 14px 12px 60px; }
+  .pv-page { padding: 16px 14px 48px; }
+  .pv-crumb-wrap { padding: 13px 14px; }
   .pv-crumb { font-size: 15px; }
   .pv-seg { max-width: 180px; }
 }

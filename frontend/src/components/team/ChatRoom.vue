@@ -2,6 +2,10 @@
 // 群聊聊天窗：QQ 风格气泡；文字+图片、评论、删除（不支持编辑）、群成员管理与邀请、退群
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  ChevronLeft, ChevronRight, Crown, FolderOpen, Image as ImageIcon, Lock, MessageCircle,
+  Send, Users, X,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import AttachmentList from './AttachmentList.vue';
 import CommentThread from './CommentThread.vue';
@@ -193,17 +197,19 @@ onBeforeUnmount(() => timer && clearInterval(timer));
 <template>
   <div class="chat-room">
     <div class="room-head">
-      <el-button class="back-btn" text @click="emit('back')">← 返回</el-button>
+      <el-button class="back-btn" text @click="emit('back')"><ChevronLeft :size="15" />返回</el-button>
       <div class="head-title">
         <b>{{ group.name }}</b>
         <span v-if="detail" class="head-count">{{ detail.member_count }} 人 · {{ group.visibility === 'private' ? '私有群' : '公开群' }}</span>
       </div>
-      <el-button text @click="openInfo">群信息 ›</el-button>
+      <el-button text @click="openInfo">群信息<ChevronRight :size="14" /></el-button>
     </div>
 
     <div ref="scrollEl" class="msg-scroll" @scroll="onScroll">
       <div class="load-more" @click="loadMore">加载更早的消息</div>
-      <div v-if="!msgs.length" class="room-empty">还没有消息，来发第一条吧 💬</div>
+      <div v-if="!msgs.length" class="room-empty">
+        <MessageCircle :size="24" />还没有消息，来发第一条吧
+      </div>
       <div v-for="m in msgs" :key="m.id" class="msg-row" :class="{ mine: m.user_id === myId }">
         <div class="msg-avatar">
           <img v-if="avatarOf(m.user_id)" :src="avatarOf(m.user_id)" />
@@ -226,23 +232,27 @@ onBeforeUnmount(() => timer && clearInterval(timer));
 
     <div class="input-bar">
       <input ref="imgInput" type="file" accept="image/*" multiple hidden @change="pickImgs" />
-      <el-button title="附图片" @click="imgInput.click()">🖼️</el-button>
-      <el-button title="从我的资源引用图片" @click="resPickDlg = true">📁</el-button>
+      <el-button title="附图片" aria-label="附图片" @click="imgInput.click()"><ImageIcon :size="17" /></el-button>
+      <el-button title="从我的资源引用图片" aria-label="从我的资源引用图片" @click="resPickDlg = true"><FolderOpen :size="17" /></el-button>
       <ResourcePicker v-model="resPickDlg" only-image @pick="onResourcePick" />
       <div v-if="imgAtts.length" class="img-preview">
         <div v-for="(a, i) in imgAtts" :key="i" class="ip-item">
           <img :src="attSrc(a)" />
-          <el-button size="small" text type="danger" @click="imgAtts.splice(i, 1)">×</el-button>
+          <el-button size="small" text type="danger" aria-label="移除图片" @click="imgAtts.splice(i, 1)"><X :size="12" /></el-button>
         </div>
       </div>
       <el-input v-model="input" placeholder="说点什么…（Enter 发送，可附图）" @keyup.enter="send" />
-      <el-button type="primary" :loading="sending" @click="send">发送</el-button>
+      <el-button type="primary" :loading="sending" @click="send"><Send :size="15" />发送</el-button>
     </div>
 
     <!-- 群信息弹窗 -->
     <el-dialog v-model="infoDlg" :title="group.name" width="480px" append-to-body>
       <div v-if="detail" class="info-body">
-        <div class="info-line"><span>群类型：</span>{{ detail.visibility === 'private' ? '🔒 私有群（仅群成员可见内容）' : '👥 公开群（全组可自由加入）' }}</div>
+        <div class="info-line">
+          <span>群类型：</span>
+          <template v-if="detail.visibility === 'private'"><Lock :size="14" />私有群（仅群成员可见内容）</template>
+          <template v-else><Users :size="14" />公开群（全组可自由加入）</template>
+        </div>
         <div class="info-line"><span>群主：</span>{{ detail.members.find((m) => m.is_owner) ? displayName(detail.members.find((m) => m.is_owner)) : '-' }}</div>
         <div v-if="detail.notice" class="info-line"><span>公告：</span>{{ detail.notice }}</div>
 
@@ -254,7 +264,7 @@ onBeforeUnmount(() => timer && clearInterval(timer));
               <span v-else>{{ (displayName(m) || '?').charAt(0) }}</span>
             </div>
             <div class="member-name">
-              {{ displayName(m) }}<span v-if="m.is_owner" class="crown">👑</span>
+              {{ displayName(m) }}<Crown v-if="m.is_owner" :size="12" class="crown" />
             </div>
             <el-button v-if="isOwner && !m.is_owner" size="small" text type="danger" @click="removeMember(m.user_id)">移出</el-button>
           </div>
@@ -296,7 +306,7 @@ onBeforeUnmount(() => timer && clearInterval(timer));
     b { font-size: 15px; } .head-count { font-size: 12px; color: #94a3b8; } } }
 .msg-scroll { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .load-more { text-align: center; font-size: 12px; color: var(--primary); cursor: pointer; padding: 2px; }
-.room-empty { text-align: center; color: #94a3b8; font-size: 13px; padding: 40px 0; }
+.room-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; color: #94a3b8; font-size: 13px; padding: 40px 0; }
 .msg-row { display: flex; gap: 10px; &.mine { flex-direction: row-reverse; } }
 .msg-avatar {
   width: 38px; height: 38px; border-radius: 50%; flex: none; overflow: hidden;
@@ -320,17 +330,18 @@ onBeforeUnmount(() => timer && clearInterval(timer));
   .img-preview { display: flex; gap: 8px; width: 100%;
     .ip-item { position: relative; img { height: 56px; border-radius: 6px; border: 1px solid var(--border); }
       .el-button { position: absolute; top: -8px; right: -8px; padding: 2px 5px; } } } }
-.info-body { .info-line { font-size: 13px; color: var(--text-2); margin-bottom: 8px; span { color: #94a3b8; } } }
+.info-body { .info-line { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); margin-bottom: 8px; span { color: #94a3b8; } } }
 .member-head { font-weight: 700; font-size: 13.5px; margin: 12px 0 8px; }
 .member-grid { display: flex; flex-wrap: wrap; gap: 10px; max-height: 220px; overflow-y: auto; }
 .member-cell { width: 96px; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative;
   .member-avatar { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; background: var(--primary); color: #fff;
     display: flex; align-items: center; justify-content: center; font-weight: 700;
     img { width: 100%; height: 100%; object-fit: cover; } }
-  .member-name { font-size: 12px; color: var(--text); text-align: center; word-break: break-all; .crown { margin-left: 2px; } } }
+  .member-name { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--text); text-align: center; word-break: break-all; .crown { color: #b45309; } } }
 .manage-block { margin-top: 16px; .manage-title { font-size: 12.5px; color: #64748b; margin-bottom: 6px; } }
 .manage-row { display: flex; gap: 8px; }
 .leave-row { margin-top: 20px; text-align: center; }
+.room-head :deep(.el-button), .input-bar :deep(.el-button) { display: inline-flex; gap: 4px; }
 @media (max-width: 768px) {
   .chat-room { height: calc(100vh - 150px); }
   .room-head .back-btn { display: inline-flex; }

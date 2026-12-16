@@ -1,5 +1,6 @@
 <script setup>
 import { ElMessage } from 'element-plus';
+import { Pause, Play, RotateCcw, Timer } from '@lucide/vue';
 import ToolPanel from './ToolPanel.vue';
 import {
   pomo, formatClock, pomodoroToggle, pomodoroReset,
@@ -20,7 +21,7 @@ function pickBreak(min) {
 </script>
 
 <template>
-  <ToolPanel :open="open" :panel-style="panelStyle" icon="🍅" title="番茄钟" :subtitle="pomo.mode === 'focus' ? '专注时间' : '休息时间'" @close="emit('close')">
+  <ToolPanel :open="open" :panel-style="panelStyle" :icon="Timer" title="番茄钟" :subtitle="pomo.mode === 'focus' ? '专注时间' : '休息时间'" @close="emit('close')">
     <div class="pomo-card">
       <div class="pomo-clock">{{ formatClock(pomo.remaining) }}</div>
       <el-input
@@ -29,9 +30,11 @@ function pickBreak(min) {
       />
       <div class="pomo-actions">
         <el-button type="primary" size="large" class="pomo-main" @click="pomodoroToggle">
+          <Pause v-if="pomo.running" :size="16" />
+          <Play v-else :size="16" />
           {{ pomo.running ? '暂停' : (pomo.mode === 'focus' ? '开始专注' : '开始休息') }}
         </el-button>
-        <el-button size="large" @click="pomodoroReset">重置</el-button>
+        <el-button size="large" @click="pomodoroReset"><RotateCcw :size="15" />重置</el-button>
       </div>
       <div class="pomo-meta">今日完成 {{ pomo.completedToday }} 个番茄 · 累计专注 {{ todayFocusMinutes() }} 分钟</div>
     </div>
@@ -61,7 +64,7 @@ function pickBreak(min) {
   font-variant-numeric: tabular-nums; letter-spacing: 0;
 }
 .pomo-task { margin: 14px 0 16px; }
-.pomo-actions { display: flex; gap: 10px; justify-content: center; }
+.pomo-actions { display: flex; gap: 10px; justify-content: center; :deep(.el-button) { display: inline-flex; gap: 6px; } }
 .pomo-main { min-width: 150px; }
 .pomo-meta { margin-top: 14px; font-size: 12.5px; color: var(--text-3); }
 .preset-block { margin-top: 14px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }

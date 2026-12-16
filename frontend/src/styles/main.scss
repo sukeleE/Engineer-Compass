@@ -42,6 +42,24 @@
   --success-tint: #f0fdf4;       // 成功提示浅绿底
   --success-border: #bbf7d0;     // 成功提示浅绿边
   --danger-tint: #fee2e2;        // 危险 hover 浅红底
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 10px;
+  --ui-radius-lg: 12px;
+  --ui-radius-xl: 16px;
+}
+
+html[data-radius='soft'] {
+  --ui-radius-sm: 10px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 18px;
+  --ui-radius-xl: 22px;
+}
+
+html[data-radius='sharp'] {
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 6px;
+  --ui-radius-lg: 8px;
+  --ui-radius-xl: 10px;
 }
 
 * { box-sizing: border-box; }
@@ -184,24 +202,58 @@ td, th {
 }
 
 // ============ 个性化主题（配色预设 + 壁纸背景；theme.js 驱动 data-theme / 内联变量） ============
-// 壁纸固定层：div#theme-wallpaper 由 theme.js 动态创建，背景图/透明度由 JS 控制
+// 壁纸固定层：div#theme-wallpaper 由 theme.js 动态创建；::before 承载图片，::after 承载柔化遮罩。
 #theme-wallpaper {
+  --wp-opacity: 0.18;
+  --wp-fit: cover;
+  --wp-blur: 0px;
+  --wp-dim: 0;
+  --wp-dim-color: #0f172a;
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  overflow: hidden;
   background-color: transparent;
+  opacity: 1;
+}
+#theme-wallpaper::before,
+#theme-wallpaper::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+#theme-wallpaper::before {
+  inset: calc(var(--wp-blur) * -1);
+  background-image: var(--wp-image, none);
   background-repeat: no-repeat;
-  background-size: cover;
   background-position: center;
-  opacity: 0;
-  transition: opacity 0.3s ease;
+  background-size: var(--wp-fit);
+  opacity: var(--wp-opacity);
+  filter: blur(var(--wp-blur));
+  transition: opacity 0.3s ease, filter 0.25s ease;
+}
+#theme-wallpaper::after {
+  inset: 0;
+  background: var(--wp-dim-color);
+  opacity: var(--wp-dim);
+  transition: opacity 0.25s ease;
+}
+#theme-wallpaper:not(.on)::before,
+#theme-wallpaper:not(.on)::after { opacity: 0; }
+html[data-theme='dark'] #theme-wallpaper::before,
+html.ghost-mode #theme-wallpaper::before {
+  background-color: inherit;
+  background-blend-mode: multiply;
 }
 /* 内容整体抬到壁纸层之上（EP 弹窗默认 z-index 2000+，不受影响） */
 #app { position: relative; z-index: 1; }
 /* 有壁纸时 html/body 底色让位，露出壁纸；卡片自身仍是实心底，可读性不受影响 */
 html.has-wallpaper,
 html.has-wallpaper body { background: transparent; }
+/* 新版网页壳默认铺了一整层页面底色，会挡住 fixed 壁纸层；有壁纸时只让页面骨架透明。 */
+html.has-wallpaper .app-shell,
+html.has-wallpaper .login-shell { background: transparent; }
 /* 暗色主题壁纸压暗（2026-11-15 修复）：透明的 html/body 后面是浏览器默认白画布，浅色壁纸在暗夜黑/幽灵
    模式下会让整屏泛白、近白色标题文字被洗白（用户反馈"背景半透明蒙版是白色的、标题也是白色的"）。
    ① 暗色主题给 html/body 补回暗色实底，壁纸只在暗底上按浓度叠加；

@@ -18,7 +18,7 @@
       </el-checkbox-group>
 
       <el-input v-model="keyword" size="small" clearable class="wg-search"
-        placeholder="🔍 搜索资源名 / 位置 / 规格 / 分组" />
+        placeholder="搜索资源名 / 位置 / 规格 / 分组" />
 
       <el-switch v-model="showHistory" size="small" inline-prompt active-text="历史" inactive-text="占用"
         style="margin-left: auto" @change="(v) => emit('toggle-history', v)" />
@@ -75,7 +75,7 @@
               :title="blockTitle(b.booking, row.resource)"
               @pointerdown.stop @click.stop="emit('select-booking', b.booking)">
               <span class="wg-bk-name">{{ b.booking.booker_name }}</span>
-              <span class="wg-bk-meta">{{ row.resource.is_space ? `👥${b.booking.headcount}` : `×${b.booking.qty}` }}</span>
+              <span class="wg-bk-meta">{{ row.resource.is_space ? `${b.booking.headcount} 人` : `×${b.booking.qty}` }}</span>
               <span v-if="b.span >= 5" class="wg-bk-dur">{{ durationLabel(b.booking.start_time, b.booking.end_time) }}</span>
             </div>
             <!-- 过去时段灰色遮罩：拦截 pointerdown 不可圈选；预约块 z-index 更高仍可点击查看 -->
@@ -108,7 +108,7 @@
             <div v-for="b in dayItems(row.resource)" :key="b.id" class="wg-m-item"
               :class="['st-' + b.status, { mine: b.mine }]" @click="emit('select-booking', b)">
               <span class="wg-m-time">{{ mobileRange(b) }}</span>
-              <span class="wg-m-who">{{ b.booker_name }} · {{ row.resource.is_space ? `👥${b.headcount}人` : `×${b.qty}${row.resource.unit || '件'}` }}</span>
+              <span class="wg-m-who">{{ b.booker_name }} · {{ row.resource.is_space ? `${b.headcount} 人` : `×${b.qty}${row.resource.unit || '件'}` }}</span>
               <el-tag size="small" :type="STATUS_META[b.status].type" effect="plain">{{ STATUS_META[b.status].label }}</el-tag>
             </div>
           </div>
@@ -337,7 +337,7 @@ function blockCls(b) {
   };
 }
 function blockTitle(b, resource) {
-  const who = resource.is_space ? `👥 ${b.headcount} 人` : `借用 ${b.qty} 件`;
+  const who = resource.is_space ? `${b.headcount} 人` : `借用 ${b.qty} 件`;
   return `${b.booker_name}｜${b.start_time} ~ ${b.end_time}（${durationLabel(b.start_time, b.end_time)}）｜${who}｜${STATUS_META[b.status].label}${b.purpose ? '｜' + b.purpose : ''}`;
 }
 

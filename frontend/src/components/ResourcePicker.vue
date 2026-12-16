@@ -5,12 +5,16 @@
 //   飞书云盘 — 绑定飞书账号后可直接选取云盘文件/文档，引用其飞书链接（P2）
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
+import {
+  BrainCircuit, ChevronLeft, Feather, FileSpreadsheet, FileText, FolderOpen, Link2,
+  MonitorPlay, Package, Paperclip,
+} from '@lucide/vue';
 import { api } from '../api.js';
 
 const props = defineProps({
   modelValue: Boolean,
   onlyImage: Boolean, // true 时只展示图片类资源（富文本插图 / 讨论附图）→ 不显示飞书云盘 tab
-  feishuConfirmText: { type: String, default: '📎 引用飞书链接' },
+  feishuConfirmText: { type: String, default: '引用飞书链接' },
 });
 const emit = defineEmits(['update:modelValue', 'pick']);
 
@@ -45,8 +49,12 @@ const fsel = ref(null);
 const fstack = ref([]); // 文件夹导航栈（token）
 const folder = ref(''); // 当前 folder_token（空 = 云盘根目录）
 
-const TYPE_ICON = { docx: '📄', sheet: '📊', slides: '📽️', file: '📦', folder: '📁', bitable: '🧮', mindnote: '🧠', media: '🎬', pdf: '📕', doc: '📄' };
-const typeIcon = (t) => TYPE_ICON[t] || '📄';
+const TYPE_ICON = {
+  docx: FileText, sheet: FileSpreadsheet, slides: MonitorPlay, file: Package,
+  folder: FolderOpen, bitable: FileSpreadsheet, mindnote: BrainCircuit,
+  media: MonitorPlay, pdf: FileText, doc: FileText,
+};
+const typeIcon = (t) => TYPE_ICON[t] || FileText;
 const isFolder = (r) => r.type === 'folder';
 
 async function loadFeishu() {
@@ -112,7 +120,7 @@ function confirmFeishu() {
 </script>
 
 <template>
-  <el-dialog :model-value="modelValue" title="📁 从资源库引用" width="680px"
+  <el-dialog :model-value="modelValue" title="从资源库引用" width="680px"
     :close-on-click-modal="false" destroy-on-close append-to-body
     @update:model-value="emit('update:modelValue', $event)">
     <el-tabs v-model="tab">
@@ -139,14 +147,14 @@ function confirmFeishu() {
 
       <!-- 飞书云盘（P2） -->
       <el-tab-pane name="feishu">
-        <template #label>🪶 飞书云盘</template>
+        <template #label><Feather :size="14" />飞书云盘</template>
         <div v-if="!feishu.bound" class="rp-tip rp-feishu-empty">
           绑定飞书账号后可直接选取云盘里的文件 / 文档（引用其飞书链接）
-          <el-button size="small" type="primary" plain style="margin-left: 8px" @click="bindFeishu">🔗 绑定飞书账号</el-button>
+          <el-button size="small" type="primary" plain style="margin-left: 8px" @click="bindFeishu"><Link2 :size="14" />绑定飞书账号</el-button>
         </div>
         <template v-else>
           <div class="rp-fnav">
-            <el-button v-if="folder" size="small" @click="backFolder">← 返回上级</el-button>
+            <el-button v-if="folder" size="small" @click="backFolder"><ChevronLeft :size="14" />返回上级</el-button>
             <span class="rp-fpath">{{ folder ? '文件夹内' : '飞书云盘根目录' }}（共 {{ flist.length }} 项）</span>
           </div>
           <el-table :data="flist" highlight-current-row v-loading="floading" max-height="360"
@@ -154,7 +162,7 @@ function confirmFeishu() {
             @current-change="(row) => (fsel = isFolder(row) ? null : row)"
             @row-dblclick="(row) => isFolder(row) && enterFolder(row)">
             <el-table-column label="类型" width="70">
-              <template #default="{ row }"><span style="font-size:17px">{{ typeIcon(row.type) }}</span></template>
+              <template #default="{ row }"><component :is="typeIcon(row.type)" :size="17" /></template>
             </el-table-column>
             <el-table-column prop="name" label="名称" min-width="220" show-overflow-tooltip />
             <el-table-column label="操作" width="110">
@@ -171,7 +179,7 @@ function confirmFeishu() {
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
       <template v-if="tab === 'mine'">
-        <el-button type="primary" :disabled="!sel" :loading="picking" @click="confirm">📎 使用此文件</el-button>
+        <el-button type="primary" :disabled="!sel" :loading="picking" @click="confirm"><Paperclip :size="14" />使用此文件</el-button>
       </template>
       <template v-else>
         <el-button type="primary" :disabled="!fsel || !feishu.bound" @click="confirmFeishu">{{ feishuConfirmText }}</el-button>
@@ -181,6 +189,7 @@ function confirmFeishu() {
 </template>
 
 <style lang="scss" scoped>
+:deep(.el-tabs__item) { display: inline-flex; align-items: center; gap: 4px; }
 .rp-tip { font-size: 12.5px; color: var(--text-2); background: var(--surface-2); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
 .rp-feishu-empty { display: flex; align-items: center; flex-wrap: wrap; }
 .rp-pg { margin-top: 10px; justify-content: flex-end; }

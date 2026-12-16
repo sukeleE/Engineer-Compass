@@ -4,6 +4,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { BookOpen, ChevronRight, CircleCheck, Crown, RadioTower, Trophy } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { displayName } from '../../utils/displayName.js';
@@ -54,7 +55,7 @@ onMounted(() => load());
 
 <template>
   <div class="tp2" v-loading="loading">
-    <div class="tp2-tip">📡 组内共享的备赛计划与学习日程（来自「备赛日程」「学习日程」页），点击成员方块查看详情</div>
+    <div class="tp2-tip"><RadioTower :size="15" />组内共享的备赛计划与学习日程（来自「备赛日程」「学习日程」页），点击成员方块查看详情</div>
 
     <div v-if="!rows.length" class="tp2-empty">暂无成员计划数据</div>
 
@@ -67,9 +68,9 @@ onMounted(() => load());
           <template v-else>{{ (memberName(m) || '?').slice(0, 1) }}</template>
         </span>
         <b class="mp-cname">{{ memberName(m) }}</b>
-        <span v-if="m.is_owner" class="mp-crown" title="组长">👑</span>
+        <span v-if="m.is_owner" class="mp-crown" title="组长"><Crown :size="13" /></span>
         <span v-if="pendingOf(m)" class="mp-badge">{{ pendingOf(m) }}</span>
-        <span v-else class="mp-done" title="计划已全部完成">✓</span>
+        <span v-else class="mp-done" title="计划已全部完成"><CircleCheck :size="15" /></span>
       </div>
     </div>
 
@@ -78,25 +79,25 @@ onMounted(() => load());
       width="720px" top="6vh" append-to-body>
       <div v-if="selected" class="mp-detail">
         <div class="md-head">
-          <el-tag v-if="selected.is_owner" size="small" type="warning">👑 组长</el-tag>
+          <el-tag v-if="selected.is_owner" size="small" type="warning"><Crown :size="11" />组长</el-tag>
           <el-tag v-for="rn in selected.role_names || []" :key="rn" size="small" effect="plain">{{ rn }}</el-tag>
           <el-tag v-if="!(selected.role_names || []).length && !selected.is_owner" size="small" effect="plain">组员</el-tag>
-          <el-button size="small" text type="primary" @click="toProfile(selected)">查看主页 →</el-button>
+          <el-button size="small" text type="primary" @click="toProfile(selected)">查看主页<ChevronRight :size="13" /></el-button>
         </div>
 
         <!-- 备赛计划（已完成的不显示；紧凑标签，点击展开详细进度） -->
         <div class="md-sec">
-          <div class="md-sec-title">🏁 竞赛备赛计划（未完成 {{ selected.schedules.length }} / {{ selected.schedTotal }}）</div>
+          <div class="md-sec-title"><Trophy :size="15" />竞赛备赛计划（未完成 {{ selected.schedules.length }} / {{ selected.schedTotal }}）</div>
           <PlanTiles v-if="selected.schedules.length" :items="schedTiles(selected.schedules)" />
-          <div v-else-if="selected.schedTotal" class="md-none md-done">🎉 备赛计划已全部完成</div>
+          <div v-else-if="selected.schedTotal" class="md-none md-done"><CircleCheck :size="15" />备赛计划已全部完成</div>
           <div v-else class="md-none">暂无备赛计划（成员可在「备赛日程」生成）</div>
         </div>
 
         <!-- 学习日程（已完成的不显示；紧凑标签，点击展开详细进度） -->
         <div class="md-sec">
-          <div class="md-sec-title">📚 AI 学习日程（未完成 {{ selected.studies.length }} / {{ selected.studyTotal }}）</div>
+          <div class="md-sec-title"><BookOpen :size="15" />AI 学习日程（未完成 {{ selected.studies.length }} / {{ selected.studyTotal }}）</div>
           <PlanTiles v-if="selected.studies.length" :items="studyTiles(selected.studies)" />
-          <div v-else-if="selected.studyTotal" class="md-none md-done">🎉 学习日程已全部完成</div>
+          <div v-else-if="selected.studyTotal" class="md-none md-done"><CircleCheck :size="15" />学习日程已全部完成</div>
           <div v-else class="md-none">暂无学习日程（成员可在「学习日程」生成）</div>
         </div>
       </div>
@@ -105,7 +106,7 @@ onMounted(() => load());
 </template>
 
 <style lang="scss" scoped>
-.tp2-tip { color: #94a3b8; font-size: 12.5px; margin-bottom: 12px; }
+.tp2-tip { display: flex; align-items: flex-start; gap: 6px; color: #94a3b8; font-size: 12.5px; margin-bottom: 12px; svg { flex: none; margin-top: 1px; } }
 .tp2-empty { color: #94a3b8; text-align: center; padding: 40px 0; font-size: 13px; }
 
 // 极简成员方块
@@ -124,12 +125,12 @@ onMounted(() => load());
     img { width: 100%; height: 100%; object-fit: cover; }
   }
   .mp-cname { font-size: 13.5px; }
-  .mp-crown { font-size: 12px; }
+  .mp-crown { display: inline-flex; align-items: center; color: #b45309; }
   .mp-badge {
     min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; border-radius: 9px;
     background: var(--primary); color: #fff; font-size: 11px; text-align: center; font-weight: 600;
   }
-  .mp-done { color: #16a34a; font-weight: 700; font-size: 13px; padding: 0 2px; }
+  .mp-done { display: inline-flex; align-items: center; color: #16a34a; padding: 0 2px; }
 }
 
 // 详情弹窗
@@ -137,9 +138,9 @@ onMounted(() => load());
   .md-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
     .el-button { margin-left: auto; }
   }
-  .md-sec-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-2); }
+  .md-sec-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-2); }
   .md-none { color: #cbd5e1; font-size: 12.5px;
-    &.md-done { color: #16a34a; } }
+    &.md-done { display: flex; align-items: center; gap: 5px; color: #16a34a; } }
 }
 
 // 移动端：方块一行两个，避免长名字撑爆

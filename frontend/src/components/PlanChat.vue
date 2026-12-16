@@ -4,6 +4,10 @@
 //       schedule / schedule-edit（个人竞赛备赛日程）| study / study-edit（学习日程）
 // 已保存模式（除 team-create）收到 plan 后后端已入库，emit done({plan_id, plan, departments?}) 由父级刷新
 import { ref, watch, nextTick } from 'vue';
+import {
+  BookOpen, Bot, Building2, CalendarDays, CircleAlert, CircleCheck, ClipboardList, Clock3,
+  Lightbulb, MessageCircle, RefreshCw, Send,
+} from '@lucide/vue';
 import { api } from '../api.js';
 
 const props = defineProps({
@@ -15,15 +19,15 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'done']);
 
 const META = {
-  'team-create': { title: '💬 AI 对话智能建组', hint: 'AI 会先向你确认：分几个部门、备赛周期与时间、成员分工 —— 然后生成部门与备赛计划' },
-  'team-generate': { title: '💬 AI 对话生成小组计划', hint: 'AI 会先确认分组方式与计划周期，再按部门拆分任务' },
-  'team-edit': { title: '💬 AI 对话修改小组计划', hint: '告诉 AI 想怎么调整（阶段时间/任务/分工）；已勾选任务自动保留' },
-  schedule: { title: '💬 AI 对话生成备赛日程', hint: 'AI 会先确认你的基础、备赛周期与每周投入，再生成分阶段日程' },
-  'schedule-edit': { title: '💬 AI 对话修改备赛日程', hint: '告诉 AI 想怎么调整；已勾选任务自动保留' },
-  study: { title: '💬 AI 对话生成学习日程', hint: 'AI 会先确认学习主题、水平、目标与时间投入，再生成计划' },
-  'study-edit': { title: '💬 AI 对话修改学习日程', hint: '告诉 AI 想怎么调整；已勾选任务自动保留' },
+  'team-create': { title: 'AI 对话智能建组', hint: 'AI 会先向你确认：分几个部门、备赛周期与时间、成员分工 —— 然后生成部门与备赛计划' },
+  'team-generate': { title: 'AI 对话生成小组计划', hint: 'AI 会先确认分组方式与计划周期，再按部门拆分任务' },
+  'team-edit': { title: 'AI 对话修改小组计划', hint: '告诉 AI 想怎么调整（阶段时间/任务/分工）；已勾选任务自动保留' },
+  schedule: { title: 'AI 对话生成备赛日程', hint: 'AI 会先确认你的基础、备赛周期与每周投入，再生成分阶段日程' },
+  'schedule-edit': { title: 'AI 对话修改备赛日程', hint: '告诉 AI 想怎么调整；已勾选任务自动保留' },
+  study: { title: 'AI 对话生成学习日程', hint: 'AI 会先确认学习主题、水平、目标与时间投入，再生成计划' },
+  'study-edit': { title: 'AI 对话修改学习日程', hint: '告诉 AI 想怎么调整；已勾选任务自动保留' },
 };
-const meta = META[props.mode] || { title: '💬 AI 对话', hint: '' };
+const meta = META[props.mode] || { title: 'AI 对话', hint: '' };
 
 const messages = ref([]); // [{role, content}] 完整历史（后端截取最近 N 条）
 const input = ref('');
@@ -103,7 +107,7 @@ const taskText = (t) => (typeof t === 'string' ? t : t?.text || '');
   <el-dialog :model-value="modelValue" :title="title || meta.title" width="580px" top="6vh"
     @update:model-value="(v) => emit('update:modelValue', v)">
     <div class="pc">
-      <div class="pc-hint">💡 {{ meta.hint }}</div>
+      <div class="pc-hint"><Lightbulb :size="15" />{{ meta.hint }}</div>
 
       <!-- 对话区 -->
       <div ref="bodyRef" class="pc-body">
@@ -114,28 +118,28 @@ const taskText = (t) => (typeof t === 'string' ? t : t?.text || '');
           <div class="bubble typing"><span></span><span></span><span></span></div>
         </div>
         <div v-if="error" class="chat-error">
-          <span>⚠️ {{ error }}</span>
+          <span><CircleAlert :size="14" />{{ error }}</span>
           <el-button size="small" type="primary" plain @click="ask">重试</el-button>
         </div>
       </div>
 
       <!-- 计划预览（生成后替换输入区） -->
       <div v-if="result" class="pc-result">
-        <div class="res-head">📋 AI 计划已生成 —— 请确认</div>
+        <div class="res-head"><ClipboardList :size="16" />AI 计划已生成 —— 请确认</div>
         <div v-if="result.departments?.length" class="dept-chips">
           <el-tag v-for="d in result.departments" :key="d.name" type="success" effect="light">
-            🏛 {{ d.name }}<template v-if="d.duty"> · {{ d.duty }}</template>
+            <Building2 :size="12" />{{ d.name }}<template v-if="d.duty"> · {{ d.duty }}</template>
           </el-tag>
         </div>
         <div v-if="result.plan?.topic" class="res-topic">
-          📚 {{ result.plan.topic }}<span v-if="result.plan.summary" class="res-summary"> — {{ result.plan.summary }}</span>
+          <BookOpen :size="15" />{{ result.plan.topic }}<span v-if="result.plan.summary" class="res-summary"> — {{ result.plan.summary }}</span>
         </div>
         <div class="phase-preview">
           <div v-for="(ph, i) in result.plan?.phases || []" :key="i" class="rp-phase">
             <div class="rp-head">
               <b>阶段{{ i + 1 }} {{ ph.phase }}</b>
-              <span v-if="ph.date" class="rp-date">📅 {{ ph.date }}</span>
-              <span v-if="ph.week_hours" class="rp-week">⏱ {{ ph.week_hours }}h/周</span>
+              <span v-if="ph.date" class="rp-date"><CalendarDays :size="12" />{{ ph.date }}</span>
+              <span v-if="ph.week_hours" class="rp-week"><Clock3 :size="12" />{{ ph.week_hours }}h/周</span>
             </div>
             <ul>
               <li v-for="(t, j) in (ph.tasks || []).slice(0, 4)" :key="j">
@@ -147,8 +151,8 @@ const taskText = (t) => (typeof t === 'string' ? t : t?.text || '');
           </div>
         </div>
         <div class="res-actions">
-          <el-button @click="result = null">💬 继续修改</el-button>
-          <el-button type="primary" @click="confirm">{{ meta.title.includes('建组') ? '✅ 按此方案建组' : '✅ 完成' }}</el-button>
+          <el-button @click="result = null"><MessageCircle :size="14" />继续修改</el-button>
+          <el-button type="primary" @click="confirm"><CircleCheck :size="14" />{{ meta.title.includes('建组') ? '按此方案建组' : '完成' }}</el-button>
         </div>
       </div>
 
@@ -158,7 +162,7 @@ const taskText = (t) => (typeof t === 'string' ? t : t?.text || '');
           v-model="input" placeholder="如：分 3 组：机械/电控/软件，备赛到 11 月"
           :disabled="sending" @keyup.enter="send"
         />
-        <el-button type="primary" :loading="sending" @click="send">发送</el-button>
+        <el-button type="primary" :loading="sending" @click="send"><Send :size="14" />发送</el-button>
       </div>
     </div>
   </el-dialog>
@@ -166,8 +170,10 @@ const taskText = (t) => (typeof t === 'string' ? t : t?.text || '');
 
 <style lang="scss" scoped>
 .pc-hint {
+  display: flex; align-items: flex-start; gap: 6px;
   background: var(--primary-tint); border: 1px solid color-mix(in srgb, var(--primary) 30%, white); color: var(--primary-dark);
   border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin-bottom: 10px; line-height: 1.6;
+  svg { flex: none; margin-top: 2px; }
 }
 .pc-body {
   height: 380px; overflow-y: auto; padding: 4px 6px 4px 0; display: flex; flex-direction: column; gap: 10px;
@@ -186,22 +192,24 @@ const taskText = (t) => (typeof t === 'string' ? t : t?.text || '');
         &:nth-child(2) { animation-delay: .2s; } &:nth-child(3) { animation-delay: .4s; } }
     }
   }
-  .chat-error { color: #b91c1c; font-size: 12.5px; display: flex; align-items: center; gap: 8px; justify-content: center; }
+  .chat-error { color: #b91c1c; font-size: 12.5px; display: flex; align-items: center; gap: 8px; justify-content: center;
+    span { display: inline-flex; align-items: center; gap: 4px; }
+  }
   @keyframes blink { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
 }
 .pc-input { display: flex; gap: 8px; margin-top: 10px; }
 .pc-result { margin-top: 10px; border: 1px solid var(--success-border); background: var(--success-tint); border-radius: 10px; padding: 12px;
 
-  .res-head { font-weight: 600; font-size: 14px; color: var(--success-fg); margin-bottom: 8px; }
+  .res-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; color: var(--success-fg); margin-bottom: 8px; }
   .dept-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .res-topic { font-size: 13px; color: #14532d; margin-bottom: 6px;
+  .res-topic { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 13px; color: #14532d; margin-bottom: 6px;
     .res-summary { color: var(--text-2); }
   }
   .phase-preview { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto;
     .rp-phase { background: var(--card-bg); border: 1px solid var(--success-border); border-radius: 8px; padding: 8px 10px;
       .rp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px;
-        .rp-date { color: var(--text-2); font-size: 12px; }
-        .rp-week { color: var(--primary-dark); font-size: 12px; }
+        .rp-date { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); font-size: 12px; }
+        .rp-week { display: inline-flex; align-items: center; gap: 3px; color: var(--primary-dark); font-size: 12px; }
       }
       ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); font-size: 12.5px; line-height: 1.8;
         .rp-dept { margin-left: 6px; }

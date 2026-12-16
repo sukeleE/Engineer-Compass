@@ -3,7 +3,7 @@
     <div v-loading="parsing || saving" element-loading-text="正在识别表格，大文件可能需要几十秒…">
       <div class="ri-actions">
         <el-dropdown trigger="click" @command="downloadTpl">
-          <el-button size="small" plain :loading="tplLoading">⬇️ 下载模板 ▾</el-button>
+          <el-button size="small" plain :loading="tplLoading"><Download :size="14" />下载模板<ChevronDown :size="12" /></el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="mixed">混合资源模板（推荐）</el-dropdown-item>
@@ -13,7 +13,7 @@
           </template>
         </el-dropdown>
         <el-button v-if="rows.length" size="small" type="primary" plain :loading="parsing" @click="pickFile">
-          📂 重新选择表格
+          <FolderOpen :size="14" />重新选择表格
         </el-button>
         <span v-if="fileName" class="ri-file">
           已选：{{ fileName }}
@@ -24,7 +24,7 @@
       <div v-if="!rows.length" class="ri-upload-panel">
         <div class="ri-dropzone" :class="{ dragover: dragOver }" @click="pickFile"
           @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="onDrop">
-          <div class="ri-drop-icon">📂</div>
+          <div class="ri-drop-icon"><Upload :size="34" /></div>
           <b>点击选择表格，或将表格拖到这里</b>
           <p>支持 .xlsx / .xls / .csv，单次最多 2000 条，文件不超过 100MB</p>
           <p class="dim">一个 Excel 可含多个工作表（如每个房间一张表），导入后按工作表分组展示，结构与原表一致</p>
@@ -50,7 +50,7 @@
           <p class="ri-tip">
             顶部标签切换工作表（每个标签=一个分组），可整组取消勾选或就地修改组名；整组取消勾选后该组不参与校验与导入（适合排除「总表/汇总」类工作表）。红色行需要修正，黄色行表示 AI 置信度较低，可直接修改类型、库存、容量、审批方式等字段。
           </p>
-          <el-button size="small" plain @click="addRow">＋ 添加一行</el-button>
+          <el-button size="small" plain @click="addRow"><Plus :size="14" />添加一行</el-button>
         </div>
 
         <div class="ri-tabs">
@@ -95,8 +95,8 @@
                   <td class="dim">{{ rowIndexMap[row._uid] + 1 }}</td>
                   <td>
                     <el-select v-model="row.kind" size="small" style="width: 92px">
-                      <el-option value="item" label="📦 物品" />
-                      <el-option value="space" label="🏢 空间" />
+                      <el-option value="item" label="物品" />
+                      <el-option value="space" label="空间" />
                     </el-select>
                   </td>
                   <td>
@@ -129,7 +129,7 @@
                     <template v-if="row._sheet">{{ row._sheet }} / 第{{ row._row }}行</template>
                     <template v-else>手动</template>
                   </td>
-                  <td><el-button link type="danger" size="small" @click="removeRow(row)">删</el-button></td>
+                  <td><el-button link type="danger" size="small" title="删除该行" @click="removeRow(row)"><Trash2 :size="14" /></el-button></td>
                 </tr>
               </tbody>
             </table>
@@ -144,7 +144,7 @@
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
       <el-button v-if="rows.length" type="primary" :loading="saving" :disabled="parsing" @click="submit">
-        确认导入 {{ effectiveCount }} 条
+        <Check :size="14" />确认导入 {{ effectiveCount }} 条
       </el-button>
     </template>
   </el-dialog>
@@ -153,6 +153,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Check, ChevronDown, Download, FolderOpen, Plus, Trash2, Upload } from '@lucide/vue';
 import { api } from '../../api.js';
 
 const props = defineProps({
@@ -479,7 +480,10 @@ async function downloadTpl(kind = 'mixed') {
   p { margin: 4px 0; font-size: 12.5px; }
   &:hover, &.dragover { border-color: var(--el-color-primary, #409eff); background: color-mix(in srgb, var(--el-color-primary, #409eff) 6%, var(--el-bg-color-overlay, #fff)); }
 }
-.ri-drop-icon { font-size: 42px; line-height: 1; }
+.ri-drop-icon {
+  display: inline-flex; width: 64px; height: 64px; align-items: center; justify-content: center;
+  border-radius: 17px; color: var(--text-2); background: var(--card-bg); border: 1px solid var(--border);
+}
 .ri-auto-check { display: block; margin: 12px 0 6px; }
 .ri-stat, .ri-warn { margin-bottom: 8px; }
 .ri-warn-list { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; }

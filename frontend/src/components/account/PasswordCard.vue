@@ -3,6 +3,7 @@
 // 成功后用响应 user 整体 patchUser（password_set 翻 1，App.vue 横幅与本卡同时更新）。
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
+import { KeyRound, Mail } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth, { patchUser } from '../../auth.js';
 
@@ -68,7 +69,7 @@ async function save() {
 <template>
   <section class="ac-card">
     <div class="ac-head">
-      <span class="ac-icon">🔑</span>
+      <span class="ac-icon"><KeyRound :size="21" /></span>
       <div class="ac-titles">
         <h3>登录密码
           <el-tag v-if="initial" size="small" type="danger" effect="dark" style="margin-left:8px">初始密码待修改</el-tag>
@@ -84,7 +85,9 @@ async function save() {
 
     <el-dialog v-model="dlg" title="修改密码" width="440px" destroy-on-close @closed="countdown = 0">
       <el-radio-group v-model="mode" class="pw-mode" :disabled="!email">
-        <el-radio-button value="code">📧 邮箱验证码</el-radio-button>
+        <el-radio-button value="code">
+          <Mail :size="13" style="vertical-align:-2px;margin-right:5px" />邮箱验证码
+        </el-radio-button>
         <el-radio-button value="old">旧密码验证</el-radio-button>
       </el-radio-group>
       <el-alert v-if="!email" type="warning" :closable="false" show-icon style="margin:10px 0"

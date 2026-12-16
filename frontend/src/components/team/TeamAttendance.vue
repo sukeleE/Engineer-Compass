@@ -2,6 +2,7 @@
 // 小组考勤：我的考勤/记录看板/请假/签到码/考勤设置（负责人=组长+考勤管理权限+显式指定）
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Crown } from '@lucide/vue';
 import { api } from '../../api.js';
 import { displayName } from '../../utils/displayName.js';
 import AttendanceCalendar from './AttendanceCalendar.vue';
@@ -558,7 +559,7 @@ onMounted(() => loadAll().catch(() => {}));
               </span>
               <b class="am-name">{{ m.real_name || m.nickname }}</b>
               <span class="am-role">
-                <template v-if="m.is_owner">👑 组长</template>
+                <template v-if="m.is_owner"><Crown :size="12" />组长</template>
                 <template v-else-if="m.role_names?.length">{{ m.role_names[0] }}<em v-if="m.role_names.length > 1"> +{{ m.role_names.length - 1 }}</em></template>
                 <template v-else>无角色</template>
               </span>
@@ -804,7 +805,7 @@ onMounted(() => loadAll().catch(() => {}));
           <b>{{ boardMember.real_name || boardMember.nickname }}</b>
           <el-tag size="small" :type="statusTag(boardOverall(boardMember))">{{ statusLabel(boardOverall(boardMember)) }}</el-tag>
         </div>
-        <div class="amd-roles">{{ boardMember.is_owner ? '👑 组长' : (boardMember.role_names || []).join('、') || '无角色' }}</div>
+              <div class="amd-roles"><Crown v-if="boardMember.is_owner" :size="13" />{{ boardMember.is_owner ? '组长' : (boardMember.role_names || []).join('、') || '无角色' }}</div>
       </div>
       <span class="amd-count">已签 {{ boardDoneCount(boardMember) }}/{{ board.slots.length }}</span>
     </div>

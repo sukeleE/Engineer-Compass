@@ -29,7 +29,7 @@
       <el-form-item label="资源照片（可选）">
         <div class="rf-shot" @click="pickShot">
           <img v-if="f.image" :src="f.image" alt="资源照片" />
-          <div v-else class="rf-shot-ph"><span>📷</span><b>点击拍照 / 上传图片</b></div>
+        <div v-else class="rf-shot-ph"><span><Camera :size="27" /></span><b>点击拍照 / 上传图片</b></div>
           <span v-if="f.image" class="rf-shot-retake">重拍</span>
         </div>
         <input ref="shotRef" type="file" accept="image/*" capture="environment" hidden @change="onShot" />
@@ -94,6 +94,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Camera } from '@lucide/vue';
 import { api } from '../../api.js';
 import { KINDS, KIND_MAP } from '../../utils/booking.js';
 import { compressImage } from '../../utils/imageCompress.js';

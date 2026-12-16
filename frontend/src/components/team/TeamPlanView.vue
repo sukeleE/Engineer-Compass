@@ -3,6 +3,10 @@
 // 全员可见+可勾选进度；组长（或「小组设置」权限）可生成/编辑/删除；下方保留成员计划同步
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  Bot, CalendarDays, CircleCheck, Clock3, Download, FileText, Import, MessageCircle,
+  Pencil, Plus, RadioTower, Sparkles, UserRound, X,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { fmtDate } from '../../utils/noteStatus.js';
@@ -81,7 +85,7 @@ async function generate() {
   genLoading.value = true;
   try {
     const r = await api.teamPlanGenerate(props.teamId, genCompId.value);
-    ElMessage.success(r.template ? '已生成小组计划（AI 服务不可用，已用子赛项模板兜底）' : '🎉 AI 小组计划已生成（按部门拆分）');
+    ElMessage.success(r.template ? '已生成小组计划（AI 服务不可用，已用子赛项模板兜底）' : 'AI 小组计划已生成（按部门拆分）');
     await load();
   } catch (e) { ElMessage.error(e.message); } finally { genLoading.value = false; }
 }
@@ -215,7 +219,7 @@ async function onPlanPicked({ document_id }) {
     const r = await api.feishuDocContent(document_id, 'html');
     if (!editPlan.value) return;
     editPlan.value.desc = r.content || '';
-    ElMessage.success(r.title ? `已读取「${r.title}」` : '✅ 已读取文档内容');
+    ElMessage.success(r.title ? `已读取「${r.title}」` : '已读取文档内容');
   } catch (e) { ElMessage.error(e.message); }
 }
 const addTask = (ph) => { ph.tasks = ph.tasks || []; ph.tasks.push({ text: '', dept: '通用', done: false }); };
@@ -239,14 +243,14 @@ async function saveEdit() {
 const fsBusy = ref(false);
 function exportMd(prow) {
   downloadPlanMd(prow.title || '小组计划', prow.title || '小组计划', prow.plan);
-  ElMessage.success('✅ 已导出 Markdown 文件');
+  ElMessage.success('已导出 Markdown 文件');
 }
 async function exportFs(prow) {
   if (fsBusy.value) return;
   fsBusy.value = true;
   try {
     const r = await exportPlanToFeishu(prow.title || '小组计划', prow.plan);
-    ElMessage.success(`✅ 已创建飞书文档：${r.title}（新标签页已打开）`);
+    ElMessage.success(`已创建飞书文档：${r.title}（新标签页已打开）`);
   } catch (e) { ElMessage.error(e.message); } finally { fsBusy.value = false; }
 }
 
@@ -270,10 +274,10 @@ onMounted(() => { load(); loadComps(); });
       <el-select v-model="genCompId" filterable placeholder="选择竞赛" style="width: 300px">
         <el-option v-for="c in comps" :key="c.id" :label="c.name" :value="c.id" />
       </el-select>
-      <el-button type="success" plain @click="openGenChat">💬 AI 对话生成</el-button>
-      <el-button :loading="genLoading" @click="generate">⚡ 一键生成</el-button>
-      <el-button type="primary" plain @click="importDlg = true">📄 导入计划</el-button>
-      <span class="gen-tip">💬 对话：AI 先确认分组与周期；一键：按现有部门拆分</span>
+      <el-button type="success" plain @click="openGenChat"><Bot :size="15" />AI 对话生成</el-button>
+      <el-button :loading="genLoading" @click="generate"><Sparkles :size="15" />一键生成</el-button>
+      <el-button type="primary" plain @click="importDlg = true"><Import :size="15" />导入计划</el-button>
+      <span class="gen-tip"><MessageCircle :size="14" />对话：AI 先确认分组与周期；一键：按现有部门拆分</span>
     </div>
 
     <div v-loading="loading" style="min-height: 60px">
@@ -292,16 +296,16 @@ onMounted(() => { load(); loadComps(); });
           <div class="pb-ops">
             <!-- 导出全员可用：md 下载 / 新建飞书文档 -->
             <el-dropdown trigger="click" style="margin: 0 4px">
-              <el-button size="small" plain>⬇️ 导出</el-button>
+              <el-button size="small" plain><Download :size="14" />导出</el-button>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item @click="exportMd(p)">Markdown 文件</el-dropdown-item>
-                  <el-dropdown-item :disabled="fsBusy" @click="exportFs(p)">📄 导出到飞书</el-dropdown-item>
+                  <el-dropdown-item :disabled="fsBusy" @click="exportFs(p)"><FileText :size="14" />导出到飞书</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-button v-if="canEdit" size="small" type="success" plain @click="openEditChat(p)">💬 AI 修改</el-button>
-            <el-button v-if="canEdit" size="small" @click="openEdit(p)">✏️ 手动编辑</el-button>
+            <el-button v-if="canEdit" size="small" type="success" plain @click="openEditChat(p)"><Bot :size="14" />AI 修改</el-button>
+            <el-button v-if="canEdit" size="small" @click="openEdit(p)"><Pencil :size="14" />手动编辑</el-button>
             <el-button v-if="canEdit" size="small" type="danger" plain @click="removePlan(p)">删除</el-button>
           </div>
         </div>
@@ -325,12 +329,12 @@ onMounted(() => { load(); loadComps(); });
             <template #title>
               <!-- 阶段标题与个人日程页「我的小组任务」同款：阶段名 + 日期小字（总进度条/部门看板已覆盖阶段进度） -->
               <span class="ph-name">阶段{{ pi + 1 }} {{ ph.phase }}</span>
-              <span v-if="ph.date" class="ph-date">📅 {{ ph.date }}</span>
+              <span v-if="ph.date" class="ph-date"><CalendarDays :size="13" />{{ ph.date }}</span>
             </template>
 
             <div v-if="ph.check_standard || ph.week_hours" class="ph-check">
-              <template v-if="ph.check_standard">✅ 达标要求：{{ ph.check_standard }}</template>
-              <template v-if="ph.week_hours"> · ⏱ {{ ph.week_hours }}h/周</template>
+              <template v-if="ph.check_standard"><CircleCheck :size="13" />达标要求：{{ ph.check_standard }}</template>
+              <template v-if="ph.week_hours"> · <Clock3 :size="13" />{{ ph.week_hours }}h/周</template>
             </div>
             <div v-for="[dept, items] in deptGroups(ph)" :key="dept" class="dept-group">
               <div class="dg-head"><el-tag size="small" :type="tagType(dept)" effect="dark">{{ dept }}</el-tag></div>
@@ -344,7 +348,7 @@ onMounted(() => { load(); loadComps(); });
                 <span v-if="task.t.mode === 'multi'" class="multi-badge" :class="{ ok: task.t.done }"
                   title="多次任务完成进度">×{{ (task.t.completions || []).length }}/{{ task.t.target || 3 }}</span>
                 <span v-if="task.t.stars" class="star-badge" title="完成评星">★{{ task.t.stars }}</span>
-                <span v-if="task.t.done_by" class="done-by">👤 {{ task.t.done_by }}</span>
+                <span v-if="task.t.done_by" class="done-by"><UserRound :size="13" />{{ task.t.done_by }}</span>
                 <!-- 任务详情面板：完成评星 / 暂存链接 / AI 拆解（点击任务行展开；勾选限权同 checkbox，拆分/类型设定仅组长） -->
                 <TaskPanel
                   v-if="open[`${p.id}|${pi}|${task.idx}`]"
@@ -368,12 +372,12 @@ onMounted(() => { load(); loadComps(); });
 
     <!-- 成员计划同步（沿用原「计划同步」） -->
     <div class="sync-sec">
-      <div class="sync-title">📡 成员计划同步（个人备赛 / 学习日程）</div>
+      <div class="sync-title"><RadioTower :size="15" />成员计划同步（个人备赛 / 学习日程）</div>
       <TeamPlans :team-id="teamId" />
     </div>
 
     <!-- 编辑弹窗（组长） -->
-    <el-dialog v-model="editDlg" title="✏️ 编辑小组计划" width="760px" top="4vh">
+    <el-dialog v-model="editDlg" title="编辑小组计划" width="760px" top="4vh">
       <template v-if="editPlan">
         <div class="ed-title">
           <el-input v-model="editPlan.title" placeholder="计划名称" style="max-width: 340px" />
@@ -381,7 +385,7 @@ onMounted(() => { load(); loadComps(); });
         <!-- 计划说明：展示在计划卡标题下方；可从飞书文档导入（HTML 渲染） -->
         <div class="ed-desc">
           <el-input v-model="editPlan.desc" type="textarea" :rows="3" placeholder="计划说明（备赛思路/目标/分工说明，可从飞书文档导入）" />
-          <el-button size="small" type="primary" plain @click="impPlanDlg = true">📥 从飞书导入</el-button>
+          <el-button size="small" type="primary" plain @click="impPlanDlg = true"><Import :size="14" />从飞书导入</el-button>
         </div>
         <div class="ed-scroll">
           <div v-for="(ph, pi) in editPlan.phases" :key="pi" class="ed-phase">
@@ -405,13 +409,13 @@ onMounted(() => { load(); loadComps(); });
                 <el-select v-model="t.dept" size="small" style="width: 130px">
                   <el-option v-for="d in deptOptions" :key="d" :label="d" :value="d" />
                 </el-select>
-                <el-button size="small" text type="danger" @click="delTask(ph, ti)">✕</el-button>
+                <el-button size="small" text type="danger" aria-label="删除任务" @click="delTask(ph, ti)"><X :size="14" /></el-button>
               </div>
-              <el-button size="small" @click="addTask(ph)">＋ 加任务</el-button>
+              <el-button size="small" @click="addTask(ph)"><Plus :size="13" />加任务</el-button>
             </div>
           </div>
         </div>
-        <el-button class="ed-add-phase" @click="addPhase">＋ 加阶段</el-button>
+        <el-button class="ed-add-phase" @click="addPhase"><Plus :size="13" />加阶段</el-button>
       </template>
       <template #footer>
         <el-button @click="editDlg = false">取消</el-button>
@@ -421,9 +425,9 @@ onMounted(() => { load(); loadComps(); });
 
     <!-- 对话式 AI：生成 / 修改小组计划（AI 先提问分组与周期，确认后落地；已勾选任务自动保留） -->
     <PlanChat v-model="genChat" mode="team-generate" :team-id="teamId" :comp-id="genCompId"
-      @done="() => { genChat = false; ElMessage.success('🎉 小组计划已生成'); load(); }" />
+      @done="() => { genChat = false; ElMessage.success('小组计划已生成'); load(); }" />
     <PlanChat v-model="editChat" mode="team-edit" :team-id="teamId" :plan-id="editChatPlanId"
-      @done="() => { editChat = false; ElMessage.success('✅ 计划已按对话修改'); load(); }" />
+      @done="() => { editChat = false; ElMessage.success('计划已按对话修改'); load(); }" />
 
     <!-- 文档导入：AI 转阶段任务 → 预览确认 → 保存为小组计划（任务归「通用」部门） -->
     <ImportPlanDialog v-model="importDlg" mode="team" :team-id="teamId" @created="load" />
@@ -436,7 +440,8 @@ onMounted(() => { load(); loadComps(); });
 <style lang="scss" scoped>
 .tpv-tip { margin-bottom: 12px; border-radius: 10px; }
 .gen-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
-  .gen-tip { color: #94a3b8; font-size: 12.5px; }
+  :deep(.el-button) { display: inline-flex; gap: 5px; }
+  .gen-tip { display: inline-flex; align-items: center; gap: 4px; color: #94a3b8; font-size: 12.5px; }
 }
 .tpv-empty { color: #94a3b8; text-align: center; padding: 40px 0; font-size: 13px; }
 
@@ -447,7 +452,7 @@ onMounted(() => { load(); loadComps(); });
       b { font-size: 15px; }
       .pb-time { color: #94a3b8; font-size: 12px; }
     }
-    .pb-ops { flex-shrink: 0; }
+    .pb-ops { flex-shrink: 0; :deep(.el-button) { display: inline-flex; gap: 4px; } }
   }
   .pb-desc { margin-bottom: 10px; font-size: 13px; line-height: 1.8; color: var(--text-2);
     background: var(--surface-3); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; overflow-wrap: anywhere;
@@ -465,8 +470,8 @@ onMounted(() => { load(); loadComps(); });
   }
   // 阶段标题（与个人日程页「我的小组任务」同款样式：阶段名 + 灰色小字日期）
   .ph-name { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
-  .ph-date { color: #94a3b8; font-size: 12px; margin-left: 8px; }
-  .ph-check { background: var(--surface-3); border: 1px dashed var(--border); border-radius: 8px;
+  .ph-date { display: inline-flex; align-items: center; gap: 4px; color: #94a3b8; font-size: 12px; margin-left: 8px; }
+  .ph-check { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; background: var(--surface-3); border: 1px dashed var(--border); border-radius: 8px;
     padding: 6px 10px; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; }
   .dept-group { margin-bottom: 8px;
     .dg-head { margin-bottom: 4px; }
@@ -483,14 +488,14 @@ onMounted(() => { load(); loadComps(); });
     .multi-badge { color: #f59e0b; font-size: 12px; font-weight: 600; flex-shrink: 0;
       &.ok { color: #16a34a; }
     }
-    .done-by { font-size: 11.5px; color: #94a3b8; flex-shrink: 0; }
+    .done-by { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: #94a3b8; flex-shrink: 0; }
     .task-panel { flex: 0 0 100%; }
   }
   .ph-none { color: #cbd5e1; font-size: 12.5px; }
 }
 
 .sync-sec { margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 14px;
-  .sync-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+  .sync-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 }
 
 .ed-scroll { max-height: 56vh; overflow-y: auto; padding-right: 6px; }
@@ -499,6 +504,7 @@ onMounted(() => { load(); loadComps(); });
   .el-textarea { flex: 1; }
   .el-button { flex-shrink: 0; margin-top: 2px; }
 }
+.tpv :deep(.el-button) { gap: 4px; }
 .ed-phase { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
   .ed-phase-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .ed-grid { display: flex; gap: 8px; align-items: center;

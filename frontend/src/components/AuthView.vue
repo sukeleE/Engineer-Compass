@@ -3,6 +3,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import { ArrowRight, GitBranch, KeyRound } from '@lucide/vue';
 import { api } from '../api.js';
 import { setAuth } from '../auth.js';
 
@@ -224,12 +225,13 @@ onBeforeUnmount(() => {
 <template>
   <div class="auth-page">
     <div class="auth-card">
-      <h2>🏗️ 登录</h2>
-      <p class="auth-sub">邮箱验证码登录 · 数据随账号保存</p>
+      <span class="auth-eyebrow">ACCOUNT ACCESS</span>
+      <h2>登录账号</h2>
+      <p class="auth-sub">使用邮箱验证码或密码登录，计划与团队数据自动同步。</p>
 
       <el-tabs v-model="tab" stretch>
         <!-- Tab1 邮箱验证码（推荐） -->
-        <el-tab-pane label="📧 邮箱验证码" name="email">
+        <el-tab-pane label="邮箱验证码" name="email">
           <el-form label-position="top" @submit.prevent>
             <el-form-item label="邮箱">
               <el-input v-model="email" placeholder="you@example.com" @keyup.enter="emailLogin" />
@@ -246,14 +248,14 @@ onBeforeUnmount(() => {
               </div>
             </el-form-item>
             <el-button type="primary" size="large" class="auth-btn" :loading="loading" @click="emailLogin">
-              登录 / 注册
+              <ArrowRight :size="16" />登录 / 注册
             </el-button>
           </el-form>
-          <p class="email-tip">💡 未注册邮箱将自动创建账号，数据任意设备可查</p>
+          <p class="email-tip">未注册邮箱会自动创建账号，数据可在任意设备查看。</p>
         </el-tab-pane>
 
         <!-- Tab2 邮箱 + 密码 -->
-        <el-tab-pane label="🔑 邮箱+密码" name="pwd">
+        <el-tab-pane label="密码登录" name="pwd">
           <el-form label-position="top" @submit.prevent>
             <el-form-item label="邮箱">
               <el-input v-model="form.email" placeholder="you@example.com" @keyup.enter="submit" />
@@ -268,7 +270,7 @@ onBeforeUnmount(() => {
               <el-input v-model="form.password2" type="password" show-password @keyup.enter="submit" />
             </el-form-item>
             <el-button type="primary" size="large" class="auth-btn" :loading="loading" @click="submit">
-              {{ mode === 'login' ? '登 录' : '注 册' }}
+              <KeyRound :size="16" />{{ mode === 'login' ? '登录' : '注册' }}
             </el-button>
           </el-form>
           <div class="auth-switch">
@@ -288,7 +290,7 @@ onBeforeUnmount(() => {
       <template v-if="githubEnabled">
         <div class="oauth-divider"><span>或</span></div>
         <el-button size="large" class="github-btn" :loading="ghLoading" @click="githubLoginClick">
-          🐙 使用 GitHub 登录
+          <GitBranch :size="17" />使用 GitHub 登录
         </el-button>
         <p class="email-tip">首次登录按 GitHub 已验证邮箱匹配账号；匹配不到会自动创建新账号</p>
       </template>
@@ -329,26 +331,34 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss" scoped>
-.auth-page { display: flex; justify-content: center; padding: 60px 20px; }
+.auth-page { display: flex; justify-content: center; padding: 28px 18px 54px; }
 .auth-card {
-  width: 400px; background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 14px; padding: 28px 30px; box-shadow: 0 8px 24px rgba(30, 41, 59, .06);
-  h2 { margin: 0 0 4px; font-size: 22px; }
-  .auth-sub { color: var(--text-2); font-size: 13px; margin: 0 0 14px; }
-  .auth-btn { width: 100%; }
-  .code-row { display: flex; gap: 8px; width: 100%; }
-  .email-tip { margin: 12px 0 0; font-size: 12px; color: #94a3b8; line-height: 1.7; }
+  width: 440px; max-width: 100%; box-sizing: border-box; background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 18px; padding: 28px 30px; box-shadow: none;
+  .auth-eyebrow { color: var(--text-3); font-size: 10px; font-weight: 800; letter-spacing: .09em; }
+  h2 { margin: 5px 0 4px; font-size: 25px; }
+  .auth-sub { color: var(--text-2); font-size: 13px; margin: 0 0 18px; line-height: 1.55; }
+  .auth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; border-radius: 11px; }
+  .code-row { display: flex; gap: 8px; width: 100%; :deep(.el-input) { flex: 1; min-width: 0; } }
+  .email-tip { margin: 12px 0 0; font-size: 12px; color: var(--text-3); line-height: 1.7; }
   .oauth-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 14px;
     color: #94a3b8; font-size: 12px;
     &::before, &::after { content: ''; flex: 1; height: 1px; background: var(--border); }
   }
   .github-btn {
-    width: 100%; background: #24292f; border-color: #24292f; color: #fff; font-weight: 600;
+    width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px;
+    background: #24292f; border-color: #24292f; color: #fff; font-weight: 600; border-radius: 11px;
     &:hover, &:focus { background: #2f363d; border-color: #2f363d; color: #fff; }
   }
   .auth-switch { margin-top: 14px; text-align: center; font-size: 13px; color: var(--text-2);
     a { color: var(--primary); cursor: pointer; }
     .switch-dot { margin: 0 4px; color: var(--text-3); }
   }
+}
+@media (max-width: 480px) {
+  .auth-page { padding: 14px 10px 40px; }
+  .auth-card { padding: 22px 18px; }
+  .auth-card .code-row { flex-direction: column; }
+  .auth-card .code-row :deep(.el-button) { width: 100% !important; }
 }
 </style>

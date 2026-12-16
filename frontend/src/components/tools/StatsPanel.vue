@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { BarChart3 } from '@lucide/vue';
 import ToolPanel from './ToolPanel.vue';
 import {
   sessions, todayFocusMinutes, weekFocusMinutes, streakDays, last7Days, todayStr,
@@ -25,7 +26,7 @@ function fmtSession(s) {
 </script>
 
 <template>
-  <ToolPanel :open="open" :panel-style="panelStyle" icon="📊" title="学习统计" subtitle="番茄专注记录" @close="emit('close')">
+  <ToolPanel :open="open" :panel-style="panelStyle" :icon="BarChart3" title="学习统计" subtitle="番茄专注记录" @close="emit('close')">
     <div class="st-summary">
       <div class="st-card"><span>今日专注</span><b>{{ todayFocusMinutes() }}</b><i>分钟</i></div>
       <div class="st-card"><span>本周专注</span><b>{{ weekFocusMinutes() }}</b><i>分钟</i></div>

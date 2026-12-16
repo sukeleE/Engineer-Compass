@@ -13,10 +13,10 @@
     </div>
     <div class="app-download-action">
       <a class="app-download-button" :href="downloadUrl" download="EngineerCompass-Android-latest.apk">
-        <span>下载 Android App</span>
+        <span>下载 <span class="app-download-button-os">Android </span>App</span>
         <span aria-hidden="true">↓</span>
       </a>
-      <small>Android 安装包约 15 MB，可直接覆盖升级</small>
+      <small>Android 安装包约 19 MB，可直接覆盖升级</small>
     </div>
     <button
       v-if="dismissible"

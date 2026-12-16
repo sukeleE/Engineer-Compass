@@ -3,6 +3,7 @@
 // 勾选限权与小组页同规则：组长可勾一切；通用任务全员；部门任务仅本部门成员可勾（后端强制校验）
 import { ref, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import { CalendarDays, ListTodo, UserRound } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { fmtDate } from '../../utils/noteStatus.js';
@@ -173,7 +174,7 @@ onMounted(load);
 <template>
   <div class="mt-sec" v-loading="loading">
     <div class="mt-head">
-      <h2>🏗️ 我的小组任务</h2>
+      <h2><ListTodo :size="19" />我的小组任务</h2>
       <span class="mt-tip">小组完整备赛计划（含各部门进度）</span>
     </div>
 
@@ -209,7 +210,7 @@ onMounted(load);
             <el-collapse-item v-for="(ph, pi) in plan.phases" :key="pi" :name="pi">
               <template #title>
                 <span class="ph-name">阶段{{ pi + 1 }} {{ ph.phase }}</span>
-                <span v-if="ph.date" class="ph-date">📅 {{ ph.date }}</span>
+                <span v-if="ph.date" class="ph-date"><CalendarDays :size="13" />{{ ph.date }}</span>
               </template>
               <div v-for="[dept, items] in deptGroups(ph)" :key="dept" class="dept-group">
                 <el-tag size="small" :type="tagType(dept)" effect="dark">{{ dept }}</el-tag>
@@ -224,7 +225,7 @@ onMounted(load);
                   <span v-if="task.mode === 'multi'" class="multi-badge" :class="{ ok: task.done }"
                     title="多次任务完成进度">×{{ (task.completions || []).length }}/{{ task.target || 3 }}</span>
                   <span v-if="task.stars" class="star-badge" title="完成评星">★{{ task.stars }}</span>
-                  <span v-if="task.done_by" class="done-by">👤 {{ task.done_by }}</span>
+                  <span v-if="task.done_by" class="done-by"><UserRound :size="13" />{{ task.done_by }}</span>
                   <!-- 任务详情面板：完成评星 / 暂存链接 / AI 拆解（点击任务行展开；勾选限权同 checkbox，拆分/类型设定仅组长） -->
                   <TaskPanel
                     v-if="open[`${plan.id}|${ph.phase_idx}|${task.task_idx}`]"
@@ -251,7 +252,7 @@ onMounted(load);
 <style lang="scss" scoped>
 .mt-sec { margin-bottom: 20px; }
 .mt-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
-  h2 { margin: 0; font-size: 18px; }
+  h2 { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 18px; }
   .mt-tip { color: #94a3b8; font-size: 12.5px; }
 }
 .mt-empty { color: #94a3b8; font-size: 13px; padding: 18px 0; text-align: center;
@@ -277,7 +278,7 @@ onMounted(load);
     .dept-tag { font-weight: 500; }
   }
   .ph-name { font-weight: 600; font-size: 13px; }
-  .ph-date { color: #94a3b8; font-size: 12px; margin-left: 8px; }
+  .ph-date { display: inline-flex; align-items: center; gap: 4px; color: #94a3b8; font-size: 12px; margin-left: 8px; }
   .dept-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;
     // 行：方框勾选 + 文本区域点击展开面板；面板占满整行换行显示
     .task-row { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px;
@@ -292,7 +293,7 @@ onMounted(load);
     .multi-badge { color: #f59e0b; font-size: 12px; font-weight: 600; flex-shrink: 0;
       &.ok { color: #16a34a; }
     }
-    .done-by { font-size: 11.5px; color: #94a3b8; flex-shrink: 0; }
+    .done-by { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: #94a3b8; flex-shrink: 0; }
     .task-panel { flex: 0 0 100%; }
   }
 }

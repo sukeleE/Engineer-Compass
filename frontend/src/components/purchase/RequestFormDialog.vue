@@ -13,8 +13,8 @@
     <el-form label-position="top" class="pf">
       <el-form-item label="比赛 / 项目" required>
         <el-select v-model="form.event_id" placeholder="选择所属比赛或项目档案" filterable class="ev-select">
-          <el-option v-for="e in events" :key="e.id" :value="e.id" :label="`${e.kind === '项目' ? '📁' : '🏆'} ${e.name}`">
-            <span>{{ e.kind === '项目' ? '📁' : '🏆' }} {{ e.name }}</span>
+          <el-option v-for="e in events" :key="e.id" :value="e.id" :label="e.name">
+            <span class="ev-opt"><FolderKanban v-if="e.kind === '项目'" :size="14" /><Trophy v-else :size="14" />{{ e.name }}</span>
             <span v-if="e.status === 'closed'" class="opt-closed">已关闭</span>
           </el-option>
         </el-select>
@@ -26,8 +26,8 @@
         <span class="spacer"></span>
         <!-- BOM 识别：Excel/CSV/PDF/截图，识别结果追加到表格（不清空已填行） -->
         <input ref="bomInput" type="file" accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp" hidden @change="onBom" />
-        <el-button size="small" :loading="bomLoading" @click="bomInput?.click()">🤖 BOM 表识别填表</el-button>
-        <el-button size="small" type="primary" plain @click="addRow">＋ 添加一行</el-button>
+        <el-button size="small" :loading="bomLoading" @click="bomInput?.click()"><Bot :size="14" />BOM 表识别填表</el-button>
+        <el-button size="small" type="primary" plain @click="addRow"><Plus :size="14" />添加一行</el-button>
       </div>
       <el-alert v-for="(w, i) in bomWarnings" :key="i" :title="w" type="success" :closable="false" show-icon class="bom-w" />
 
@@ -63,7 +63,7 @@
                 </template>
               </div>
             </td>
-            <td><el-button link type="danger" size="small" :disabled="form.items.length <= 1" @click="form.items.splice(i, 1)">✕</el-button></td>
+            <td><el-button link type="danger" size="small" title="删除该行" :disabled="form.items.length <= 1" @click="form.items.splice(i, 1)"><X :size="14" /></el-button></td>
           </tr>
         </tbody>
       </table>
@@ -71,7 +71,7 @@
       <!-- 窄屏：卡片录入（表格横溢） -->
       <div class="items-cards">
         <div v-for="(it, i) in form.items" :key="it._k" class="icard">
-          <div class="icard-top"><b>第 {{ i + 1 }} 项</b><el-button link type="danger" size="small" :disabled="form.items.length <= 1" @click="form.items.splice(i, 1)">删除</el-button></div>
+          <div class="icard-top"><b>第 {{ i + 1 }} 项</b><el-button link type="danger" size="small" :disabled="form.items.length <= 1" @click="form.items.splice(i, 1)"><Trash2 :size="13" />删除</el-button></div>
           <el-input v-model="it.name" size="small" placeholder="物料/道具名称（必填）" maxlength="60" />
           <div class="icard-grid">
             <el-input v-model="it.spec" size="small" placeholder="规格型号" maxlength="40" />
@@ -102,7 +102,7 @@
 
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submit">{{ saving ? '提交中…' : '提交申请' }}</el-button>
+      <el-button type="primary" :loading="saving" @click="submit"><Check :size="14" />{{ saving ? '提交中…' : '提交申请' }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -110,6 +110,7 @@
 <script setup>
 import { ref, reactive, computed, watch, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Bot, Check, FolderKanban, Plus, Trash2, Trophy, X } from '@lucide/vue';
 import { api } from '../../api.js';
 import { openImage } from '../../utils/imageViewer.js';
 
@@ -288,6 +289,7 @@ function onClosed() {
 
 <style scoped>
 .pf .ev-select { width: 100%; }
+.ev-opt { display: inline-flex; align-items: center; gap: 5px; }
 .opt-closed { float: right; color: var(--text-3); font-size: 12px; }
 .items-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; flex-wrap: wrap; }
 .items-head b { font-size: 14px; }

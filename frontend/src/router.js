@@ -2,7 +2,7 @@
 //       /share 资源分享列表、/share/:id 单条资源详情、/me 我的、/login 登录、/admin AI收录管理端、/admin-console 后台管理
 import { createRouter, createWebHistory } from 'vue-router';
 import TimelineView from './components/TimelineView.vue';
-import ScheduleView from './components/ScheduleView.vue';
+import ScheduleView from './components/PlanWorkspaceView.vue';
 import StudyView from './components/StudyView.vue';
 import TeamView from './components/TeamView.vue';
 import ShareView from './components/ShareView.vue';
@@ -29,6 +29,7 @@ import ProfileView from './components/ProfileView.vue';
 import AuthView from './components/AuthView.vue';
 import AdminView from './components/AdminView.vue';
 import AdminConsole from './components/AdminConsole.vue';
+import ServiceHubView from './components/ServiceHubView.vue';
 import auth, { patchUser } from './auth.js';
 import { api } from './api.js';
 import { openGate } from './realNameGate.js';
@@ -99,6 +100,7 @@ const router = createRouter({
     // 学习日程已合并进 /schedule 页（tab），旧深链重定向到学习 tab
     { path: '/study', redirect: '/schedule?tab=study' },
     { path: '/team', name: 'team', component: TeamView },
+    { path: '/services', name: 'services', component: ServiceHubView },
     { path: '/share', name: 'share', component: ShareView },
     // HTML 文件新标签全屏沙箱预览（bare：无站点导航；鉴权与隔离同内嵌预览）
     { path: '/share/html/:fid', name: 'share-html-frame', component: HtmlFrameView, meta: { bare: true } },

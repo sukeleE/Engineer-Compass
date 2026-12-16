@@ -4,10 +4,10 @@
     <div v-if="resource">
       <img v-if="resource.image" :src="resource.image" class="rd-photo" alt="资源照片"
         @click="openImage(resource.image, resource.name)" />
-      <div v-else class="rd-photo ph"><span>📷 暂无照片</span></div>
+      <div v-else class="rd-photo ph"><Camera :size="22" /><span>暂无照片</span></div>
 
       <div class="rd-head">
-        <h3>{{ KIND_MAP[resource.kind]?.icon || '📦' }} {{ resource.name }}</h3>
+        <h3><Building2 v-if="resource.kind === 'space'" :size="17" /><Package v-else :size="17" />{{ resource.name }}</h3>
         <el-tag size="small" :type="resource.approve_mode === 'first_come' ? 'success' : 'warning'" effect="plain">
           {{ MODE_ZH[resource.approve_mode] }}
         </el-tag>
@@ -18,9 +18,9 @@
       </div>
 
       <dl class="rd-dl">
-        <div><dt>类型</dt><dd>{{ resource.is_space ? '🏢 空间资源' : '📦 物品资源' }}</dd></div>
-        <div v-if="resource.group_name"><dt>分组</dt><dd>🗂️ {{ resource.group_name }}</dd></div>
-        <div v-if="resource.is_space"><dt>容量</dt><dd>👥 {{ resource.capacity }} 人</dd></div>
+        <div><dt>类型</dt><dd><Building2 v-if="resource.is_space" :size="14" /><Package v-else :size="14" />{{ resource.is_space ? '空间资源' : '物品资源' }}</dd></div>
+        <div v-if="resource.group_name"><dt>分组</dt><dd><FolderKanban :size="14" />{{ resource.group_name }}</dd></div>
+        <div v-if="resource.is_space"><dt>容量</dt><dd><UsersRound :size="14" />{{ resource.capacity }} 人</dd></div>
         <template v-else>
           <div><dt>总库存</dt><dd>×{{ resource.quantity }} {{ resource.unit || '件' }}</dd></div>
           <div v-if="resource.consumed_qty"><dt>已使用</dt><dd>{{ resource.consumed_qty }} {{ resource.unit || '件' }}</dd></div>
@@ -30,11 +30,11 @@
           </div>
           <div v-if="resource.spec"><dt>规格型号</dt><dd>{{ resource.spec }}</dd></div>
         </template>
-        <div v-if="resource.location"><dt>位置</dt><dd>📍 {{ resource.location }}</dd></div>
+        <div v-if="resource.location"><dt>位置</dt><dd><MapPin :size="14" />{{ resource.location }}</dd></div>
         <div v-if="resource.is_space && resource.params?.equipment?.length">
           <dt>室内设备</dt>
           <dd>
-            <span v-for="e in resource.params.equipment" :key="e" class="rd-tag">🛠 {{ e }}</span>
+            <span v-for="e in resource.params.equipment" :key="e" class="rd-tag"><Wrench :size="12" />{{ e }}</span>
           </dd>
         </div>
       </dl>
@@ -48,6 +48,7 @@
 </template>
 
 <script setup>
+import { Building2, Camera, FolderKanban, MapPin, Package, UsersRound, Wrench } from '@lucide/vue';
 import { KIND_MAP, MODE_ZH } from '../../utils/booking.js';
 import { openImage } from '../../utils/imageViewer.js';
 
@@ -66,16 +67,16 @@ const emit = defineEmits(['close']);
 }
 .rd-head {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px;
-  h3 { margin: 0; font-size: 16px; }
+  h3 { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 16px; }
 }
 .rd-dl {
   margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px;
   div { display: flex; gap: 12px; font-size: 13.5px; }
   dt { width: 64px; flex: none; color: var(--text-3); }
-  dd { margin: 0; }
+  dd { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 }
 .rd-tag {
-  display: inline-block; margin: 0 8px 4px 0; font-size: 12.5px; color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 3px; margin: 0 8px 4px 0; font-size: 12.5px; color: var(--text-2);
 }
 .rd-tip { margin: 12px 0 0; font-size: 12px; color: var(--text-3); }
 </style>

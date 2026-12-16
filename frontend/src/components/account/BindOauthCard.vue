@@ -3,6 +3,9 @@
 // env 未配置时 status.configured=false：按钮置灰并说明需管理员配置 OAuth 应用。
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  ExternalLink, GitBranch, Link, MessagesSquare, RefreshCw, RotateCw, Unlink,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 
 const props = defineProps({
@@ -11,7 +14,7 @@ const props = defineProps({
 
 const CONF = {
   feishu: {
-    icon: '🪶', title: '飞书账号', msgType: 'feishu-bound',
+    icon: MessagesSquare, title: '飞书账号', msgType: 'feishu-bound',
     tip: '绑定后，日程笔记 / 进度汇报 / 分享帖可直接在飞书文档里编辑，资源分享可从飞书引出链接。',
     nameField: 'user_name', nameFallback: '飞书用户', configHint: '站点尚未配置飞书应用（FEISHU_APP_ID / SECRET）',
     // 飞书回调页 targetOrigin='*'（历史行为不动），这里不强制来源
@@ -19,7 +22,7 @@ const CONF = {
     status: () => api.feishuStatus(), auth: () => api.feishuAuth(), unbind: () => api.feishuUnbind(),
   },
   github: {
-    icon: '🐙', title: 'GitHub 账号', msgType: 'github-bound',
+    icon: GitBranch, title: 'GitHub 账号', msgType: 'github-bound',
     tip: '绑定后可用 GitHub 一键登录：已绑定直接登录；未绑定时按 GitHub 已验证邮箱自动匹配本站账号，匹配不到会自动创建新账号。',
     nameField: 'login', nameFallback: 'GitHub 用户', configHint: '站点尚未配置 GitHub OAuth（GITHUB_CLIENT_ID / SECRET）',
     // GitHub 回调页同源（dev 走 Vite 代理）：必须校验来源，拒绝外站 postMessage
@@ -46,7 +49,7 @@ const listener = (e) => {
   if (d.type === CONF.msgType) {
     stopWinWatch();
     st.value.loading = false;
-    ElMessage.success(`✅ ${CONF.title}绑定成功`);
+    ElMessage.success(`${CONF.title}绑定成功`);
     load();
   } else if (CONF.errorType && d.type === CONF.errorType) {
     // 回调失败也要复位 loading，否则按钮永久转圈
@@ -108,7 +111,7 @@ onBeforeUnmount(() => { window.removeEventListener('message', listener); stopWin
 <template>
   <section class="ac-card">
     <div class="ac-head">
-      <span class="ac-icon">{{ CONF.icon }}</span>
+      <span class="ac-icon"><component :is="CONF.icon" :size="21" /></span>
       <div class="ac-titles">
         <h3>{{ CONF.title }}
           <el-tag size="small" :type="st.bound ? 'success' : 'info'" plain style="margin-left:8px">
@@ -118,25 +121,28 @@ onBeforeUnmount(() => { window.removeEventListener('message', listener); stopWin
         <p class="ac-desc">{{ CONF.tip }}</p>
         <div v-if="st.bound" class="oauth-bound">
           <el-avatar :src="st.avatar_url" :size="36" style="flex-shrink:0">
-            {{ st[CONF.nameField]?.[0] || '🔗' }}
+            <template v-if="st[CONF.nameField]?.[0]">{{ st[CONF.nameField][0] }}</template>
+            <Link v-else :size="16" />
           </el-avatar>
           <div class="oauth-info">
             <b>{{ st[CONF.nameField] || CONF.nameFallback }}</b>
             <a v-if="st.profile_url" :href="st.profile_url" target="_blank" rel="noopener" class="oauth-link">
-              查看账号主页 ↗
+              查看账号主页<ExternalLink :size="12" />
             </a>
           </div>
         </div>
       </div>
       <div class="ac-actions">
-        <el-button v-if="loadFailed" plain @click="load">↻ 重试</el-button>
+        <el-button v-if="loadFailed" plain @click="load"><RotateCw :size="15" />重试</el-button>
         <template v-else-if="st.bound">
-          <el-button type="success" plain @click="load">🔄 刷新</el-button>
-          <el-button type="danger" plain :loading="st.loading" @click="unbind">解绑</el-button>
+          <el-button type="success" plain @click="load"><RefreshCw :size="15" />刷新</el-button>
+          <el-button type="danger" plain :loading="st.loading" @click="unbind">
+            <Unlink :size="15" />解绑
+          </el-button>
         </template>
         <el-tooltip v-else :content="CONF.configHint" :disabled="st.configured" placement="top">
           <el-button type="primary" plain :loading="st.loading" :disabled="!st.configured" @click="bind">
-            {{ st.configured ? '🔗 去绑定' : '未配置' }}
+            <Link :size="15" />{{ st.configured ? '去绑定' : '未配置' }}
           </el-button>
         </el-tooltip>
       </div>

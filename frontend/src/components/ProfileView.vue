@@ -3,6 +3,9 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  BookOpen, Crown, MessageSquare, Settings, Trash2, Trophy, UserPlus, UserRound, UsersRound,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import auth from '../auth.js';
 import { fmtDateTime, fmtRelative } from '../utils/time.js';
@@ -157,7 +160,7 @@ onMounted(load);
   <main class="profile-page">
     <!-- 未登录 -->
     <div v-if="!auth.token" class="need-login">
-      <div class="nl-icon">👤</div>
+      <div class="nl-icon"><UserRound :size="30" /></div>
       <h2>查看用户主页需要登录</h2>
       <router-link :to="`/login?redirect=/user/${uid}`"><el-button type="primary" size="large">去登录 / 注册</el-button></router-link>
     </div>
@@ -180,10 +183,10 @@ onMounted(load);
               <el-tag v-if="isMe" size="small" type="warning" style="margin-left:6px">这是我</el-tag>
             </div>
             <div class="pv-meta">加入于 {{ (data.user.create_time || '').slice(0, 10) }} · 参加 {{ data.teams.length }} 个小组</div>
-            <router-link v-if="isMe" to="/me" class="pv-manage">⚙️ 前往我的管理界面</router-link>
+            <router-link v-if="isMe" to="/me" class="pv-manage"><Settings :size="14" />前往我的管理界面</router-link>
           </div>
           <div v-if="!isMe" class="pv-actions">
-            <el-button v-if="friendState === 'none'" type="primary" :loading="friendSaving" @click="sendFriendRequest">＋ 添加好友</el-button>
+            <el-button v-if="friendState === 'none'" type="primary" :loading="friendSaving" @click="sendFriendRequest"><UserPlus :size="15" />添加好友</el-button>
             <el-button v-else-if="friendState === 'outgoing'" disabled>申请已发送</el-button>
             <template v-else-if="friendState === 'incoming'">
               <el-button type="primary" :loading="friendSaving" @click="acceptFriendRequest">同意申请</el-button>
@@ -199,7 +202,7 @@ onMounted(load);
         <!-- 主页评论 -->
         <section class="pv-sec comment-sec">
           <div class="pv-sec-head">
-            <h3>💬 主页评论（{{ comments.length }}）</h3>
+            <h3><MessageSquare :size="16" />主页评论（{{ comments.length }}）</h3>
             <span class="pv-sec-tip">登录用户可见，评论会展示在 TA 的主页</span>
           </div>
           <div v-if="!isMe" class="comment-form">
@@ -230,34 +233,34 @@ onMounted(load);
                 </div>
                 <div class="comment-content">{{ c.content }}</div>
               </div>
-              <el-button v-if="canDeleteComment(c)" size="small" text type="danger" @click="deleteComment(c)">删除</el-button>
+              <el-button v-if="canDeleteComment(c)" size="small" text type="danger" @click="deleteComment(c)"><Trash2 :size="13" />删除</el-button>
             </div>
           </div>
           <el-empty v-else description="还没有评论，来打个招呼吧" :image-size="64" class="comment-empty" />
         </section>
 
-        <!-- 🏆 竞赛备赛计划（全部显示，含已完成——成果展示；紧凑标签点击展开详细进度） -->
+        <!-- 竞赛备赛计划（全部显示，含已完成——成果展示；紧凑标签点击展开详细进度） -->
         <section v-if="data.schedules.length" class="pv-sec">
-          <h3>🏆 竞赛备赛计划（{{ data.schedules.length }}）</h3>
+          <h3><Trophy :size="16" />竞赛备赛计划（{{ data.schedules.length }}）</h3>
           <PlanTiles :items="schedTiles(data.schedules)" />
         </section>
         <el-empty v-else description="暂无竞赛备赛计划" :image-size="70" class="pv-empty" />
 
-        <!-- 📚 学习日程（紧凑标签点击展开详细进度） -->
+        <!-- 学习日程（紧凑标签点击展开详细进度） -->
         <section v-if="data.studies.length" class="pv-sec">
-          <h3>📚 学习日程（{{ data.studies.length }}）</h3>
+          <h3><BookOpen :size="16" />学习日程（{{ data.studies.length }}）</h3>
           <PlanTiles :items="studyTiles(data.studies)" />
         </section>
         <el-empty v-else description="暂无学习日程" :image-size="70" class="pv-empty" />
 
-        <!-- 🏗️ 参加的小组 -->
+        <!-- 参加的小组 -->
         <section v-if="data.teams.length" class="pv-sec">
-          <h3>🏗️ 参加的项目小组（{{ data.teams.length }}）</h3>
+          <h3><UsersRound :size="16" />参加的项目小组（{{ data.teams.length }}）</h3>
           <div class="team-grid">
             <router-link v-for="t in data.teams" :key="t.id" :to="`/team?team=${t.id}`" class="team-card">
               <div class="tc-top">
                 <b>{{ t.name }}</b>
-                <el-tag v-if="t.is_owner" size="small" type="warning">👑 组长</el-tag>
+                <el-tag v-if="t.is_owner" size="small" type="warning"><Crown :size="11" />组长</el-tag>
               </div>
               <div v-if="t.desc" class="tc-desc">{{ t.desc }}</div>
               <div class="tc-meta">
@@ -276,7 +279,10 @@ onMounted(load);
 <style lang="scss" scoped>
 .profile-page { padding: 20px 24px; max-width: 960px; margin: 0 auto; }
 .need-login { text-align: center; padding: 80px 0;
-  .nl-icon { font-size: 48px; }
+  .nl-icon {
+    display: inline-flex; width: 62px; height: 62px; align-items: center; justify-content: center;
+    border-radius: 17px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border);
+  }
   h2 { margin: 12px 0 6px; }
 }
 .profile-body { min-height: 400px; }
@@ -295,12 +301,12 @@ onMounted(load);
     .pv-username { color: var(--text-2); font-size: 13px; }
   }
   .pv-meta { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
-  .pv-manage { display: inline-block; margin-top: 8px; font-size: 12.5px; color: var(--primary); }
+  .pv-manage { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 12.5px; color: var(--primary); }
   .pv-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 }
 
 .pv-sec { margin-top: 18px;
-  h3 { font-size: 15px; margin: 0 0 10px; }
+  h3 { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 10px; }
 }
 .pv-sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
   h3 { margin: 0; }

@@ -6,35 +6,38 @@
     </el-result>
   </div>
   <div v-else class="pv-wrap ppv-wrap" v-loading="loading">
-    <div class="pv-hero card">
-      <div class="ppv-title">
-        <el-button link @click="$router.push('/purchase')">← 返回采购大厅</el-button>
-        <h2>
-          {{ event?.kind === '项目' ? '📁' : '🏆' }} {{ event?.name || '采购项目' }}
-          <el-tag v-if="event" :type="event.status === 'open' ? 'success' : 'info'" size="small">
-            {{ event.status === 'open' ? '开放申请' : '已关闭' }}
-          </el-tag>
-        </h2>
-        <p class="sub2">{{ event?.description || '暂无项目说明' }}</p>
-        <p class="ppv-meta dim">
-          {{ event?.kind || '' }}
-          <template v-if="event?.myRole"> · 我的身份：{{ event.myRole === 'teacher' ? '老师' : '负责人' }}</template>
-          · 共 {{ requests.length }} 份申请
-        </p>
-      </div>
-      <div class="hero-actions">
-        <el-button type="primary" :disabled="event?.status !== 'open'" @click="createOpen = true">＋ 新建采购申请</el-button>
-      </div>
-    </div>
+    <WebPageHeader
+      :icon="ShoppingCart"
+      eyebrow="PURCHASE PROJECT"
+      :title="event?.name || '采购项目'"
+      :description="event?.description || '项目采购申请、审批与发票管理'"
+      tone="amber"
+      back-to="/purchase"
+      back-label="返回物料采购"
+    >
+      <template #actions>
+        <el-tag v-if="event" :type="event.status === 'open' ? 'success' : 'info'">
+          {{ event.status === 'open' ? '开放申请' : '已关闭' }}
+        </el-tag>
+        <el-button type="primary" :disabled="event?.status !== 'open'" @click="createOpen = true">
+          <Plus :size="15" />新建采购申请
+        </el-button>
+      </template>
+      <template #stats>
+        <span class="ppv-head-meta">{{ event?.kind || '' }}</span>
+        <span v-if="event?.myRole" class="ppv-head-meta">我的身份：{{ event.myRole === 'teacher' ? '老师' : '负责人' }}</span>
+        <span class="ppv-head-meta">{{ requests.length }} 份申请</span>
+      </template>
+    </WebPageHeader>
 
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: tab === 'requests' }" @click="tab = 'requests'">🧾 采购申请</button>
+      <button class="tabchip" :class="{ on: tab === 'requests' }" @click="tab = 'requests'">采购申请</button>
       <button v-if="event?.canApprove" class="tabchip" :class="{ on: tab === 'approve' }" @click="switchTab('approve')">
-        ✅ 审批与状态<i v-if="pendingCount" class="tab-badge">{{ pendingCount }}</i>
+        审批与状态<i v-if="pendingCount" class="tab-badge">{{ pendingCount }}</i>
       </button>
-      <button v-if="canStats" class="tabchip" :class="{ on: tab === 'stats' }" @click="switchTab('stats')">📊 金额统计</button>
+      <button v-if="canStats" class="tabchip" :class="{ on: tab === 'stats' }" @click="switchTab('stats')">金额统计</button>
       <button v-if="event?.canManage || event?.canSettings" class="tabchip" :class="{ on: tab === 'settings' }"
-        @click="switchTab('settings')">⚙️ 项目设置</button>
+        @click="switchTab('settings')">项目设置</button>
     </div>
 
     <div v-show="tab === 'requests'" class="card">
@@ -136,7 +139,7 @@
         <el-form label-position="top" class="setting-form">
           <el-form-item label="名称"><el-input v-model="settings.name" maxlength="40" show-word-limit /></el-form-item>
           <el-form-item label="类型">
-            <el-radio-group v-model="settings.kind"><el-radio value="比赛">🏆 比赛</el-radio><el-radio value="项目">📁 项目</el-radio></el-radio-group>
+            <el-radio-group v-model="settings.kind"><el-radio value="比赛">比赛</el-radio><el-radio value="项目">项目</el-radio></el-radio-group>
           </el-form-item>
           <el-form-item label="说明"><el-input v-model="settings.description" type="textarea" :rows="3" maxlength="500" show-word-limit /></el-form-item>
           <el-form-item label="项目状态">
@@ -151,7 +154,7 @@
         <div class="approver-list">
           <span v-for="a in approvers" :key="a.user_id" class="approver-chip">
             <el-tag size="small" :type="a.role === 'teacher' ? 'warning' : 'primary'">{{ a.role === 'teacher' ? '老师' : '负责人' }}</el-tag>
-            {{ displayName(a) }}<i v-if="a.is_creator">👑</i>
+            {{ displayName(a) }}<UserRound v-if="a.is_creator" :size="13" aria-label="建档者" />
             <el-button v-if="!a.is_creator" link type="danger" size="small" @click="removeApprover(a)">移除</el-button>
           </span>
         </div>
@@ -179,12 +182,14 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Plus, ShoppingCart, UserRound } from '@lucide/vue';
 import auth from '../../auth.js';
 import { api } from '../../api.js';
 import { displayName } from '../../utils/displayName.js';
 import AuthView from '../AuthView.vue';
 import RequestFormDialog from './RequestFormDialog.vue';
 import RequestDetailDialog from './RequestDetailDialog.vue';
+import WebPageHeader from '../common/WebPageHeader.vue';
 
 const route = useRoute();
 const STATUS_ZH = { pending: '待审批', approved: '待传发票', invoiced: '已传发票', rejected: '已驳回' };
@@ -314,7 +319,8 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
-.ppv-wrap { max-width: 1060px; margin: 0 auto; padding-bottom: 20px; }
+.ppv-head-meta { color: var(--text-2); font-size: 12px; }
+.ppv-wrap { width: 100%; max-width: none; margin: 0; padding-bottom: 20px; }
 .ppv-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .ppv-title h2 { margin: 6px 0 8px; font-size: 20px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ppv-meta { margin: 8px 0 0; }

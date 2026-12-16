@@ -29,11 +29,11 @@
       <!-- 资源 -->
       <el-form-item label="选择资源" required>
         <el-select v-model="f.resource_id" style="width: 100%" placeholder="选择要预约的资源">
-          <el-option-group label="🏢 空间资源（同时段独占）">
+          <el-option-group label="空间资源（同时段独占）">
             <el-option v-for="r in spaceResources" :key="r.id" :value="r.id"
               :label="`${r.name}（容量 ${r.capacity} 人 · ${MODE_ZH[r.approve_mode]}${r.location ? ' · ' + r.location : ''}）`" />
           </el-option-group>
-          <el-option-group label="📦 物品资源（按库存共享）">
+          <el-option-group label="物品资源（按库存共享）">
             <el-option v-for="r in itemResources" :key="r.id" :value="r.id"
               :label="`${r.name}（可用 ${r.available_qty} ${r.unit || '件'} · ${MODE_ZH[r.approve_mode]}）`" />
           </el-option-group>
@@ -42,7 +42,7 @@
 
       <el-form-item v-if="resource && resource.is_space" label="参与人数（含本人）">
         <el-tag size="large" :type="headcount > resource.capacity ? 'danger' : 'info'">
-          👥 {{ headcount }} / {{ resource.capacity }} 人
+          <UsersRound :size="13" />{{ headcount }} / {{ resource.capacity }} 人
         </el-tag>
         <span v-if="headcount > resource.capacity" class="bd-err">超过容量，请减少参与人</span>
       </el-form-item>
@@ -67,7 +67,7 @@
       <el-form-item v-if="f.source === 'multi' && f.multiKind === 'team'" label="选择我创建的组队">
         <el-select v-model="f.team_id" style="width: 100%" placeholder="仅可选择自己担任队长的组队">
           <el-option v-for="t in myTeams" :key="t.id" :value="t.id"
-            :label="`👥 ${t.name}（${t.members.length} 名队员）`" />
+            :label="`${t.name}（${t.members.length} 名队员）`" />
         </el-select>
         <div v-if="selectedTeam" class="bd-chips">
           <el-tag size="small" type="success">{{ displayName(auth.user) }}（队长）</el-tag>
@@ -96,7 +96,7 @@
 
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">提交预约</el-button>
+      <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit"><Check :size="15" />提交预约</el-button>
     </template>
   </el-dialog>
 </template>
@@ -104,6 +104,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Check, UsersRound } from '@lucide/vue';
 import auth from '../../auth.js';
 import { api } from '../../api.js';
 import { displayName } from '../../utils/displayName.js';

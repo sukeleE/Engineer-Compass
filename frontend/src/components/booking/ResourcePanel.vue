@@ -2,15 +2,15 @@
   <div class="rp-wrap">
     <div class="rp-bar">
       <el-input v-model="keyword" size="small" clearable class="rp-search"
-        placeholder="🔍 搜索资源名 / 位置 / 规格 / 分组" />
+        placeholder="搜索资源名 / 位置 / 规格 / 分组" />
       <span v-if="kwNorm" class="rp-hit dim">匹配 {{ filteredResources.length }} 项</span>
       <template v-if="project.canManage">
         <el-dropdown split-button type="primary" size="small" @click="formOpen = true" @command="handleAddCommand">
           ＋ 添加资源
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="manual">✍️ 手动添加</el-dropdown-item>
-              <el-dropdown-item command="import">📥 导入表格（AI 自动识别/多工作表分组）</el-dropdown-item>
+              <el-dropdown-item command="manual">手动添加</el-dropdown-item>
+              <el-dropdown-item command="import">导入表格（AI 自动识别/多工作表分组）</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -26,19 +26,19 @@
         :description="kwNorm ? `没有匹配「${keyword.trim()}」的资源` : '暂无资源'" :image-size="90" />
       <div v-for="grp in resourceGroups" :key="grp.name || 'ungrouped'" class="rp-group">
         <h4>
-          <span class="rp-gicon">🗂️</span>{{ grp.label }}
+          <span class="rp-gicon"><FolderKanban :size="15" /></span>{{ grp.label }}
           <span class="rp-gcount">{{ grp.list.length }}</span>
           <el-button v-if="project.canManage && grp.name && grp.list.some((r) => !r.is_space)"
             link type="primary" size="small" @click="openGroupNature(grp)">
-            ⚙️ 设置性质
+            <Settings :size="13" />设置性质
           </el-button>
           <el-button v-if="project.canManage && grp.name" link type="primary" size="small" @click="renameGroup(grp)">
-            ✏️ 重命名分组
+            <Pencil :size="13" />重命名分组
           </el-button>
         </h4>
         <template v-for="kg in grp.kindGroups" :key="kg.key">
           <div v-if="kg.list.length" class="rp-kindline">
-            <span class="rp-gicon">{{ kg.icon }}</span>{{ kg.label }}
+            <span class="rp-gicon"><Building2 v-if="kg.key === 'space'" :size="15" /><Package v-else :size="15" /></span>{{ kg.label }}
             <span class="rp-gcount">{{ kg.list.length }}</span>
           </div>
           <div v-if="kg.list.length" class="rp-cards">
@@ -56,16 +56,16 @@
               </div>
               <div class="rs-meta">
                 <template v-if="r.is_space">
-                  <span>👥 容量 {{ r.capacity }} 人</span>
-                  <span v-if="r.location">📍 {{ r.location }}</span>
-                  <span v-for="e in r.params?.equipment" :key="e" class="rs-tag">🛠 {{ e }}</span>
+                  <span><UsersRound :size="13" />容量 {{ r.capacity }} 人</span>
+                  <span v-if="r.location"><MapPin :size="13" />{{ r.location }}</span>
+                  <span v-for="e in r.params?.equipment" :key="e" class="rs-tag"><Wrench :size="12" />{{ e }}</span>
                 </template>
                 <template v-else>
-                  <span>📦 总库存 {{ r.quantity }} {{ r.unit }}</span>
+                  <span><Package :size="13" />总库存 {{ r.quantity }} {{ r.unit }}</span>
                   <span v-if="r.consumed_qty">已使用 {{ r.consumed_qty }} {{ r.unit }}</span>
                   <span>可用 {{ r.available_qty }} {{ r.unit }}</span>
-                  <span v-if="r.spec">📐 {{ r.spec }}</span>
-                  <span v-if="r.location">📍 {{ r.location }}</span>
+                  <span v-if="r.spec"><Ruler :size="13" />{{ r.spec }}</span>
+                  <span v-if="r.location"><MapPin :size="13" />{{ r.location }}</span>
                 </template>
               </div>
               <div v-if="r.status === 'active' && project.status === 'open'" class="rs-book-actions">
@@ -110,11 +110,11 @@
       <div class="use-choice-list">
         <button type="button" class="use-choice" :disabled="!usageChoiceRes?.allow_temporary || !usageChoiceRes?.available_qty"
           @click="chooseTemporary">
-          <b>⚡ 临时借用</b>
+          <b><Zap :size="16" />临时借用</b>
           <span>{{ usageChoiceRes?.allow_temporary ? '立即开始使用，使用完成后登记归还' : '管理员已关闭该资源的临时借用' }}</span>
         </button>
         <button type="button" class="use-choice" @click="chooseReservation">
-          <b>🗓 预约使用</b>
+          <b><CalendarDays :size="16" />预约使用</b>
           <span>选择日期和时段后提交预约</span>
         </button>
       </div>
@@ -220,6 +220,10 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  Building2, CalendarDays, FolderKanban, MapPin, Package, Pencil, Ruler, Settings, UsersRound,
+  Wrench, Zap,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import { KINDS, MODE_ZH } from '../../utils/booking.js';
 import ResourceFormDialog from './ResourceFormDialog.vue';
@@ -520,12 +524,12 @@ defineExpose({ reload: load });
 .rp-group { margin-bottom: 18px;
   h4 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 }
-.rp-gicon { font-size: 16px; }
+.rp-gicon { display: inline-flex; align-items: center; color: var(--text-3); }
 .rp-gcount { font-size: 12px; color: var(--text-3); font-weight: 400; }
 .rp-kindline {
   display: flex; align-items: center; gap: 6px;
   font-size: 12.5px; color: var(--text-3); margin: 8px 0 6px;
-  .rp-gicon { font-size: 14px; }
+  .rp-gicon { color: var(--text-3); }
 }
 .rp-empty { font-size: 12.5px; margin: 0 0 6px; }
 .rp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
@@ -541,7 +545,9 @@ defineExpose({ reload: load });
   width: 100%; aspect-ratio: 16 / 8; object-fit: cover; border-radius: 8px;
   border: 1px solid var(--border-2); cursor: zoom-in; background: var(--surface-2);
 }
-.rs-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-2); }
+.rs-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-2);
+  > span { display: inline-flex; align-items: center; gap: 4px; }
+}
 .rs-book-actions { display: flex; gap: 8px; }
 .use-choice-tip { margin: 0 0 12px; color: var(--text-3); font-size: 13px; }
 .use-choice-list { display: grid; gap: 10px; }
@@ -549,7 +555,7 @@ defineExpose({ reload: load });
   width: 100%; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg);
   padding: 14px 16px; text-align: left; cursor: pointer; color: var(--text);
   display: flex; flex-direction: column; gap: 5px;
-  b { font-size: 15px; }
+  b { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
   span { font-size: 12.5px; color: var(--text-3); }
   &:hover:not(:disabled) { border-color: var(--primary); background: var(--primary-tint); }
   &:disabled { cursor: not-allowed; opacity: .52; }

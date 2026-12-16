@@ -4,6 +4,11 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  Award, BarChart3, CalendarDays, CircleCheck, CircleX, Clock3, Crown, Download,
+  Feather, FileText, FolderOpen, History, Import, MessageCircle, MessageSquareText,
+  Paperclip, Pencil, Pin, RadioTower, RefreshCw, Star, UserRound, UsersRound,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { openImage } from '../../utils/imageViewer.js';
@@ -439,9 +444,8 @@ async function openReport(preset = {}) {
   }
 }
 function reportTargetChipLabel(t) {
-  if (t.kind === 'free') return '✍️ 自由汇报';
-  const icon = t.existingLog ? '✅' : ((t.overdue || t.status === 'late_window') ? '⏰' : '📌');
-  return `${icon} ${t.schedule.title} · ${t.period_key}`;
+  if (t.kind === 'free') return '自由汇报';
+  return `${t.schedule.title} · ${t.period_key}`;
 }
 function reportPeriodRange(t) {
   return t.period_start ? `${t.period_start} 至 ${t.period_end}` : '';
@@ -537,7 +541,7 @@ async function onReportFeishuPicked({ document_id } = {}) {
     } else {
       unifiedHtml.value = html;
     }
-    ElMessage.success(r.title ? `已读取「${r.title}」` : '✅ 已读取飞书文档内容');
+    ElMessage.success(r.title ? `已读取「${r.title}」` : '已读取飞书文档内容');
   } catch (e) { ElMessage.error(e.message); }
 }
 async function ensureUnifiedFreeLog() {
@@ -583,7 +587,7 @@ async function unifiedFeishuSync() {
   feishuBusy.value = true;
   try {
     const r = await api.feishuBizSync('progress_log', t.existingLog.id);
-    ElMessage.success(r.message || '✅ 已从飞书同步');
+    ElMessage.success(r.message || '已从飞书同步');
     await reload();
     const fresh = logs.value.find((x) => Number(x.id) === Number(t.existingLog.id));
     if (fresh) {
@@ -770,7 +774,7 @@ const boardRoleFilters = computed(() => {
   const noRoleCount = all.filter((m) => !m.is_owner && !(m.role_ids?.length || m.role_names?.length)).length;
   return [
     { value: '', label: '全部', count: all.length || board.value?.members?.length || 0 },
-    { value: 'owner', label: '👑 组长', count: all.filter((m) => m.is_owner).length },
+    { value: 'owner', label: '组长', count: all.filter((m) => m.is_owner).length },
     ...(board.value?.roles || []).map((r) => ({
       value: String(r.id), label: r.name, count: all.filter((m) => hasRole(m, r)).length,
     })),
@@ -1022,7 +1026,7 @@ async function onDescPicked({ document_id }) {
   try {
     const r = await api.feishuDocContent(document_id, 'html');
     descText.value = htmlToText(r.content);
-    ElMessage.success(r.title ? `已读取「${r.title}」` : '✅ 已读取文档内容');
+    ElMessage.success(r.title ? `已读取「${r.title}」` : '已读取文档内容');
   } catch (e) { ElMessage.error(e.message); }
 }
 async function saveDesc() {
@@ -1079,7 +1083,7 @@ async function feishuSyncLog() {
   feishuBusy.value = true;
   try {
     const r = await api.feishuBizSync('progress_log', pid);
-    ElMessage.success(r.message || '✅ 已从飞书同步');
+    ElMessage.success(r.message || '已从飞书同步');
     await reload();
   } catch (e) { ElMessage.error(e.message); }
   finally { feishuBusy.value = false; }
@@ -1128,7 +1132,7 @@ reload().catch((e) => ElMessage.error(e.message));
       <div class="tp-overall">
         <div class="tp-label">小组整体进度</div>
         <el-progress :percentage="overall" :stroke-width="12" :format="() => `${overall}%`" style="flex:1" />
-        <el-button v-if="perms.progress" type="primary" :loading="unifiedLoading" @click="openReport()">✍️ 写汇报</el-button>
+        <el-button v-if="perms.progress" type="primary" :loading="unifiedLoading" @click="openReport()"><Pencil :size="15" />写汇报</el-button>
       </div>
     </div>
 
@@ -1136,7 +1140,12 @@ reload().catch((e) => ElMessage.error(e.message));
     <div v-if="myDues.length" class="ci-due">
       <div v-for="d in visibleDues" :key="d.schedule.id + '-' + d.period_key + (d.overdue ? '-ov' : '')" class="due-card" :class="d.status">
         <div class="due-main">
-          <span class="due-icon">{{ d.status === 'submitted' ? '✅' : (d.status === 'missed' ? '⛔' : (d.status === 'late_window' ? '⏰' : '📌')) }}</span>
+          <span class="due-icon">
+            <CircleCheck v-if="d.status === 'submitted'" :size="18" />
+            <CircleX v-else-if="d.status === 'missed'" :size="18" />
+            <Clock3 v-else-if="d.status === 'late_window'" :size="18" />
+            <Pin v-else :size="18" />
+          </span>
           <div class="due-text">
             <b>{{ d.schedule.title }}<el-tag v-if="d.overdue" size="small" type="warning" effect="plain">补交</el-tag></b>
             <span class="due-sub">
@@ -1150,7 +1159,7 @@ reload().catch((e) => ElMessage.error(e.message));
           </div>
         </div>
         <div class="due-actions">
-          <el-tag v-if="d.status === 'submitted' && d.log?.score" size="small" type="warning">⭐ {{ d.log.score }} 分</el-tag>
+          <el-tag v-if="d.status === 'submitted' && d.log?.score" size="small" type="warning"><Star :size="11" />{{ d.log.score }} 分</el-tag>
           <el-button v-if="perms.progress && d.status !== 'missed'" size="small" :type="d.status === 'submitted' ? 'default' : 'primary'"
             @click="openReport({ due: d })">{{ d.status === 'submitted' ? '查看/修改' : (d.status === 'late_window' ? '去补交' : '写汇报') }}</el-button>
         </div>
@@ -1160,7 +1169,7 @@ reload().catch((e) => ElMessage.error(e.message));
     </div>
 
     <!-- 统一汇报弹窗：系统自动分流到当前打卡或自由汇报，飞书只作为内容来源/高级工具 -->
-    <el-dialog v-model="unifiedDlg" title="✍️ 写汇报" width="720px" top="4vh" class="editor-dlg"
+    <el-dialog v-model="unifiedDlg" title="写汇报" width="720px" top="4vh" class="editor-dlg"
       :close-on-click-modal="false" append-to-body>
       <div v-if="activeReportTarget" class="ur-panel">
         <div v-if="reportTargets.length > 1" class="ur-targets">
@@ -1189,26 +1198,26 @@ reload().catch((e) => ElMessage.error(e.message));
           {{ reportStatusText(activeReportTarget) }}
         </div>
         <div v-if="feishuOpened" class="rp-feishu-open">
-          ✅ 已在飞书打开该文档 — 在飞书写完后点「更多 → 从飞书同步」更新到这里
+          <CircleCheck :size="15" />已在飞书打开该文档，在飞书写完后点「更多 → 从飞书同步」更新到这里
         </div>
 
         <LiteEditor v-model="unifiedHtml" placeholder="这次做了什么？卡在哪？下一步？（可直接粘贴图片）" />
         <div class="rp-tools">
           <input ref="unifiedFileInput" type="file" multiple hidden @change="pickAtts" />
-          <el-button size="small" @click="unifiedFileInput.click()">📎 附件（图片/音频/视频/文件）</el-button>
-          <el-button size="small" plain @click="resPickDlg = true">📁 我的资源</el-button>
+          <el-button size="small" @click="unifiedFileInput.click()"><Paperclip :size="14" />附件（图片/音频/视频/文件）</el-button>
+          <el-button size="small" plain @click="resPickDlg = true"><FolderOpen :size="14" />我的资源</el-button>
           <ResourcePicker v-model="resPickDlg" @pick="onResourcePick" />
-          <el-button size="small" plain @click="reportImpDlg = true">📥 从飞书导入</el-button>
+          <el-button size="small" plain @click="reportImpDlg = true"><Import :size="14" />从飞书导入</el-button>
           <el-dropdown trigger="click" @command="onUnifiedMore">
             <el-button size="small" plain>更多 ▾</el-button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="feishu-edit" :disabled="activeReportTarget.kind !== 'free'">
-                  📄 在飞书编辑{{ activeReportTarget.kind !== 'free' ? '（周期汇报暂不支持）' : '' }}
+                  <FileText :size="14" />在飞书编辑{{ activeReportTarget.kind !== 'free' ? '（周期汇报暂不支持）' : '' }}
                 </el-dropdown-item>
                 <el-dropdown-item command="feishu-sync"
                   :disabled="activeReportTarget.kind !== 'free' || !activeReportTarget.existingLog">
-                  🔄 从飞书同步
+                  <RefreshCw :size="14" />从飞书同步
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -1326,7 +1335,7 @@ reload().catch((e) => ElMessage.error(e.message));
             </button>
           </div>
           <el-button size="small" type="primary" plain :loading="boardExporting" @click="exportBoardRole">
-            ⬇ 导出当前角色 ZIP
+            <Download :size="14" />导出当前角色 ZIP
           </el-button>
           <span class="bf-count">已交 {{ board.submitted_total }} 格 / 共 {{ board.members.length * board.periods.length }} 格</span>
         </div>
@@ -1340,7 +1349,7 @@ reload().catch((e) => ElMessage.error(e.message));
               </span>
               <b class="bm-name">{{ boardName(m) }}</b>
               <span class="bm-role">
-                <template v-if="m.is_owner">👑 组长</template>
+                <template v-if="m.is_owner"><Crown :size="11" />组长</template>
                 <template v-else-if="m.role_names?.length">
                   {{ m.role_names[0] }}<em v-if="m.role_names.length > 1"> +{{ m.role_names.length - 1 }}</em>
                 </template>
@@ -1348,7 +1357,7 @@ reload().catch((e) => ElMessage.error(e.message));
               </span>
               <span class="bm-current" :class="boardCurrentCell(m)?.state">
                 本期 · {{ boardCellText[boardCurrentCell(m)?.state] || '?' }} {{ boardStateName[boardCurrentCell(m)?.state] || '' }}
-                <i v-if="boardCurrentCell(m)?.featured">🏅</i>
+                <i v-if="boardCurrentCell(m)?.featured" title="优秀汇报"><Award :size="12" /></i>
               </span>
               <span class="bm-dots" :title="`准时 ${boardCount(m,'on')} / 迟交 ${boardCount(m,'late')} / 缺 ${boardCount(m,'miss')}`">
                 <i v-for="c in m.cells" :key="c.key" :class="c.state" :title="c.label"></i>
@@ -1359,10 +1368,10 @@ reload().catch((e) => ElMessage.error(e.message));
           <div v-if="!board.members.length" class="b-empty">该角色下暂无成员</div>
         </div>
         <div class="board-legend">
-          <el-tag size="small" type="success" effect="dark">✓ 准时</el-tag>
-          <el-tag size="small" type="warning" effect="dark">迟 迟交</el-tag>
-          <el-tag size="small" type="danger" effect="dark">缺 未交</el-tag>
-          <el-tag size="small" type="info" effect="plain">待 待提交</el-tag>
+          <el-tag size="small" type="success" effect="dark"><CircleCheck :size="11" />准时</el-tag>
+          <el-tag size="small" type="warning" effect="dark"><Clock3 :size="11" />迟交</el-tag>
+          <el-tag size="small" type="danger" effect="dark"><CircleX :size="11" />未交</el-tag>
+          <el-tag size="small" type="info" effect="plain"><Clock3 :size="11" />待提交</el-tag>
         </div>
       </div>
     </el-dialog>
@@ -1379,7 +1388,7 @@ reload().catch((e) => ElMessage.error(e.message));
           <div class="bmd-title">
             <div class="bmd-name-line">
               <b>{{ boardName(selectedBoardMember) }}</b>
-              <el-tag v-if="selectedBoardMember.is_owner" size="small" type="warning">👑 组长</el-tag>
+              <el-tag v-if="selectedBoardMember.is_owner" size="small" type="warning"><Crown :size="11" />组长</el-tag>
               <el-tag v-if="Number(selectedBoardMember.id) === Number(props.me.user_id)" size="small" type="info" effect="plain">我</el-tag>
             </div>
             <div class="bmd-roles">
@@ -1405,7 +1414,7 @@ reload().catch((e) => ElMessage.error(e.message));
               <el-tag size="small" :type="boardCellType[row.state]" effect="row.state === 'wait' ? 'plain' : 'dark'">
                 {{ boardStateName[row.state] }}
               </el-tag>
-              <el-tag v-if="row.featured" size="small" type="warning" effect="plain">🏅 优秀</el-tag>
+              <el-tag v-if="row.featured" size="small" type="warning" effect="plain"><Award :size="11" />优秀</el-tag>
             </div>
             <div class="bmd-period-sub">
               <template v-if="row.log_id">
@@ -1419,10 +1428,10 @@ reload().catch((e) => ElMessage.error(e.message));
             </div>
             <div v-if="row.log" class="bmd-report">
               <div class="bmd-report-head">
-                <el-tag v-if="row.log.featured" size="small" type="danger" effect="dark">🏅 优秀</el-tag>
-                <el-tag v-if="row.log.feishu_url" size="small" effect="plain">🪶 已关联飞书</el-tag>
+                <el-tag v-if="row.log.featured" size="small" type="danger" effect="dark"><Award :size="11" />优秀</el-tag>
+                <el-tag v-if="row.log.feishu_url" size="small" effect="plain"><Feather :size="11" />已关联飞书</el-tag>
                 <el-button v-if="Number(selectedBoardMember.id) === Number(props.me.user_id) || props.perms.task"
-                  size="small" text type="primary" @click="openBoardLog(row)">✏️ 修改汇报</el-button>
+                  size="small" text type="primary" @click="openBoardLog(row)"><Pencil :size="13" />修改汇报</el-button>
               </div>
               <div v-if="row.log.content" class="log-rich" v-html="row.log.content" @click="(e) => onRichClick(e, row.log)"></div>
               <div v-if="row.log.schedule_id && !htmlToText(row.log.content) && row.log.attachments?.length" class="ci-att-report-note">
@@ -1433,7 +1442,7 @@ reload().catch((e) => ElMessage.error(e.message));
               <div v-if="row.log.schedule_id" class="ci-review">
                 <template v-if="perms.task">
                   <el-rate :model-value="row.log.score || 0" :max="5" size="small" @change="(v) => reviewScore(row.log, v)" />
-                  <el-button size="small" text @click="reviewComment(row.log)">💬 评语</el-button>
+                  <el-button size="small" text @click="reviewComment(row.log)"><MessageCircle :size="13" />评语</el-button>
                   <el-button size="small" text :type="row.log.featured ? 'danger' : 'default'"
                     @click="reviewToggleFeatured(row.log)">{{ row.log.featured ? '取消优秀' : '选为优秀' }}</el-button>
                 </template>
@@ -1449,9 +1458,9 @@ reload().catch((e) => ElMessage.error(e.message));
     </el-dialog>
 
     <!-- 任务说明编辑弹窗（纯文本；可从飞书文档导入，HTML 转纯文本） -->
-    <el-dialog v-model="descDlg" title="✏️ 编辑任务说明" width="480px" top="18vh" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="descDlg" title="编辑任务说明" width="480px" top="18vh" append-to-body :close-on-click-modal="false">
       <div class="rp-feishu">
-        <el-button size="small" plain @click="descImpDlg = true">📥 从飞书导入</el-button>
+        <el-button size="small" plain @click="descImpDlg = true"><Import :size="14" />从飞书导入</el-button>
       </div>
       <el-input v-model="descText" type="textarea" :rows="4" placeholder="任务说明（纯文本，导入的飞书文档会自动转为文本）" />
       <template #footer>
@@ -1468,9 +1477,9 @@ reload().catch((e) => ElMessage.error(e.message));
     <!-- 任务列表 -->
     <div class="tp-tasks">
       <div class="tp-tools">
-        <h4>📌 任务看板（{{ tasks.length }}）</h4>
+        <h4><Pin :size="16" />任务看板（{{ tasks.length }}）</h4>
         <el-button v-if="perms.task" size="small" type="primary" plain @click="showNew = !showNew">
-          {{ showNew ? '收起' : '＋ 新建任务' }}
+          <span>＋ {{ showNew ? '收起' : '新建任务' }}</span>
         </el-button>
       </div>
 
@@ -1493,12 +1502,12 @@ reload().catch((e) => ElMessage.error(e.message));
         </div>
         <div v-if="t.desc" class="tc-desc">
           {{ t.desc }}
-          <el-button v-if="canEditTask(t)" size="small" text type="primary" class="desc-edit" @click="openDesc(t)">✏️</el-button>
+          <el-button v-if="canEditTask(t)" size="small" text type="primary" class="desc-edit" title="编辑任务说明" @click="openDesc(t)"><Pencil :size="13" /></el-button>
         </div>
-        <div v-else-if="canEditTask(t)" class="tc-desc"><el-button size="small" text type="primary" @click="openDesc(t)">✏️ 添加说明</el-button></div>
+        <div v-else-if="canEditTask(t)" class="tc-desc"><el-button size="small" text type="primary" @click="openDesc(t)"><Pencil :size="13" />添加说明</el-button></div>
         <div class="tc-meta">
-          <span v-if="t.assignee_name">👤 {{ memberName(t, 'assignee_name') }}</span>
-          <span v-if="t.deadline">⏰ {{ t.deadline }}</span>
+          <span v-if="t.assignee_name"><UserRound :size="13" />{{ memberName(t, 'assignee_name') }}</span>
+          <span v-if="t.deadline"><Clock3 :size="13" />{{ t.deadline }}</span>
           <span class="tc-date">创建 {{ fmtDateOnly(t.create_time) }}</span>
         </div>
         <div class="tc-progress">
@@ -1519,15 +1528,15 @@ reload().catch((e) => ElMessage.error(e.message));
     <div class="ci-sec">
       <div class="tp-tools">
         <h4>
-          🗓️ 打卡任务（{{ visibleSchedules.length }}<template v-if="scheduleTotal > visibleSchedules.length"> / {{ scheduleTotal }}</template>）
+          <CalendarDays :size="16" />打卡任务（{{ visibleSchedules.length }}<template v-if="scheduleTotal > visibleSchedules.length"> / {{ scheduleTotal }}</template>）
           <span v-if="checkinRefreshing || scheduleLoadingMore" class="ci-sync">后台同步中</span>
         </h4>
-        <el-button v-if="perms.task" size="small" type="primary" plain @click="openSchedCreate">＋ 新建打卡任务</el-button>
+        <el-button v-if="perms.task" size="small" type="primary" plain @click="openSchedCreate"><span>＋ 新建打卡任务</span></el-button>
       </div>
       <div v-if="checkinStatus === 'loading' && !schedules.length" class="tp-empty">打卡任务加载中…</div>
       <div v-else-if="checkinStatus === 'error' && !schedules.length" class="tp-empty checkin-retry">
         <span>打卡数据加载失败（网络波动或服务暂不可用），历史打卡不会丢失</span>
-        <el-button link type="primary" size="small" @click="retryCheckin">🔄 点击重试</el-button>
+        <el-button link type="primary" size="small" @click="retryCheckin"><RefreshCw :size="13" />点击重试</el-button>
       </div>
       <div v-else-if="!schedules.length" class="tp-empty">还没有打卡任务 — 有「任务管理」权限的成员可建每日/每周打卡或定时汇报</div>
       <div v-for="s in visibleSchedules" :key="s.id" class="ci-card">
@@ -1542,7 +1551,7 @@ reload().catch((e) => ElMessage.error(e.message));
           </el-tag>
           <span class="ci-freq">{{ schedFreqText(s) }}</span>
           <span class="spacer" style="margin-left:auto"></span>
-          <el-button size="small" text @click="openBoard(s)">📊 看板</el-button>
+          <el-button size="small" text @click="openBoard(s)"><BarChart3 :size="13" />看板</el-button>
           <el-button v-if="perms.task" size="small" text type="primary" @click="openSchedEdit(s)">设置</el-button>
           <el-button v-if="perms.task" size="small" text type="danger" @click="removeSched(s)">删除</el-button>
         </div>
@@ -1559,9 +1568,9 @@ reload().catch((e) => ElMessage.error(e.message));
       <div class="tp-tools">
         <h4>
           <template v-if="featuredGroups.head && !featuredGroups.head.isFallback">
-            🏅 当期优秀汇报<template v-if="featuredGroups.currentKey !== 'unknown'"> · {{ weekRangeLabel(featuredGroups.currentKey) }}</template>（{{ featuredGroups.head.items.length }}）
+            <Award :size="16" />当期优秀汇报<template v-if="featuredGroups.currentKey !== 'unknown'"> · {{ weekRangeLabel(featuredGroups.currentKey) }}</template>（{{ featuredGroups.head.items.length }}）
           </template>
-          <template v-else-if="featuredGroups.head">🏅 最新优秀汇报 · {{ featuredGroups.head.label }}（{{ featuredGroups.head.items.length }}）</template>
+          <template v-else-if="featuredGroups.head"><Award :size="16" />最新优秀汇报 · {{ featuredGroups.head.label }}（{{ featuredGroups.head.items.length }}）</template>
         </h4>
       </div>
       <!-- 本期暂无优秀：回退常显最新一期往期，并明确标注来源期，避免误认为本期 -->
@@ -1572,7 +1581,7 @@ reload().catch((e) => ElMessage.error(e.message));
             <span class="lb-avatar" v-if="f.avatar"><img :src="f.avatar" alt="" /></span>
             <span class="lb-avatar no-img" v-else>{{ (memberName(f) || '?').slice(0, 1) }}</span>
             <b class="u-link" @click="toProfile(f)">{{ memberName(f) }}</b>
-            <el-tag size="small" type="warning" effect="dark">⭐ {{ f.score || '—' }}</el-tag>
+            <el-tag size="small" type="warning" effect="dark"><Star :size="11" />{{ f.score || '—' }}</el-tag>
             <el-tag size="small" effect="plain" v-if="f.schedule_title">{{ f.schedule_title }}</el-tag>
             <span class="ft-date">{{ fmtShort(f.create_time) }}</span>
           </div>
@@ -1589,19 +1598,19 @@ reload().catch((e) => ElMessage.error(e.message));
       <template v-if="featuredGroups.pastPeriods.length">
         <div class="ft-collapse-head" @click="pastFtOpen = !pastFtOpen">
           <span class="ft-arrow" :class="{ open: pastFtOpen }">▾</span>
-          <b>📚 往期优秀汇报（{{ featuredGroups.pastPeriods.length }} 期 · {{ featuredPastCount }} 份）</b>
+          <b><History :size="15" />往期优秀汇报（{{ featuredGroups.pastPeriods.length }} 期 · {{ featuredPastCount }} 份）</b>
           <span class="ft-collapse-hint">{{ pastFtOpen ? '收起' : '展开' }}</span>
         </div>
         <div class="ft-past" v-if="pastFtOpen">
           <div v-for="p in featuredGroups.pastPeriods" :key="p.key" class="ft-past-period">
-            <div class="ft-period">📅 {{ p.label }}<span class="ft-period-count">（{{ p.items.length }} 份）</span></div>
+            <div class="ft-period"><CalendarDays :size="14" />{{ p.label }}<span class="ft-period-count">（{{ p.items.length }} 份）</span></div>
             <div class="ft-grid">
               <div v-for="f in p.items" :key="f.id" class="ft-card">
           <div class="ft-head">
             <span class="lb-avatar" v-if="f.avatar"><img :src="f.avatar" alt="" /></span>
             <span class="lb-avatar no-img" v-else>{{ (memberName(f) || '?').slice(0, 1) }}</span>
             <b class="u-link" @click="toProfile(f)">{{ memberName(f) }}</b>
-            <el-tag size="small" type="warning" effect="dark">⭐ {{ f.score || '—' }}</el-tag>
+            <el-tag size="small" type="warning" effect="dark"><Star :size="11" />{{ f.score || '—' }}</el-tag>
             <el-tag size="small" effect="plain" v-if="f.schedule_title">{{ f.schedule_title }}</el-tag>
             <span class="ft-date">{{ fmtShort(f.create_time) }}</span>
           </div>
@@ -1621,20 +1630,20 @@ reload().catch((e) => ElMessage.error(e.message));
 
     <!-- 进度汇报时间线 -->
     <div class="tp-logs">
-      <h4>🗣️ 成员进度汇报</h4>
+      <h4><MessageSquareText :size="16" />成员进度汇报</h4>
       <!-- 直跳横幅：主按钮「编写汇报」进飞书后，本站唯一的同步/导入入口（弹窗需点「✏️ 修改」才有） -->
       <div v-if="lastLog" class="rp-banner">
-        <span>🪶 最近从飞书编写：</span>
-        <a :href="lastLog.url" target="_blank" rel="noopener">📄 在飞书打开 →</a>
-        <el-button size="small" :loading="feishuBusy" @click="feishuSyncLog">🔄 从飞书同步</el-button>
-        <el-button size="small" @click="impDlg = true">📥 从飞书导入</el-button>
-        <el-button size="small" text class="banner-close" @click="lastLog = null">✕</el-button>
+        <span><Feather :size="13" />最近从飞书编写：</span>
+        <a :href="lastLog.url" target="_blank" rel="noopener"><FileText :size="13" />在飞书打开</a>
+        <el-button size="small" :loading="feishuBusy" @click="feishuSyncLog"><RefreshCw :size="13" />从飞书同步</el-button>
+        <el-button size="small" @click="impDlg = true"><Import :size="13" />从飞书导入</el-button>
+        <el-button size="small" text class="banner-close" aria-label="关闭横幅" @click="lastLog = null"><CircleX :size="14" /></el-button>
       </div>
       <template v-if="logs.length">
         <div v-for="g in logGroups" :key="g.key" class="week-group" :class="{ open: weekOpen(g) }">
           <div class="week-head" :class="{ static: !g.collapsible }" @click="g.collapsible && toggleWeek(g.key)">
             <span v-if="g.collapsible" class="week-arrow">▾</span>
-            <span class="week-title">{{ g.free ? '✍️ 自由汇报' : '📅 ' + g.label }}</span>
+            <span class="week-title"><Pencil v-if="g.free" :size="13" /><CalendarDays v-else :size="13" />{{ g.free ? '自由汇报' : g.label }}</span>
             <span class="week-meta">
               <span class="week-count">{{ g.count }} 份汇报</span>
               <el-tag v-if="g.late" size="small" type="warning" effect="plain">迟交 {{ g.late }}</el-tag>
@@ -1653,19 +1662,20 @@ reload().catch((e) => ElMessage.error(e.message));
                 <el-tag v-for="rn in roleNamesOf(l.user_id)" :key="rn" size="small" effect="plain">{{ rn }}</el-tag>
                 <el-tag v-if="Number(l.user_id) === Number(me.user_id)" size="small" type="info">我</el-tag>
                 <span class="log-actions">
-                  <el-button v-if="canEditLog(l)" size="small" text type="primary" @click="editLog(l)">✏️ 修改</el-button>
-                  <el-button v-if="canEditLog(l)" size="small" text type="danger" @click="removeLog(l)">↩️ 撤回</el-button>
+                  <el-button v-if="canEditLog(l)" size="small" text type="primary" @click="editLog(l)"><Pencil :size="13" />修改</el-button>
+                  <el-button v-if="canEditLog(l)" size="small" text type="danger" @click="removeLog(l)"><History :size="13" />撤回</el-button>
                 </span>
               </div>
               <!-- 嵌入式查看：该汇报已关联飞书文档 → 徽标 + 在飞书打开 -->
               <div v-if="l.feishu_url" class="rp-feishu-link">
-                🪶 已关联飞书文档 <a :href="l.feishu_url" target="_blank" rel="noopener">📄 在飞书打开 →</a>
+                <Feather :size="13" />已关联飞书文档
+                <a :href="l.feishu_url" target="_blank" rel="noopener">在飞书打开</a>
               </div>
               <!-- 周期打卡条目：任务标签 + 状态 + 优秀徽标 -->
               <div v-if="l.schedule_id" class="ci-log-tags">
-                <el-tag size="small" type="primary" effect="plain">🗓️ {{ l.schedule_title || '打卡' }} · {{ l.period_key }}</el-tag>
+                <el-tag size="small" type="primary" effect="plain"><CalendarDays :size="11" />{{ l.schedule_title || '打卡' }} · {{ l.period_key }}</el-tag>
                 <el-tag v-if="l.is_late" size="small" type="warning" effect="plain">迟交</el-tag>
-                <el-tag v-if="l.featured" size="small" type="danger" effect="dark">🏅 优秀</el-tag>
+                <el-tag v-if="l.featured" size="small" type="danger" effect="dark"><Award :size="11" />优秀</el-tag>
               </div>
               <div v-if="l.schedule_id && (l.self_progress != null || l.self_rating != null)" class="ci-self">
                 <span v-if="l.self_progress != null">自评进度 <b>{{ l.self_progress }}%</b></span>
@@ -1684,7 +1694,7 @@ reload().catch((e) => ElMessage.error(e.message));
               <div v-if="l.schedule_id" class="ci-review">
                 <template v-if="perms.task">
                   <el-rate :model-value="l.score || 0" :max="5" size="small" @change="(v) => reviewScore(l, v)" />
-                  <el-button size="small" text @click="reviewComment(l)">💬 评语</el-button>
+                  <el-button size="small" text @click="reviewComment(l)"><MessageCircle :size="13" />评语</el-button>
                   <el-button size="small" text :type="l.featured ? 'danger' : 'default'"
                     @click="reviewToggleFeatured(l)">{{ l.featured ? '取消优秀' : '选为优秀' }}</el-button>
                 </template>
@@ -1696,7 +1706,7 @@ reload().catch((e) => ElMessage.error(e.message));
           </el-timeline>
         </div>
       </template>
-      <div v-else class="tp-empty">还没有汇报 — 点上方「✍️ 写汇报」记录进展</div>
+      <div v-else class="tp-empty">还没有汇报 — 点上方「写汇报」记录进展</div>
     </div>
   </div>
 </template>
@@ -1707,16 +1717,22 @@ reload().catch((e) => ElMessage.error(e.message));
     .tp-label { font-size: 13px; color: var(--text-2); white-space: nowrap; }
   }
 }
+.tp :deep(.el-button) { gap: 4px; }
+.tp :deep(.el-tag) { gap: 3px; }
+.tp-tools h4, .tp-tasks .tp-tools h4, .ci-sec .tp-tools h4, .tp-logs h4 {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
 .rp-feishu { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 // 嵌入式查看：飞书文档徽标（时间线条目顶部）
 .rp-feishu-link {
   display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
   font-size: 12.5px; color: var(--text-2); background: var(--primary-tint); border: 1px solid color-mix(in srgb, var(--primary) 30%, white);
   border-radius: 8px; padding: 6px 12px; margin: 4px 0 8px;
-  a { color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
+  a { display: inline-flex; align-items: center; gap: 3px; color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
 }
 // 编写留窗状态条：飞书打开后提示回站同步
 .rp-feishu-open {
+  display: flex; align-items: center; gap: 5px;
   font-size: 12.5px; color: var(--success-fg); background: var(--success-tint); border: 1px solid var(--success-border);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 6px;
 }
@@ -1725,6 +1741,7 @@ reload().catch((e) => ElMessage.error(e.message));
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   font-size: 12.5px; color: var(--primary-dark); background: var(--primary-tint); border: 1px solid color-mix(in srgb, var(--primary) 30%, white);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 10px;
+  span, a { display: inline-flex; align-items: center; gap: 3px; }
   a { color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
   .banner-close { margin-left: auto; }
 }
@@ -1758,6 +1775,7 @@ reload().catch((e) => ElMessage.error(e.message));
       .desc-edit { margin-left: 2px; padding: 0 4px; }
     }
     .tc-meta { display: flex; gap: 12px; color: var(--text-2); font-size: 12px; margin-bottom: 6px; flex-wrap: wrap;
+      span { display: inline-flex; align-items: center; gap: 4px; }
       .tc-date { margin-left: auto; }
     }
     .tc-progress { display: flex; align-items: center; gap: 8px; }
@@ -1780,7 +1798,7 @@ reload().catch((e) => ElMessage.error(e.message));
   background: color-mix(in srgb, var(--primary) 6%, white);
   &.static { cursor: default; }
   .week-arrow { display: inline-flex; font-size: 12px; color: var(--text-2); transition: transform .2s ease; }
-  .week-title { font-size: 13.5px; font-weight: 700; }
+  .week-title { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 700; }
   .week-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
     .week-count { font-size: 12px; color: var(--text-2); } }
   .week-avatars { margin-left: auto; display: flex;
@@ -1828,7 +1846,11 @@ reload().catch((e) => ElMessage.error(e.message));
   &.late_window { background: #fffbeb; border-color: #fcd34d; }
   &.missed { background: #f8fafc; opacity: .85; }
   .due-main { display: flex; align-items: center; gap: 10px; }
-  .due-icon { font-size: 20px; }
+  .due-icon {
+    display: inline-flex; width: 34px; height: 34px; flex: 0 0 34px;
+    align-items: center; justify-content: center; border-radius: 9px;
+    color: var(--text-2); background: var(--card-bg); border: 1px solid var(--border);
+  }
   .due-text { display: flex; flex-direction: column; b { font-size: 14px; } }
   .due-sub { font-size: 12px; color: var(--text-2); }
   .due-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -1911,7 +1933,7 @@ reload().catch((e) => ElMessage.error(e.message));
   padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px;
   background: color-mix(in srgb, var(--primary) 6%, white);
   cursor: pointer; user-select: none;
-  b { font-size: 13.5px; }
+  b { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
   .ft-arrow { display: inline-flex; font-size: 12px; color: var(--text-2); transition: transform .2s ease; transform: rotate(-90deg); }
   .ft-arrow.open { transform: none; }
   .ft-collapse-hint { margin-left: auto; font-size: 12px; color: var(--text-2); }
@@ -1921,7 +1943,7 @@ reload().catch((e) => ElMessage.error(e.message));
 .ft-past-period:last-child { margin-bottom: 0; }
 // 往期分期小标题（第几期/周范围）
 .ft-period {
-  display: flex; align-items: baseline; gap: 6px;
+  display: flex; align-items: center; gap: 6px;
   font-size: 13px; font-weight: 700; color: var(--text-2);
   margin: 12px 0 8px; padding-left: 9px; border-left: 3px solid var(--primary);
 }
@@ -1982,7 +2004,7 @@ html.ghost-mode .ft-fallback-tip { background: #422006; color: #fcd34d; border-c
   max-width: 100%; font-size: 13.5px; line-height: 1.25; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
 }
-.bm-role { color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+.bm-role { display: inline-flex; align-items: center; gap: 3px; color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
   em { font-style: normal; color: #94a3b8; }
 }
 .bm-current {

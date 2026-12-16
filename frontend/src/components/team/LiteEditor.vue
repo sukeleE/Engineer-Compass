@@ -13,8 +13,8 @@
       <button type="button" title="无序列表" @click="cmd('insertUnorderedList')">•≡</button>
       <button type="button" title="有序列表" @click="cmd('insertOrderedList')">1≡</button>
       <span class="le-sep"></span>
-      <button type="button" title="插入链接" @click="addLink">🔗</button>
-      <button type="button" title="插入图片（可直接粘贴/选择）" @click="filePick.click()">🖼️</button>
+      <button type="button" title="插入链接" @click="addLink"><Link2 :size="15" /></button>
+      <button type="button" title="插入图片（可直接粘贴/选择）" @click="filePick.click()"><ImageIcon :size="15" /></button>
       <input ref="filePick" type="file" accept="image/*" multiple hidden @change="onFiles" />
       <span class="le-hint">支持直接粘贴图片</span>
     </div>
@@ -33,6 +33,7 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Image as ImageIcon, Link2 } from '@lucide/vue';
 import { compressImage } from '../../utils/imageCompress.js';
 
 const props = defineProps({
@@ -121,6 +122,7 @@ async function onPaste(e) {
     padding: 6px 8px; background: var(--surface-3, #f8fafc);
     border-bottom: 1px solid var(--border, #e2e8f0);
     button {
+      display: inline-flex; align-items: center; justify-content: center;
       min-width: 30px; height: 28px; padding: 0 7px; border: none; border-radius: 6px;
       background: transparent; cursor: pointer; font-size: 14px; color: var(--text-1, #1e293b);
       &:hover { background: color-mix(in srgb, var(--primary, #2563eb) 14%, white); }

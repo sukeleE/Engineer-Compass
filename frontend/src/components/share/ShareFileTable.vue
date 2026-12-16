@@ -3,6 +3,7 @@
 // 一行 = 一条帖子；行点击 = 跳该帖的详情子路由 /share/:id（选中态由 URL 承载，表格自己不持有）
 // 点赞/收藏按钮保留内联可点（@click.stop 阻止冒泡到行跳转），行为与旧卡片流一致
 import { computed } from 'vue';
+import { Lock, MessageSquare, Star, ThumbsUp } from '@lucide/vue';
 import { cnt, postKind, KIND_ICON } from '../../utils/share.js';
 import { fmtDateTime, fmtRelative } from '../../utils/time.js';
 import GhIcon from './GhIcon.vue';
@@ -59,7 +60,7 @@ const stamp = (p) => p.update_time || p.create_time;
       >
         <span class="c-name">
           <!-- 私密项目：仅作者本人「我的」视图能看到这把锁（后端已过滤他人视角） -->
-          <span v-if="p.is_public === 0" class="gh-lock" title="私密项目（仅自己可见）">🔒</span>
+          <span v-if="p.is_public === 0" class="gh-lock" title="私密项目（仅自己可见）"><Lock :size="13" /></span>
           <GhIcon :name="KIND_ICON[postKind(p)]" :size="16" class="gh-ficon" />
           <span class="gh-fname" :title="p.title">{{ p.title }}</span>
           <!-- 项目制：有文件夹/仓库的帖子给个小标记，一眼知道点进去是目录树而不是一堆附件 -->
@@ -75,12 +76,12 @@ const stamp = (p) => p.update_time || p.create_time;
           <!-- 开源开关：@click.stop 防止冒泡到整行跳转；change 才发请求，父层失败回滚 -->
           <el-switch
             v-if="withVisibility" :model-value="p.is_public !== 0" size="small" inline-prompt
-            active-text="🌍" inactive-text="🔒" class="gh-vis" title="切换开源 / 私密"
+            active-text="开" inactive-text="私" class="gh-vis" title="切换开源 / 私密"
             @click.stop @change="emit('visibility', p, $event)"
           />
-          <button class="gh-act" :class="{ on: p.is_liked }" title="点赞" @click.stop="emit('like', p)">👍 {{ cnt(p.like_count) }}</button>
-          <button class="gh-act" :class="{ on: p.is_faved }" title="收藏" @click.stop="emit('fav', p)">⭐ {{ cnt(p.fav_count) }}</button>
-          <span class="gh-act plain" title="评论">💬 {{ cnt(p.comment_count) }}</span>
+          <button class="gh-act" :class="{ on: p.is_liked }" title="点赞" @click.stop="emit('like', p)"><ThumbsUp :size="13" /> {{ cnt(p.like_count) }}</button>
+          <button class="gh-act" :class="{ on: p.is_faved }" title="收藏" @click.stop="emit('fav', p)"><Star :size="13" /> {{ cnt(p.fav_count) }}</button>
+          <span class="gh-act plain" title="评论"><MessageSquare :size="13" /> {{ cnt(p.comment_count) }}</span>
         </span>
         <span class="c-time" :title="fmtDateTime(stamp(p))">{{ fmtRelative(stamp(p)) }}</span>
       </div>
@@ -99,17 +100,17 @@ const stamp = (p) => p.update_time || p.create_time;
 
 <style lang="scss" scoped>
 .gh-filebox {
-  border: 1px solid var(--border-2);
-  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: var(--card-bg);
   overflow: hidden;
 }
 
-.gh-fhead { padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--surface-1); }
+.gh-fhead { padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--surface-3); }
 .gh-search {
   display: flex; align-items: center; gap: 6px;
-  border: 1px solid var(--border-2); border-radius: 6px; background: var(--card-bg);
-  padding: 4px 10px; color: var(--text-3);
+  border: 1px solid var(--border); border-radius: 9px; background: var(--card-bg);
+  min-height: 36px; box-sizing: border-box; padding: 4px 11px; color: var(--text-3);
   input {
     flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
     color: var(--text); font-size: 13px; font-family: inherit;
@@ -134,13 +135,13 @@ const stamp = (p) => p.update_time || p.create_time;
 .gh-tbody { min-height: 120px; }
 
 .gh-row {
-  height: 54px; font-size: 14px; color: var(--text-2);
+  height: 56px; font-size: 13.5px; color: var(--text-2);
   border-bottom: 1px solid var(--border); cursor: pointer;
   &:last-of-type { border-bottom: 0; }
-  &:hover { background: var(--surface-1); }
+  &:hover { background: var(--surface-3); }
   &:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
   .c-name { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); }
-  .gh-lock { flex: none; font-size: 12px; }
+  .gh-lock { display: inline-flex; flex: none; align-items: center; color: var(--web-amber); }
   .gh-ficon { color: var(--text-3); }
   .gh-fbadge {
     flex: none; display: inline-flex; align-items: center; gap: 3px;
@@ -163,6 +164,7 @@ const stamp = (p) => p.update_time || p.create_time;
 }
 
 .gh-act {
+  display: inline-flex; align-items: center; gap: 4px;
   border: 0; background: transparent; padding: 0; cursor: default;
   font-size: 12.5px; color: var(--text-3); font-family: inherit;
   &.on { color: var(--primary); font-weight: 600; }

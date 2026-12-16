@@ -7,28 +7,34 @@
   </div>
 
   <div v-else class="pv-wrap bpv-wrap" v-loading="loading">
-    <!-- 头部 -->
-    <div class="pv-hero card bpv-hero">
-      <div class="bpv-title">
-        <el-button link @click="$router.push('/booking')">← 返回大厅</el-button>
-        <h2>
-          📁 {{ project.name }}
-          <el-tag v-if="project.status === 'closed'" type="info" size="small">已关闭</el-tag>
-          <el-tag v-else type="success" size="small">开放中</el-tag>
-        </h2>
-        <p class="sub2">{{ project.description || '暂无项目说明' }}</p>
-        <p class="bpv-meta dim">负责人：{{ managerText }} ｜ 默认新资源审批方式：{{ MODE_ZH[project.default_approve_mode] }} ｜ {{ project.resource_count }} 项资源</p>
-      </div>
-      <el-button v-if="project.canManage" @click="openSettings">⚙️ 项目设置</el-button>
-    </div>
+    <WebPageHeader
+      :icon="Building2"
+      eyebrow="BOOKING PROJECT"
+      :title="project.name"
+      :description="project.description || '暂无项目说明'"
+      tone="green"
+      back-to="/booking"
+      back-label="返回资源预约"
+    >
+      <template #actions>
+        <el-tag v-if="project.status === 'closed'" type="info">已关闭</el-tag>
+        <el-tag v-else type="success">开放中</el-tag>
+        <el-button v-if="project.canManage" @click="openSettings"><Settings :size="15" />项目设置</el-button>
+      </template>
+      <template #stats>
+        <span class="bpv-head-meta">负责人 {{ managerText }}</span>
+        <span class="bpv-head-meta">默认审批 {{ MODE_ZH[project.default_approve_mode] }}</span>
+        <span class="bpv-head-meta">{{ project.resource_count }} 项资源</span>
+      </template>
+    </WebPageHeader>
 
     <!-- tab -->
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: tab === 'resources' }" @click="switchTab('resources')">📦 可用资源</button>
-      <button class="tabchip" :class="{ on: tab === 'week' }" @click="switchTab('week')">🗓 周视图</button>
-      <button class="tabchip" :class="{ on: tab === 'teams' }" @click="switchTab('teams')">👥 固定组队</button>
+      <button class="tabchip" :class="{ on: tab === 'resources' }" @click="switchTab('resources')">可用资源</button>
+      <button class="tabchip" :class="{ on: tab === 'week' }" @click="switchTab('week')">周视图</button>
+      <button class="tabchip" :class="{ on: tab === 'teams' }" @click="switchTab('teams')">固定组队</button>
       <button class="tabchip" :class="{ on: tab === 'approvals' }" @click="switchTab('approvals')">
-        📑 预约与审批<i v-if="project.pending_count" class="tab-badge">{{ project.pending_count }}</i>
+        预约与审批<i v-if="project.pending_count" class="tab-badge">{{ project.pending_count }}</i>
       </button>
     </div>
 
@@ -76,23 +82,23 @@
             <tr v-for="b in bookings" :key="b.id" class="row-click" @click="openDetail(b.id)">
               <td>
                 <el-tag v-if="isRegBooking(b)" size="small" :type="b.item_kind === 'room' ? 'warning' : 'success'" effect="plain">
-                  {{ REG_KIND_META[b.item_kind]?.icon }} {{ REG_KIND_META[b.item_kind]?.label }}
+                  {{ REG_KIND_META[b.item_kind]?.label }}
                 </el-tag>
                 <el-tag v-else-if="b.use_mode === 'temporary'" size="small" type="warning" effect="plain">
-                  {{ b.source === 'guest' ? '📱 游客临时使用' : '⚡ 临时借用' }}
+                  {{ b.source === 'guest' ? '游客临时使用' : '临时借用' }}
                 </el-tag>
-                <el-tag v-else size="small" type="info" effect="plain">{{ KIND_MAP[b.kind]?.icon }} 预约</el-tag>
+                <el-tag v-else size="small" type="info" effect="plain">预约</el-tag>
               </td>
               <td>
                 <img v-if="isRegBooking(b) && b.item_thumb" :src="b.item_thumb" class="row-thumb" alt="" />
                 <b v-if="isRegBooking(b)">{{ b.item_name }}</b>
-                <template v-else>{{ KIND_MAP[b.kind]?.icon }} {{ b.resource_name }}</template>
+                <template v-else>{{ b.resource_name }}</template>
               </td>
               <td class="dim">
                 <template v-if="isRegBooking(b) || b.use_mode === 'temporary'">借用于 {{ b.start_time }}</template>
                 <template v-else>{{ b.start_time }}<br />～ {{ b.end_time }}</template>
               </td>
-              <td>{{ isRegBooking(b) ? '—' : (b.is_space ? `👥 ${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}`) }}</td>
+              <td>{{ isRegBooking(b) ? '—' : (b.is_space ? `${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}`) }}</td>
               <td>
                 {{ b.booker_name }}
                 <span v-if="isRegBooking(b) && b.booker_student_no" class="bk-src">{{ b.booker_student_no }}</span>
@@ -154,7 +160,7 @@
       </el-form>
       <template #footer>
         <div class="bpv-footer">
-          <el-button type="danger" plain :loading="deleting" @click="deleteProject">🗑 删除项目</el-button>
+          <el-button type="danger" plain :loading="deleting" @click="deleteProject"><Trash2 :size="15" />删除项目</el-button>
           <span class="bpv-footer-spacer"></span>
           <el-button @click="settingsOpen = false">取消</el-button>
           <el-button type="primary" :loading="saving" @click="saveSettings">保存</el-button>
@@ -180,6 +186,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Building2, Settings, Trash2 } from '@lucide/vue';
 import auth from '../../auth.js';
 import { api } from '../../api.js';
 import AuthView from '../AuthView.vue';
@@ -190,6 +197,7 @@ import BookingDialog from './BookingDialog.vue';
 import BookingDetailDialog from './BookingDetailDialog.vue';
 import BookingReturnDialog from './BookingReturnDialog.vue';
 import ResourceDetailDialog from './ResourceDetailDialog.vue';
+import WebPageHeader from '../common/WebPageHeader.vue';
 import { MODE_ZH, STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, fmtDate, mondayOf, parseLocal } from '../../utils/booking.js';
 
 const route = useRoute();
@@ -449,6 +457,7 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
+.bpv-head-meta { color: var(--text-2); font-size: 12px; }
 .sf-managers { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
 .sf-mgr-tag { font-size: 13px; }
 .sf-mgr-select { width: 260px; }

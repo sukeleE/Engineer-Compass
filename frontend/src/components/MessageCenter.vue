@@ -4,6 +4,9 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import {
+  Bell, Check, ChevronRight, FileText, Heart, MessageCircle, Star, X,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import { toLocal } from '../utils/time.js';
 import {
@@ -133,10 +136,18 @@ watch(() => counts.value.total, (next, prev) => {
   <transition name="chat">
     <div v-if="props.open" class="m-panel" :style="props.panelStyle">
       <div class="m-head">
-        <b>🔔 消息中心</b>
+        <span class="m-head-icon"><Bell :size="20" /></span>
+        <div class="m-head-copy">
+          <b>消息中心</b>
+          <span>私信、评论、点赞与系统通知</span>
+        </div>
         <div class="m-actions">
-          <el-button v-if="counts.total > 0" link size="small" @click="readAll">全部已读</el-button>
-          <el-button link size="small" @click="emit('close')">收起</el-button>
+          <el-button v-if="counts.total > 0" text size="small" @click="readAll">
+            <Check :size="14" />全部已读
+          </el-button>
+          <el-button text size="small" title="关闭消息中心" @click="emit('close')">
+            <X :size="16" />
+          </el-button>
         </div>
       </div>
 
@@ -151,14 +162,14 @@ watch(() => counts.value.total, (next, prev) => {
               v-for="n in notices" :key="n.id" class="n-item"
               :class="{ unread: !n.is_read, clickable: !!n.link }" @click="goNotice(n)"
             >
-              <div class="av">📢</div>
+              <div class="av"><Bell :size="16" /></div>
               <div class="n-body">
                 <div class="n-line1">
                   <span class="n-who">{{ n.title || '系统通知' }}</span>
                   <span class="n-time">{{ fmtTime(n.create_time) }}</span>
                 </div>
                 <div class="n-txt">{{ n.content }}</div>
-                <div v-if="n.link" class="n-post">点击查看 →</div>
+                <div v-if="n.link" class="n-post">点击查看<ChevronRight :size="13" /></div>
               </div>
             </div>
             <el-empty v-if="!notices.length" description="暂无系统通知" :image-size="50" />
@@ -210,9 +221,9 @@ watch(() => counts.value.total, (next, prev) => {
                     <span class="n-who">{{ n.actor?.nickname }}</span>
                     <span class="n-time">{{ fmtTime(n.create_time) }}</span>
                   </div>
-                  <div class="n-act">评论了你的帖子</div>
+                  <div class="n-act"><MessageCircle :size="13" />评论了你的帖子</div>
                   <div class="n-txt">{{ n.content || '（评论已删除）' }}</div>
-                  <div class="n-post">📄 {{ n.post?.title }}</div>
+                  <div class="n-post"><FileText :size="13" />{{ n.post?.title }}</div>
                 </div>
               </div>
             </template>
@@ -240,8 +251,8 @@ watch(() => counts.value.total, (next, prev) => {
                   <span class="n-who">{{ n.actor?.nickname }}</span>
                   <span class="n-time">{{ fmtTime(n.create_time) }}</span>
                 </div>
-                <div class="n-act">👍 赞了你的帖子</div>
-                <div class="n-post">📄 {{ n.post?.title }}</div>
+                <div class="n-act"><Heart :size="13" />赞了你的帖子</div>
+                <div class="n-post"><FileText :size="13" />{{ n.post?.title }}</div>
               </div>
             </div>
             <el-empty v-if="!notif.likes.length" description="暂无点赞通知" :image-size="50" />
@@ -267,8 +278,8 @@ watch(() => counts.value.total, (next, prev) => {
                   <span class="n-who">{{ n.actor?.nickname }}</span>
                   <span class="n-time">{{ fmtTime(n.create_time) }}</span>
                 </div>
-                <div class="n-act">⭐ 收藏了你的帖子</div>
-                <div class="n-post">📄 {{ n.post?.title }}</div>
+                <div class="n-act"><Star :size="13" />收藏了你的帖子</div>
+                <div class="n-post"><FileText :size="13" />{{ n.post?.title }}</div>
               </div>
             </div>
             <el-empty v-if="!notif.favs.length" description="暂无收藏通知" :image-size="50" />
@@ -283,8 +294,8 @@ watch(() => counts.value.total, (next, prev) => {
 .m-panel {
   position: fixed; right: 22px; bottom: 140px; z-index: 1000;
   width: 420px; height: 640px; max-height: calc(100vh - 120px);
-  background: var(--card-bg); border-radius: 14px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .2); border: 1px solid var(--border);
+  background: var(--card-bg); border-radius: 16px;
+  box-shadow: 0 20px 55px rgba(23, 32, 51, .18); border: 1px solid var(--border);
   display: flex; flex-direction: column; overflow: hidden;
   @media (max-width: 768px) {
     right: 0; bottom: 0; width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0;
@@ -292,9 +303,23 @@ watch(() => counts.value.total, (next, prev) => {
 }
 
 .m-head {
-  padding: 12px 16px; background: var(--primary); color: #fff; position: relative;
-  b { font-size: 15px; }
-  .m-actions { position: absolute; top: 8px; right: 8px; :deep(.el-button) { color: #dbeafe; } }
+  display: flex; align-items: center; gap: 11px; flex-shrink: 0;
+  padding: 13px 14px; background: var(--card-bg); color: var(--text);
+  border-bottom: 1px solid var(--border);
+  .m-head-icon {
+    display: inline-flex; width: 38px; height: 38px; flex: 0 0 38px;
+    align-items: center; justify-content: center; border-radius: 11px;
+    color: #fff; background: #172033;
+  }
+  .m-head-copy {
+    flex: 1; min-width: 0;
+    b { display: block; font-size: 15.5px; line-height: 1.3; }
+    span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  .m-actions {
+    display: flex; align-items: center; gap: 2px; flex-shrink: 0;
+    :deep(.el-button) { display: inline-flex; gap: 4px; color: var(--text-2); }
+  }
 }
 
 .m-tabs {
@@ -310,7 +335,7 @@ watch(() => counts.value.total, (next, prev) => {
   }
 }
 
-.m-scroll { height: 100%; overflow-y: auto; background: var(--surface-3); }
+.m-scroll { height: 100%; overflow-y: auto; background: var(--bg); }
 .m-section { padding: 10px 16px 4px; font-size: 12px; color: #94a3b8; }
 
 // 消息条目（小红书风格：头像 + 昵称 + 动作 + 摘要；未读浅蓝底 + 左侧蓝条）
@@ -322,7 +347,7 @@ watch(() => counts.value.total, (next, prev) => {
   .av {
     width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
-    background: var(--surface-2); color: var(--text-2); font-size: 15px; overflow: hidden;
+    background: var(--surface-2); color: var(--text-2); overflow: hidden;
     img { width: 100%; height: 100%; object-fit: cover; }
   }
   .av-link { cursor: pointer; transition: box-shadow .15s;
@@ -333,7 +358,7 @@ watch(() => counts.value.total, (next, prev) => {
     .n-who { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .n-time { font-size: 11px; color: #94a3b8; flex-shrink: 0; }
   }
-  .n-act { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  .n-act { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     .n-unread { font-style: normal; color: #ef4444; font-weight: 600; }
   }
   .n-txt {
@@ -341,7 +366,7 @@ watch(() => counts.value.total, (next, prev) => {
     border-radius: 6px; padding: 5px 8px; line-height: 1.5;
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   }
-  .n-post { font-size: 12px; color: var(--primary); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .n-post { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--primary); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .chat-enter-active, .chat-leave-active { transition: all .25s ease; }

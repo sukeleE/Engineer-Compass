@@ -1,17 +1,18 @@
 <template>
   <AuthView v-if="!auth.token" />
   <div v-else class="pv-wrap">
-    <!-- 页头 -->
-    <div class="pv-hero card">
-      <div>
-        <h2>🛒 物料采购</h2>
-        <p class="sub2">比赛/项目物料采购的申请、审批、发票与金额统计闭环。选择档案 → 填报明细（支持 BOM 识别）→ 负责人/老师审批 → 通过后传发票。</p>
-      </div>
-      <div class="hero-actions">
-        <el-button @click="openEventCreate(false)">＋ 创建采购项目</el-button>
-        <el-button type="primary" @click="openCreate">＋ 新建采购申请</el-button>
-      </div>
-    </div>
+    <WebPageHeader
+      :icon="ShoppingCart"
+      eyebrow="MATERIAL PURCHASE"
+      title="物料采购"
+      description="管理比赛和项目采购申请、BOM 识别、审批、发票上传与金额统计。"
+      tone="amber"
+    >
+      <template #actions>
+        <el-button @click="openEventCreate(false)"><Plus :size="15" />创建采购项目</el-button>
+        <el-button type="primary" @click="openCreate"><Plus :size="15" />新建采购申请</el-button>
+      </template>
+    </WebPageHeader>
 
     <!-- 顶部统计卡 -->
     <div class="stat-cards">
@@ -35,19 +36,19 @@
 
     <!-- chip 标签条 -->
     <div class="exp-tabbar">
-      <button class="tabchip" :class="{ on: tab === 'projects' }" @click="switchTab('projects')">📁 采购项目</button>
-      <button class="tabchip" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">📋 我的申请</button>
+      <button class="tabchip" :class="{ on: tab === 'projects' }" @click="switchTab('projects')">采购项目</button>
+      <button class="tabchip" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的申请</button>
       <button v-if="isApprover" class="tabchip" :class="{ on: tab === 'approve' }" @click="switchTab('approve')">
-        ✅ 审批工作台<span v-if="pendingForMe" class="tab-badge">{{ pendingForMe }}</span>
+        审批工作台<span v-if="pendingForMe" class="tab-badge">{{ pendingForMe }}</span>
       </button>
-      <button v-if="isApprover" class="tabchip" :class="{ on: tab === 'stats' }" @click="switchTab('stats')">📊 金额统计</button>
+      <button v-if="isApprover" class="tabchip" :class="{ on: tab === 'stats' }" @click="switchTab('stats')">金额统计</button>
     </div>
 
     <!-- ============ Tab 0：采购项目 ============ -->
     <div v-show="tab === 'projects'" class="pur-grid">
       <article v-for="ev in events" :key="ev.id" class="pur-proj card" @click="enterProject(ev.id)">
         <div class="bp-head">
-          <h3>{{ ev.kind === '项目' ? '📁' : '🏆' }} {{ ev.name }}</h3>
+          <h3>{{ ev.name }}</h3>
           <el-tag :type="ev.status === 'open' ? 'success' : 'info'" size="small" effect="light">
             {{ ev.status === 'open' ? '开放申请' : '已关闭' }}
           </el-tag>
@@ -57,7 +58,7 @@
           <span class="bp-stat">{{ ev.kind }}</span>
           <span v-if="ev.myRole" class="bp-stat">我的身份：{{ ev.myRole === 'teacher' ? '老师' : '负责人' }}</span>
           <span v-if="ev.canApprove" class="bp-stat warn">可审批</span>
-          <span class="bp-go">进入 →</span>
+          <span class="bp-go">进入<ChevronRight :size="14" /></span>
         </div>
       </article>
       <div v-if="!events.length" class="empty-wrap proj-empty">
@@ -87,7 +88,7 @@
         <tbody>
           <tr v-for="r in mineList" :key="r.id" class="row-click" @click="openDetail(r.id)">
             <td>{{ r.id }}</td>
-            <td><span class="ev-tag">{{ r.kind === '项目' ? '📁' : '🏆' }}</span> {{ r.event_name }}</td>
+            <td><span class="ev-tag">{{ r.kind }}</span> {{ r.event_name }}</td>
             <td>{{ r.item_count }} 项<span v-if="r.remark" class="rk-note">：{{ r.remark }}</span></td>
             <td class="r money">¥{{ r.amount.toFixed(2) }}</td>
             <td><el-tag :type="statusType(r.status)" size="small" effect="light">{{ STATUS_ZH[r.status] }}</el-tag>
@@ -117,7 +118,7 @@
       <div class="filter-bar">
         <el-select v-model="apFilter.event_id" placeholder="全部我负责的档案" clearable filterable style="width: 200px" @change="loadApprove">
           <el-option v-for="e in approverEvents" :key="e.id" :value="e.id"
-            :label="`${e.kind === '项目' ? '📁' : '🏆'} ${e.name}`" />
+            :label="`${e.kind} · ${e.name}`" />
         </el-select>
         <el-select v-model="apFilter.status" placeholder="全部状态" clearable style="width: 130px" @change="loadApprove">
           <el-option v-for="(zh, k) in STATUS_ZH" :key="k" :value="k" :label="zh" />
@@ -136,7 +137,7 @@
           <tr v-for="r in apList" :key="r.id" class="row-click" :class="{ 'row-pend': r.status === 'pending' }" @click="openDetail(r.id)">
             <td>{{ r.id }}<span v-if="r.status === 'pending'" class="red-dot" title="待审批"></span></td>
             <td>{{ r.applicant_name }}</td>
-            <td>{{ r.kind === '项目' ? '📁' : '🏆' }} {{ r.event_name }}</td>
+            <td>{{ r.kind }} · {{ r.event_name }}</td>
             <td>{{ r.item_count }} 项</td>
             <td class="r money">¥{{ r.amount.toFixed(2) }}</td>
             <td><el-tag :type="statusType(r.status)" size="small" effect="light">{{ STATUS_ZH[r.status] }}</el-tag></td>
@@ -153,7 +154,7 @@
             <b>#{{ r.id }} {{ r.applicant_name }}</b>
             <el-tag :type="statusType(r.status)" size="small">{{ STATUS_ZH[r.status] }}</el-tag>
           </div>
-          <div class="rc-mid">{{ r.kind === '项目' ? '📁' : '🏆' }} {{ r.event_name }} · {{ r.item_count }} 项</div>
+          <div class="rc-mid">{{ r.kind }} · {{ r.event_name }} · {{ r.item_count }} 项</div>
           <div class="rc-bot"><span class="money">¥{{ r.amount.toFixed(2) }}</span><span class="dim">{{ fmtTime(r.submit_time) }}</span></div>
         </div>
       </div>
@@ -165,7 +166,7 @@
         <div class="filter-bar">
           <el-select v-model="stFilter.event_id" placeholder="全部档案" clearable filterable style="width: 200px" @change="loadStats">
             <el-option v-for="e in approverEvents" :key="e.id" :value="e.id"
-              :label="`${e.kind === '项目' ? '📁' : '🏆'} ${e.name}`" />
+              :label="`${e.kind} · ${e.name}`" />
           </el-select>
           <el-date-picker v-model="stRange" type="daterange" range-separator="至" start-placeholder="起"
             end-placeholder="止" value-format="YYYY-MM-DD" @change="loadStats" />
@@ -228,7 +229,7 @@
 
         <div v-for="ev in managedEvents" :key="ev.id" class="ev-card">
           <div class="ev-head">
-            <b>{{ ev.kind === '项目' ? '📁' : '🏆' }} {{ ev.name }}</b>
+            <b>{{ ev.kind }} · {{ ev.name }}</b>
             <el-tag size="small" :type="ev.status === 'open' ? 'success' : 'info'">{{ ev.status === 'open' ? '开放申请' : '已关闭' }}</el-tag>
             <el-tag size="small" :type="ev.myRole === 'teacher' ? 'warning' : 'primary'" effect="plain" class="ml">
               我是{{ ev.myRole === 'teacher' ? '老师' : '负责人' }}{{ auth.user?.is_admin && !ev.myRole ? '（管理员）' : '' }}
@@ -248,7 +249,7 @@
                     {{ a.role === 'teacher' ? '老师' : '负责人' }}
                   </el-tag>
                   {{ displayName(a) }}
-                  <span v-if="a.is_creator" class="creator-mark" title="建档者">👑</span>
+                  <span v-if="a.is_creator" class="creator-mark" title="建档者" aria-label="建档者"><UserRound :size="13" /></span>
                   <el-dropdown trigger="click" @command="(role) => switchRole(ev, a, role)">
                     <span class="role-switch">切换▾</span>
                     <template #dropdown>
@@ -258,7 +259,7 @@
                       </el-dropdown-menu>
                     </template>
                   </el-dropdown>
-                  <span class="ap-del" @click="removeApprover(ev, a)">✕</span>
+                  <span class="ap-del" title="移除审批人" @click="removeApprover(ev, a)"><X :size="13" /></span>
                 </span>
                 <span v-if="!(approversMap[ev.id] || []).length" class="dim">加载中…</span>
               </div>
@@ -287,11 +288,11 @@
 
     <!-- 导出条 -->
     <div class="card export-bar">
-      <b>📥 导出 Excel</b>
+      <b><Download :size="16" />导出 Excel</b>
       <el-select v-model="exportFilter.event_id" placeholder="全部比赛/项目" clearable filterable size="small"
         style="width: 190px" :disabled="!isApprover">
         <el-option v-for="e in events" :key="e.id" :value="e.id"
-          :label="`${e.kind === '项目' ? '📁' : '🏆'} ${e.name}`" />
+          :label="`${e.kind} · ${e.name}`" />
       </el-select>
       <el-date-picker v-model="exportRange" type="daterange" range-separator="至" start-placeholder="起"
         end-placeholder="止" value-format="YYYY-MM-DD" size="small" />
@@ -315,8 +316,8 @@
         </el-form-item>
         <el-form-item label="类型">
           <el-radio-group v-model="evForm.kind">
-            <el-radio value="比赛">🏆 比赛</el-radio>
-            <el-radio value="项目">📁 项目</el-radio>
+            <el-radio value="比赛">比赛</el-radio>
+            <el-radio value="项目">项目</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="说明（选填）">
@@ -338,8 +339,8 @@
         </el-form-item>
         <el-form-item label="类型">
           <el-radio-group v-model="evForm.kind">
-            <el-radio value="比赛">🏆 比赛</el-radio>
-            <el-radio value="项目">📁 项目</el-radio>
+            <el-radio value="比赛">比赛</el-radio>
+            <el-radio value="项目">项目</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="说明">
@@ -358,6 +359,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { ChevronRight, Download, Plus, ShoppingCart, UserRound, X } from '@lucide/vue';
 import * as echarts from 'echarts';
 import auth from '../../auth.js';
 import { api } from '../../api.js';
@@ -365,6 +367,7 @@ import { displayName } from '../../utils/displayName.js';
 import AuthView from '../AuthView.vue';
 import RequestFormDialog from './RequestFormDialog.vue';
 import RequestDetailDialog from './RequestDetailDialog.vue';
+import WebPageHeader from '../common/WebPageHeader.vue';
 
 const router = useRouter();
 const STATUS_ZH = { pending: '待审批', approved: '待传发票', invoiced: '已传发票', rejected: '已驳回' };
@@ -821,16 +824,17 @@ h3 { margin: 0; font-size: 15px; }
 .ap-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .ap-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--card-bg);
   border: 1px solid var(--border); border-radius: 16px; padding: 3px 8px 3px 6px; font-size: 12.5px; }
-.creator-mark { font-size: 11px; }
+.creator-mark { display: inline-flex; align-items: center; color: var(--text-2); }
 .role-switch { color: var(--text-3); font-size: 11px; cursor: pointer; margin-left: 2px; }
 .role-switch:hover { color: var(--primary); }
-.ap-del { cursor: pointer; color: var(--danger); padding: 0 4px; border-radius: 6px; }
+.ap-del { display: inline-flex; align-items: center; cursor: pointer; color: var(--danger); padding: 3px; border-radius: 6px; }
 .ap-del:hover { background: var(--danger-tint); }
 .ap-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* 导出条 */
 .export-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.export-bar b { font-size: 14px; }
+.export-bar b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.bp-go { display: inline-flex; align-items: center; gap: 3px; }
 
 @media (max-width: 768px) {
   .pv-hero { flex-direction: column; }

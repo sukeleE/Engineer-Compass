@@ -7,6 +7,7 @@
 // 2026-09-03 下午：帮付三字段已全部删除（无 yn 联动字段）；prop「是否日常家用=是」仍有使用图软提示
 import { reactive, ref, computed, watch, nextTick } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Camera, CircleAlert } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js'; // 负责人本人显示名（全项目统一支付可填"负责人本人"）
 import { displayName } from '../../utils/displayName.js';
@@ -323,7 +324,7 @@ async function save() {
 
     <template v-else>
       <div v-if="isOwner && !roster.length && cat !== 'prop' && !isProjPay" class="tip-warn" style="margin-bottom:8px">
-        ⚠ 该队名单为空：归属选不出成员 —— 先取消，进队伍「⚙ 管理 → ＋ 添加成员」预录姓名；公用物品类（⑤耗材道具）可归属"队伍"代录
+        <CircleAlert :size="14" />该队名单为空：归属选不出成员 —— 先取消，进队伍「管理 → 添加成员」预录姓名；公用物品类（⑤耗材道具）可归属“队伍”代录
       </div>
       <p class="dim line">
         <!-- 全项目统一支付：区块名；出钱人 = 负责人任选（跨队/本人）/ 成员固定自己本人（服务端强制） -->
@@ -399,7 +400,7 @@ async function save() {
            图片与 PDF 均可（PDF 有文字层走文本模型、扫描件自动转图，用户无需区分）；
            出钱人/涵盖范围/购买人/备注 永不被自动改；看不清宁可不填 -->
       <div v-if="!meta || meta.schema === 'builtin'" class="vis-row">
-        <el-button size="small" plain :loading="visBusy" :disabled="saving || visBusy" @click="pickVis">📷 传图/PDF 识别预填</el-button>
+        <el-button size="small" plain :loading="visBusy" :disabled="saving || visBusy" @click="pickVis"><Camera :size="14" />传图/PDF 识别预填</el-button>
         <span class="dim">识别{{ meta?.name || meta?.zh || '票据' }}图片或电子发票 PDF 自动填本类别字段 —— 保存前请核对票面</span>
         <input ref="visInput" v-show="false" type="file" accept="image/*,.pdf" @change="onVisionFile" />
         <el-tag v-for="x in visExtra" :key="x.k" size="small" type="info" effect="plain"
@@ -439,7 +440,7 @@ async function save() {
             <p class="pay-hint">将涵盖整个项目的全体成员（{{ payPool.map((g) => `${g.tname}队 ${g.ms.length} 人`).join('、') }}）—— 一人统一缴纳全项目费用时选这项</p>
           </template>
           <template v-else-if="payMode === 'none'">
-            <p class="pay-hint">先不标注涵盖的人 —— 记录只作存档；之后想补范围可再点「✏ 编辑」</p>
+            <p class="pay-hint">先不标注涵盖的人 —— 记录只作存档；之后想补范围可再点「编辑」</p>
           </template>
           <div v-else class="pay-names">
             <template v-for="g in payPool" :key="g.tid">
@@ -451,7 +452,7 @@ async function save() {
                 </el-checkbox>
               </div>
             </template>
-            <p v-if="!payPool.length" class="pay-hint">项目还没有任何名单成员 —— 可先在队伍「⚙ 管理 → ＋ 添加成员」预录后回来勾选，或选「暂不选（仅存档）」</p>
+            <p v-if="!payPool.length" class="pay-hint">项目还没有任何名单成员 —— 可先在队伍「管理 → 添加成员」预录后回来勾选，或选「暂不选（仅存档）」</p>
             <p v-else-if="!payNames.length" class="pay-hint">{{ meta?.key === 'misc' ? '勾选这张票据涵盖的成员（可跨队勾选）' : '勾选本次垫付涵盖的成员（可跨队勾选）' }}</p>
             <p v-else class="pay-hint">已勾选：{{ payNames.join('、') }}</p>
           </div>
@@ -481,13 +482,13 @@ async function save() {
               </el-checkbox>
             </div>
           </template>
-          <p v-if="!payPool.length" class="pay-hint">项目还没有任何名单成员 —— 先在各队「⚙ 管理 → ＋ 添加成员」预录</p>
+            <p v-if="!payPool.length" class="pay-hint">项目还没有任何名单成员 —— 先在各队「管理 → 添加成员」预录</p>
           <p v-else-if="!payNames.length" class="pay-hint">勾选本次垫付的成员（可跨队伍勾选）</p>
         </div>
         </template>
       </div>
 
-      <div v-if="propPhotoTip" class="tip-warn">⚠ {{ propPhotoTip }}</div>
+        <div v-if="propPhotoTip" class="tip-warn"><CircleAlert :size="14" />{{ propPhotoTip }}</div>
 
       <template v-if="props.mode === 'create'">
         <p class="dim" style="margin-top:10px">录入后需上传：{{ slots.map((s) => s.label).join('、') }}（缺的可在卡片上补传）</p>

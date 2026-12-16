@@ -4,6 +4,7 @@
 // 之后点「飞书编辑」仍会新建本站自己的文档，两者互不绑定
 import { ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { ChevronLeft, FileText, FolderOpen, Import } from '@lucide/vue';
 import { api } from '../../api.js';
 
 const props = defineProps({
@@ -46,7 +47,7 @@ async function doImport() {
       return;
     }
     const r = await api.feishuBizImport(props.bizType, props.bizId, sel.value.token, props.extra || {});
-    ElMessage.success(r.message || '✅ 已从飞书文档导入');
+    ElMessage.success(r.message || '已从飞书文档导入');
     emit('imported', r.content || '', r.id || null); // r.id：无记录时后端自动创建的新记录 id
     emit('update:modelValue', false);
   } catch (e) { ElMessage.error(e.message); }
@@ -55,12 +56,12 @@ async function doImport() {
 </script>
 
 <template>
-  <el-dialog :model-value="modelValue" title="📥 从飞书导入文档" width="620px"
+  <el-dialog :model-value="modelValue" title="从飞书导入文档" width="620px"
     :close-on-click-modal="false" destroy-on-close append-to-body
     @update:model-value="emit('update:modelValue', $event)">
     <div class="dp-tip">{{ raw ? '选择飞书云盘里的文档，将读取其内容（不导入任何记录）' : '选择飞书云盘里的文档，内容将导入为当前记录（不建立长期绑定）' }}</div>
     <div class="dp-nav">
-      <el-button v-if="folder" size="small" @click="backFolder">← 返回上级</el-button>
+      <el-button v-if="folder" size="small" @click="backFolder"><ChevronLeft :size="14" />返回上级</el-button>
       <span class="dp-path">{{ folder ? '文件夹内' : '飞书云盘根目录' }}（仅显示文档与文件夹）</span>
     </div>
     <el-table :data="flist" highlight-current-row v-loading="floading" max-height="340"
@@ -68,7 +69,7 @@ async function doImport() {
       @current-change="(row) => (sel = row.type === 'docx' ? row : null)"
       @row-dblclick="(row) => row.type === 'folder' && enterFolder(row)">
       <el-table-column label="类型" width="70">
-        <template #default="{ row }"><span style="font-size:17px">{{ row.type === 'folder' ? '📁' : '📄' }}</span></template>
+        <template #default="{ row }"><FolderOpen v-if="row.type === 'folder'" :size="17" /><FileText v-else :size="17" /></template>
       </el-table-column>
       <el-table-column prop="name" label="文档名称" min-width="240" show-overflow-tooltip />
       <el-table-column label="操作" width="110">
@@ -80,7 +81,9 @@ async function doImport() {
     </el-table>
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :disabled="!sel" :loading="importing" @click="doImport">{{ raw ? '选择此文档' : '📥 导入此文档' }}</el-button>
+      <el-button type="primary" :disabled="!sel" :loading="importing" @click="doImport">
+        <Import v-if="!raw" :size="14" />{{ raw ? '选择此文档' : '导入此文档' }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

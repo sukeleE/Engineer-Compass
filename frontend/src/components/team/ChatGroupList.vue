@@ -2,6 +2,7 @@
 // 群聊列表：公开群自由加入，私有群仅显示名字+锁；顶部处理入群邀请与建群
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Lock, Plus, Users } from '@lucide/vue';
 import { api } from '../../api.js';
 import { displayName } from '../../utils/displayName.js';
 import { fmtShort } from '../../utils/time.js';
@@ -125,7 +126,7 @@ defineExpose({ load });
     <div v-for="i in invites" :key="i.id" class="invite-card">
       <div class="invite-main">
         <div class="invite-title">
-          <span class="lock">{{ i.visibility === 'private' ? '🔒' : '👥' }}</span>
+          <span class="lock"><Lock v-if="i.visibility === 'private'" :size="14" /><Users v-else :size="14" /></span>
           <b>{{ i.group_name }}</b>
           <span class="invite-from">{{ i.inviter_name }} 邀请你入群</span>
         </div>
@@ -139,7 +140,7 @@ defineExpose({ load });
 
     <div class="list-head">
       <span class="list-title">群聊（{{ groups.length }}/10）</span>
-      <el-button size="small" type="primary" plain @click="openCreate">＋ 创建群聊</el-button>
+      <el-button size="small" type="primary" plain @click="openCreate"><Plus :size="14" />创建群聊</el-button>
     </div>
 
     <div v-if="!groups.length" class="empty">还没有群聊，点「创建群聊」发起第一个吧</div>
@@ -158,7 +159,7 @@ defineExpose({ load });
       <div class="g-main">
         <div class="g-row1">
           <span class="g-name">{{ g.name }}</span>
-          <span v-if="g.visibility === 'private'" class="g-tag">🔒 私有</span>
+          <span v-if="g.visibility === 'private'" class="g-tag"><Lock :size="11" />私有</span>
           <span v-else-if="!g.joined" class="g-tag public">未加入</span>
           <span v-if="g.joined" class="g-count">{{ g.member_count }}人</span>
           <span class="g-time">{{ g.last_message ? fmtShort(g.last_message.create_time) : '' }}</span>
@@ -178,8 +179,8 @@ defineExpose({ load });
         </el-form-item>
         <el-form-item label="群类型">
           <el-radio-group v-model="form.visibility">
-            <el-radio value="public">👥 公开群（全组可见，谁都能自由加入）</el-radio>
-            <el-radio value="private">🔒 私有群（列表可见，仅受邀/被添加的成员能进）</el-radio>
+            <el-radio value="public"><Users :size="14" />公开群（全组可见，谁都能自由加入）</el-radio>
+            <el-radio value="private"><Lock :size="14" />私有群（列表可见，仅受邀/被添加的成员能进）</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="form.visibility === 'private'" label="初始成员（建群者自动入群）">
@@ -215,7 +216,7 @@ defineExpose({ load });
   background: var(--primary-tint); border-radius: 10px;
   .invite-main { flex: 1; min-width: 0; }
   .invite-title { display: flex; align-items: center; gap: 6px; font-size: 13.5px;
-    b { font-size: 14px; } .lock { font-size: 15px; } }
+    b { font-size: 14px; } .lock { display: inline-flex; align-items: center; } }
   .invite-from { color: #64748b; font-size: 12px; }
   .invite-team { color: #94a3b8; font-size: 11.5px; margin-top: 2px; }
 }
@@ -237,8 +238,9 @@ defineExpose({ load });
 .g-main { flex: 1; min-width: 0; }
 .g-row1 { display: flex; align-items: center; gap: 8px; }
 .g-name { font-weight: 700; font-size: 14px; color: var(--text); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-tag { font-size: 11px; color: #b45309; background: #fef3c7; border-radius: 6px; padding: 1px 6px;
+.g-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: #b45309; background: #fef3c7; border-radius: 6px; padding: 2px 6px;
   &.public { color: var(--primary); background: var(--primary-tint); } }
+.el-radio :deep(.el-radio__label) { display: inline-flex; align-items: center; gap: 5px; }
 .g-count { font-size: 11.5px; color: #64748b; }
 .g-time { margin-left: auto; font-size: 11.5px; color: #94a3b8; flex: none; }
 .g-row2 { margin-top: 3px; }

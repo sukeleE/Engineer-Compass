@@ -21,7 +21,7 @@
 
       <template v-else-if="resource">
         <section class="resource-hero">
-          <div class="resource-mark">{{ resource.is_space ? '🏢' : '📦' }}</div>
+          <div class="resource-mark"><Building2 v-if="resource.is_space" :size="24" /><Package v-else :size="24" /></div>
           <div class="resource-copy">
             <span>{{ resource.project_name }}</span>
             <h1>{{ resource.name }}</h1>
@@ -41,14 +41,14 @@
           <p>网站用户请登录后按正常预约/借用规则办理；非网站用户可填写信息临时使用。</p>
           <div class="identity-actions">
             <button type="button" class="identity-option website" @click="chooseWebsite">
-              <span class="identity-icon">👤</span>
+              <span class="identity-icon"><UserRound :size="21" /></span>
               <span>
                 <b>我是网站用户</b>
                 <em>{{ authenticated ? '当前已登录，前往网站办理' : '长期预约或借用需注册/登录成为网站用户' }}</em>
               </span>
             </button>
             <button type="button" class="identity-option guest" :disabled="authenticated" @click="chooseGuest">
-              <span class="identity-icon">📱</span>
+              <span class="identity-icon"><Smartphone :size="21" /></span>
               <span>
                 <b>我不是网站用户</b>
                 <em>{{ authenticated ? '当前设备已登录，请使用网站流程' : '无需登录，填写姓名和学号临时使用' }}</em>
@@ -59,10 +59,10 @@
         </section>
 
         <template v-else-if="identityMode === 'guest'">
-        <button type="button" class="identity-back" @click="identityMode = ''">← 重新选择身份</button>
+        <button type="button" class="identity-back" @click="identityMode = ''"><ChevronLeft :size="14" />重新选择身份</button>
 
         <section v-if="completed" class="result-card success">
-          <span class="result-icon">✓</span>
+          <span class="result-icon"><Check :size="17" /></span>
           <div>
             <h2>使用已完成</h2>
             <p>资源占用已释放，可以关闭此页面。</p>
@@ -70,7 +70,7 @@
         </section>
 
         <section v-else-if="active && active.status === 'confirmed'" class="result-card active">
-          <span class="result-icon">●</span>
+          <span class="result-icon"><Clock3 :size="17" /></span>
           <div>
             <h2>正在使用中</h2>
             <p>{{ active.guest_name }} · 学号 {{ active.guest_student_no }}</p>
@@ -121,7 +121,7 @@
               <input ref="photoRef" type="file" accept="image/*" capture="environment" hidden @change="onPhoto" />
               <img v-if="returnImage" :src="returnImage" alt="使用完成照片" />
               <template v-else>
-                <b>📷 上传使用完成照片</b>
+                <b><Camera :size="16" />上传使用完成照片</b>
                 <span>选填，可以不上传直接完成</span>
               </template>
             </div>
@@ -149,6 +149,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { Building2, Camera, Check, ChevronLeft, Clock3, Package, Smartphone, UserRound } from '@lucide/vue';
 import { api } from '../../api.js';
 import { compressImage } from '../../utils/imageCompress.js';
 import AppDownloadPromo from '../AppDownloadPromo.vue';

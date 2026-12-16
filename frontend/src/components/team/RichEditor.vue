@@ -9,7 +9,7 @@ const onInput = (e) => emit('update:modelValue', e.target.value);
 
 <template>
   <div class="rich-editor">
-    <div class="re-hint">✍️ 本地为纯文本输入；富文本请点「📄 飞书编辑」（需先绑定飞书账号）</div>
+    <div class="re-hint">本地为纯文本输入；富文本请点「飞书编辑」（需先绑定飞书账号）</div>
     <textarea
       :value="props.modelValue || ''"
       :placeholder="props.placeholder"

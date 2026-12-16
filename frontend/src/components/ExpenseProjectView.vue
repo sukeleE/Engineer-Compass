@@ -6,6 +6,10 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  BarChart3, FileSpreadsheet, Package, Pencil, Plus, ReceiptText, Settings, Share2,
+  TrainFront, Trash2, UserRound, UsersRound, WalletCards,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import auth from '../auth.js';
 import {
@@ -15,6 +19,7 @@ import {
 import RowCard from './expense/RowCard.vue';
 import RowFormDialog from './expense/RowFormDialog.vue';
 import TemplateEditor from './expense/TemplateEditor.vue';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -567,28 +572,26 @@ async function memberCmd(cmd, m) {
       </el-empty>
 
       <template v-else-if="pld">
-        <div class="back-row">
-          <el-button link @click="router.push('/expense')">← 返回报销大厅</el-button>
-        </div>
-
-        <section class="pv-hero card">
-          <div>
-            <h2>
-              🧾 {{ pld.project.name }}
-              <el-tag :type="status === 'open' ? 'success' : 'info'" size="small">
-                {{ status === 'open' ? '收集中' : '已截止' }}
-              </el-tag>
-            </h2>
-            <p v-if="pld.project.event" class="sub2">🏆 {{ pld.project.event }}</p>
-            <p class="project-meta">
-              邀请码 {{ pld.project.code }} · {{ pld.teams.length }} 队 · {{ claimedTotal }}/{{ pld.members.length }} 人已认领
-            </p>
-          </div>
-          <div class="hero-actions">
-            <el-button @click="copyInvite">分享项目</el-button>
-            <el-button v-if="projCanAdd" type="primary" @click="openProjCreate()">＋ 添加记录</el-button>
-          </div>
-        </section>
+        <WebPageHeader
+          :icon="ReceiptText"
+          eyebrow="EXPENSE PROJECT"
+          :title="pld.project.name"
+          :description="pld.project.event || '项目费用、队伍名单与票据归档'"
+          tone="amber"
+          back-to="/expense"
+          back-label="返回报销整理"
+        >
+          <template #actions>
+            <el-tag :type="status === 'open' ? 'success' : 'info'">{{ status === 'open' ? '收集中' : '已截止' }}</el-tag>
+            <el-button @click="copyInvite"><Share2 :size="15" />分享项目</el-button>
+            <el-button v-if="projCanAdd" type="primary" @click="openProjCreate()"><Plus :size="15" />添加记录</el-button>
+          </template>
+          <template #stats>
+            <span class="exp-head-meta">邀请码 {{ pld.project.code }}</span>
+            <span class="exp-head-meta">{{ pld.teams.length }} 支队伍</span>
+            <span class="exp-head-meta">{{ claimedTotal }}/{{ pld.members.length }} 人已认领</span>
+          </template>
+        </WebPageHeader>
 
         <div class="stat-cards">
           <div class="stat-card ok"><span class="sc-label">费用总计</span><b class="sc-num">¥{{ fmt(grandTotal) }}</b></div>
@@ -598,10 +601,10 @@ async function memberCmd(cmd, m) {
         </div>
 
         <div class="exp-tabbar">
-          <button class="tabchip" :class="{ on: pageTab === 'ledger' }" @click="pageTab = 'ledger'">🧾 票据明细</button>
-          <button class="tabchip" :class="{ on: pageTab === 'roster' }" @click="pageTab = 'roster'">👥 队伍与名单</button>
-          <button class="tabchip" :class="{ on: pageTab === 'stats' }" @click="pageTab = 'stats'">📊 统计汇总</button>
-          <button v-if="isOwner" class="tabchip" :class="{ on: pageTab === 'settings' }" @click="pageTab = 'settings'">⚙️ 项目设置</button>
+          <button class="tabchip" :class="{ on: pageTab === 'ledger' }" @click="pageTab = 'ledger'">票据明细</button>
+          <button class="tabchip" :class="{ on: pageTab === 'roster' }" @click="pageTab = 'roster'">队伍与名单</button>
+          <button class="tabchip" :class="{ on: pageTab === 'stats' }" @click="pageTab = 'stats'">统计汇总</button>
+          <button v-if="isOwner" class="tabchip" :class="{ on: pageTab === 'settings' }" @click="pageTab = 'settings'">项目设置</button>
         </div>
 
         <section v-show="pageTab === 'ledger'">
@@ -634,8 +637,8 @@ async function memberCmd(cmd, m) {
         <div v-if="viewTabs.length > 1" class="exp-tabbar" @wheel="tabWheel">
           <button v-for="tb in viewTabs" :key="String(tb.key)" type="button"
                   class="tabchip" :class="{ on: activeTab === tb.key }" @click="activeTab = tb.key">
-            <template v-if="tb.key === PROJ_TAB">💰 全项目统一支付<i v-if="tb.cnt" class="tab-sub">{{ tb.cnt }} 条</i></template>
-            <template v-else>🏁 {{ tb.name }}队<i class="tab-sub">名单 {{ tb.roster }} · 已认领 {{ tb.claimed }}</i></template>
+            <template v-if="tb.key === PROJ_TAB">全项目统一支付<i v-if="tb.cnt" class="tab-sub">{{ tb.cnt }} 条</i></template>
+            <template v-else>{{ tb.name }}队<i class="tab-sub">名单 {{ tb.roster }} · 已认领 {{ tb.claimed }}</i></template>
           </button>
         </div>
 
@@ -644,12 +647,12 @@ async function memberCmd(cmd, m) {
         <section v-if="projPaneVisible && (viewTabs.length === 1 || activeTab === PROJ_TAB)" class="team card pp-card">
           <div class="team-head">
             <div class="pp-head">
-              <h3>💰 全项目统一支付</h3>
+              <h3><WalletCards :size="18" />全项目统一支付</h3>
               <p class="sub2">项目级记录（不属任何队伍）：一人统一缴纳的费用可勾选涵盖的人（不必全体），或放一张含多人/跨队的 ⑥ 零散票据；成员可录自己名下（出钱人=本人）；统计进总计、导出 Excel 独立成块</p>
             </div>
             <div class="team-ops">
               <a v-if="isOwner" class="btn-link" :href="api.expenseZipUrl(code, 0)" download>
-                <el-button size="small" type="success" plain>📦 附件 ZIP</el-button>
+                <el-button size="small" type="success" plain><Package :size="14" />附件 ZIP</el-button>
               </a>
               <el-button v-if="projCanAdd" size="small" type="primary" @click="openProjCreate()">＋ 添加记录</el-button>
             </div>
@@ -683,22 +686,22 @@ async function memberCmd(cmd, m) {
         <section v-else-if="activeTeam" class="team card">
           <div class="team-head">
             <h3>
-              🏁 {{ teamLabel(activeTeam.name) }}
+              <UsersRound :size="18" />{{ teamLabel(activeTeam.name) }}
               <span class="sub2">队长 {{ activeTeam.leader_name || '未记录' }} · 名单 {{ membersOf(activeTeam.id).length }} 人 · 已认领 {{ membersOf(activeTeam.id).filter((x) => x.claimed).length }}</span>
             </h3>
             <div class="team-ops">
               <a v-if="isOwner" class="btn-link" :href="api.expenseZipUrl(code, activeTeam.id)" download>
-                <el-button size="small" type="success" plain>📦 附件 ZIP</el-button>
+                <el-button size="small" type="success" plain><Package :size="14" />附件 ZIP</el-button>
               </a>
               <el-button v-if="canAddIn(activeTeam)" size="small" type="primary" @click="openCreate(activeTeam.id)">＋ 添加记录</el-button>
               <el-button v-if="activeTeam.canAddMember && !isOwner" size="small" @click="addMember(activeTeam)">＋ 添加成员</el-button>
               <el-dropdown v-if="isOwner" trigger="click" @command="(cmd) => { if (cmd === 'rename') renameTeam(activeTeam); if (cmd === 'del') delTeam(activeTeam); if (cmd === 'member') addMember(activeTeam); }">
-                <el-button size="small" plain>⚙ 管理</el-button>
+                <el-button size="small" plain><Settings :size="14" />管理</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="member">＋ 添加成员</el-dropdown-item>
-                    <el-dropdown-item command="rename">✏ 改队名</el-dropdown-item>
-                    <el-dropdown-item command="del" divided>🗑 删除队伍</el-dropdown-item>
+                    <el-dropdown-item command="member"><Plus :size="14" />添加成员</el-dropdown-item>
+                    <el-dropdown-item command="rename"><Pencil :size="14" />改队名</el-dropdown-item>
+                    <el-dropdown-item command="del" divided><Trash2 :size="14" />删除队伍</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -727,7 +730,7 @@ async function memberCmd(cmd, m) {
               </el-dropdown>
             </span>
             <p v-if="!membersOf(activeTeam.id).length" class="sub2" style="width:100%">
-              <template v-if="isOwner">名单为空 —— 点右上「⚙ 管理 → ＋ 添加成员」把队员姓名预录进来，队员才能认领填写</template>
+              <template v-if="isOwner">名单为空 —— 点右上「管理 → 添加成员」把队员姓名预录进来，队员才能认领填写</template>
               <template v-else>负责人还没添加成员名单</template>
             </p>
           </div>
@@ -762,7 +765,7 @@ async function memberCmd(cmd, m) {
         <section v-show="pageTab === 'roster'">
           <div class="card roster-head">
             <div>
-              <h3>👥 队伍与名单</h3>
+              <h3><UsersRound :size="18" />队伍与名单</h3>
               <p class="sub2">项目负责人可创建小队；开启组员自建后，组员也能创建小队并成为队长。</p>
             </div>
             <div class="roster-actions">
@@ -775,7 +778,7 @@ async function memberCmd(cmd, m) {
             <article v-for="team in pld.teams" :key="team.id" class="card roster-team">
               <div class="team-head">
                 <div>
-                  <h3>🏁 {{ teamLabel(team.name) }}</h3>
+                  <h3><UsersRound :size="18" />{{ teamLabel(team.name) }}</h3>
                   <p class="sub2">
                     队长 {{ team.leader_name || '未记录' }} · 名单 {{ membersOf(team.id).length }} 人 ·
                     已认领 {{ membersOf(team.id).filter((x) => x.claimed).length }}
@@ -786,9 +789,9 @@ async function memberCmd(cmd, m) {
                   <el-button plain size="small">管理</el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item command="member">＋ 添加成员</el-dropdown-item>
-                      <el-dropdown-item command="rename">改队名</el-dropdown-item>
-                      <el-dropdown-item command="del" divided>删除队伍</el-dropdown-item>
+                      <el-dropdown-item command="member"><Plus :size="14" />添加成员</el-dropdown-item>
+                      <el-dropdown-item command="rename"><Pencil :size="14" />改队名</el-dropdown-item>
+                      <el-dropdown-item command="del" divided><Trash2 :size="14" />删除队伍</el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
@@ -834,11 +837,11 @@ async function memberCmd(cmd, m) {
           <div class="card">
             <div class="stats-head">
               <div>
-                <h3>📊 统计汇总</h3>
+                <h3><BarChart3 :size="18" />统计汇总</h3>
                 <p class="sub2">按费用类别、队伍和车次汇总。导出 Excel 与页面统计使用同一金额口径。</p>
               </div>
               <a class="btn-link" :href="api.expenseXlsxUrl(code)" download>
-                <el-button type="success" plain>📊 导出 Excel</el-button>
+                <el-button type="success" plain><FileSpreadsheet :size="15" />导出 Excel</el-button>
               </a>
             </div>
             <div class="summary-grid">
@@ -851,7 +854,7 @@ async function memberCmd(cmd, m) {
           </div>
 
           <div v-if="trainTree.length" class="card train-agg">
-            <h3>🚄 同车次车票</h3>
+            <h3><TrainFront :size="18" />同车次车票</h3>
             <p class="sub2">共 {{ trainTotalN }} 张，¥{{ fmt(trainTree.reduce((s, g) => s + g.money, 0)) }}。点车次展开座位等级，再点座位查看乘客。</p>
             <div class="sum-bar" style="margin-top:10px">
               <button v-for="g in trainTree" :key="g.k" type="button"
@@ -875,7 +878,7 @@ async function memberCmd(cmd, m) {
                 <div v-for="s in g.seatArr" v-show="trainOpenS.has(s.k)" :key="s.k" class="tr-leaves">
                   <div v-for="r in s.rows" :key="r.id" class="tr-leaf" :class="{ editable: canEditTrainLeaf(r.row) }"
                     @click="canEditTrainLeaf(r.row) && openEdit(r.row)">
-                    <b class="tl-name">🧑 {{ r.name }}</b><span class="tl-team">{{ r.teamName }}</span>
+                    <b class="tl-name"><UserRound :size="13" />{{ r.name }}</b><span class="tl-team">{{ r.teamName }}</span>
                     <span class="tl-route">{{ r.from || '?' }} → {{ r.to || '?' }}</span>
                     <span class="tl-money">¥{{ fmt(r.money) }}</span>
                   </div>
@@ -901,7 +904,7 @@ async function memberCmd(cmd, m) {
 
         <section v-if="isOwner" v-show="pageTab === 'settings'" class="settings-grid">
           <div class="card">
-            <h3>⚙️ 项目设置</h3>
+            <h3><Settings :size="18" />项目设置</h3>
             <el-form label-position="top" class="setting-form">
               <el-form-item label="项目名称"><el-input v-model="settings.name" maxlength="40" show-word-limit /></el-form-item>
               <el-form-item label="关联竞赛"><el-input v-model="settings.event" maxlength="60" show-word-limit /></el-form-item>
@@ -991,7 +994,8 @@ async function memberCmd(cmd, m) {
 </template>
 
 <style scoped>
-.exp-wrap { max-width: 980px; margin: 0 auto; }
+.exp-head-meta { color: var(--text-2); font-size: 12px; }
+.exp-wrap { width: 100%; max-width: none; margin: 0; }
 .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 h2 { margin: 0 0 6px; font-size: 20px; }
 h3 { margin: 0; font-size: 16px; }
@@ -1032,7 +1036,7 @@ h3 { margin: 0; font-size: 16px; }
 /* 同项目刷新忙碌态：内容不卸载（保住滚动位置），半透明禁点 + 顶部浮动"更新中"提示 */
 .exp-wrap.busy { opacity: 0.6; pointer-events: none; }
 .exp-wrap.busy::after {
-  content: '🔄 更新中…';
+  content: '更新中…';
   position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
   background: var(--card-bg); border: 1px solid var(--border); color: var(--text);
   padding: 5px 14px; border-radius: 20px; font-size: 13px; z-index: 3001;
@@ -1167,4 +1171,7 @@ h3 { margin: 0; font-size: 16px; }
 }
 .dim-tip { color: var(--text-2); font-size: 13px; margin: 0 0 10px; line-height: 1.7; }
 .dim-tip .el-empty__description + * { margin-top: 8px; }
+.exp-wrap h3 > svg { vertical-align: -3px; margin-right: 6px; }
+.tl-name { display: inline-flex; align-items: center; gap: 4px; }
+.el-dropdown-menu__item svg { vertical-align: -2px; margin-right: 6px; }
 </style>

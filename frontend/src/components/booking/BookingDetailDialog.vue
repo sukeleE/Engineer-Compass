@@ -5,10 +5,11 @@
         <div class="bd-head">
           <el-tag :type="STATUS_META[b.status]?.type || 'info'" size="large">{{ STATUS_META[b.status]?.label || b.status }}</el-tag>
           <el-tag v-if="isReg" :type="b.item_kind === 'room' ? 'warning' : 'success'" size="small" effect="plain">
-            {{ REG_KIND_META[b.item_kind]?.icon }} {{ REG_KIND_META[b.item_kind]?.label }}
+            <Building2 v-if="b.item_kind === 'room'" :size="12" /><Package v-else :size="12" />
+            {{ REG_KIND_META[b.item_kind]?.label }}
           </el-tag>
           <template v-else>
-            <el-tag v-if="b.use_mode === 'temporary'" type="warning" size="small" effect="plain">⚡ 临时借用</el-tag>
+            <el-tag v-if="b.use_mode === 'temporary'" type="warning" size="small" effect="plain"><Zap :size="11" />临时借用</el-tag>
             <el-tag v-else-if="b.approve_mode === 'first_come'" type="success" size="small" effect="plain">先到先得</el-tag>
             <el-tag v-else type="warning" size="small" effect="plain">需审批</el-tag>
           </template>
@@ -16,12 +17,12 @@
 
         <dl v-if="!isReg" class="bd-dl">
           <div><dt>项目</dt><dd>{{ b.project_name }}</dd></div>
-          <div><dt>资源</dt><dd>{{ KIND_MAP[b.kind]?.icon || '📦' }} {{ b.resource_name }}<span v-if="b.is_space">（空间）</span></dd></div>
+          <div><dt>资源</dt><dd><Building2 v-if="b.kind === 'space'" :size="14" /><Package v-else :size="14" />{{ b.resource_name }}<span v-if="b.is_space">（空间）</span></dd></div>
           <div><dt>{{ b.use_mode === 'temporary' ? '借用' : '时间' }}</dt>
             <dd v-if="b.use_mode === 'temporary'">借用于 {{ b.start_time }}（即时使用，完成后归还）</dd>
             <dd v-else>{{ b.start_time }} <b>～</b> {{ b.end_time }}<span class="bd-dur">（{{ durationLabel(b.start_time, b.end_time) }}）</span></dd></div>
           <div><dt>{{ b.is_space ? '人数' : '借用数量' }}</dt>
-            <dd>{{ b.is_space ? `👥 ${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}` }}</dd></div>
+            <dd><UsersRound v-if="b.is_space" :size="14" />{{ b.is_space ? `${b.headcount} 人` : `×${b.qty} ${b.unit || '件'}` }}</dd></div>
           <div><dt>预约人</dt><dd>{{ b.booker_name }}<span class="bd-src">{{ SRC_ZH[b.source] || '' }}</span></dd></div>
           <div v-if="b.purpose"><dt>用途</dt><dd>{{ b.purpose }}</dd></div>
           <div v-if="b.source === 'guest' && b.guest_phone"><dt>手机号</dt><dd>{{ b.guest_phone }}</dd></div>
@@ -38,7 +39,7 @@
         <!-- 临时借用：即时使用，无固定时段/库存概念 -->
         <dl v-else class="bd-dl">
           <div><dt>所属项目</dt><dd>{{ b.project_name }}</dd></div>
-          <div><dt>类型</dt><dd>{{ REG_KIND_META[b.item_kind]?.icon }} {{ b.item_kind === 'room' ? '教室借用' : '设备借用' }}</dd></div>
+          <div><dt>类型</dt><dd><Building2 v-if="b.item_kind === 'room'" :size="14" /><Package v-else :size="14" />{{ b.item_kind === 'room' ? '教室借用' : '设备借用' }}</dd></div>
           <div><dt>{{ b.item_kind === 'room' ? '教室编号' : '物品名称' }}</dt><dd><b>{{ b.item_name }}</b></dd></div>
           <div><dt>登记时间</dt><dd>{{ b.start_time }}</dd></div>
           <div><dt>登记人</dt><dd>{{ b.booker_name }}<span v-if="b.booker_student_no" class="bd-src">学号 {{ b.booker_student_no }}</span></dd></div>
@@ -76,11 +77,11 @@
 
     <template #footer>
       <template v-if="data">
-        <el-button v-if="perm.canApprove && !isReg" type="success" :loading="acting" @click="doApprove">✅ 通过</el-button>
-        <el-button v-if="perm.canReject && !isReg" type="danger" plain :loading="acting" @click="doReject">❌ 驳回</el-button>
-        <el-button v-if="perm.canComplete" type="success" :loading="returning" @click="pickReturn">✅ 使用完成</el-button>
+        <el-button v-if="perm.canApprove && !isReg" type="success" :loading="acting" @click="doApprove"><Check :size="14" />通过</el-button>
+        <el-button v-if="perm.canReject && !isReg" type="danger" plain :loading="acting" @click="doReject"><XCircle :size="14" />驳回</el-button>
+        <el-button v-if="perm.canComplete" type="success" :loading="returning" @click="pickReturn"><CircleCheck :size="14" />使用完成</el-button>
         <el-button v-if="perm.canCancel" type="warning" plain :loading="acting" @click="doCancel">
-          🚫 {{ isReg ? '取消临时借用' : '取消预约' }}
+          <Ban :size="14" />{{ isReg ? '取消临时借用' : '取消预约' }}
         </el-button>
         <input ref="returnInput" type="file" accept="image/*" hidden @change="onReturnFile" />
         <el-button @click="emit('close')">关闭</el-button>
@@ -92,6 +93,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { Ban, Building2, Check, CircleCheck, Package, UsersRound, XCircle, Zap } from '@lucide/vue';
 import { api } from '../../api.js';
 import { STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, durationLabel } from '../../utils/booking.js';
 import { openImage } from '../../utils/imageViewer.js';
@@ -244,7 +246,7 @@ defineExpose({ reload: load });
   margin: 0; display: flex; flex-direction: column; gap: 8px;
   div { display: flex; gap: 12px; font-size: 13.5px; }
   dt { width: 64px; flex: none; color: var(--text-3); }
-  dd { margin: 0; color: var(--text); }
+  dd { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--text); }
 }
 .bd-dur { color: var(--text-3); font-size: 12.5px; }
 .bd-src { color: var(--text-3); margin-left: 6px; font-size: 12px; }

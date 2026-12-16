@@ -5,6 +5,10 @@
 // 否则同一套逻辑要在列表页和详情页各留一份，必然漂移。
 import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import {
+  Check, ChevronDown, CircleAlert, CircleCheck, FileText, FolderOpen, Ghost, Globe,
+  Import, Lock, Paperclip, RefreshCw, Upload, X,
+} from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { fmtSize } from '../../utils/share.js';
@@ -212,7 +216,7 @@ async function submit() {
       const isGhost = props.ghost ? 1 : (auth.user?.is_ghost ? (form.value.isGhost ? 1 : 0) : 0);
       res = await api.shareCreate({ title: form.value.title, content: form.value.content, attachments: form.value.atts, tags: form.value.tags, files: fileArg, is_ghost: isGhost, ...visArg, ...giteeArg });
       editingId.value = res.id;
-      ElMessage.success(props.ghost ? '👻 秘密帖子发布成功' : '🚀 项目已发布');
+      ElMessage.success(props.ghost ? '秘密帖子发布成功' : '项目已发布');
     }
     // 帖子已保存，但 Gitee 没拉成功（限流/断网/仓库改名）：如实说一声，别让人以为仓库已经挂上了。
     // 正文与文件都已入库，用户可在详情页点「同步仓库」重试，不用重打一遍。
@@ -262,7 +266,7 @@ async function feishuSync() {
   feishuBusy.value = true;
   try {
     const r = await api.feishuBizSync('share_post', pid);
-    ElMessage.success(r.message || '✅ 已从飞书同步');
+    ElMessage.success(r.message || '已从飞书同步');
     emit('changed', { id: pid, isNew: false });
   } catch (e) { ElMessage.error(e.message); }
   finally { feishuBusy.value = false; }
@@ -278,14 +282,14 @@ function onImported(html, id) {
 
 <template>
   <!-- 结构保持原样：App.vue 的 .editor-dlg .el-dialog__body > .el-select 是直接子元素选择器 -->
-  <el-dialog :model-value="modelValue" :title="editingId ? '✏️ 编辑项目' : '📤 项目上传'" width="720px" top="3vh"
+  <el-dialog :model-value="modelValue" :title="editingId ? '编辑项目' : '项目上传'" width="720px" top="3vh"
     class="editor-dlg" :close-on-click-modal="false" destroy-on-close append-to-body
     @update:model-value="emit('update:modelValue', $event)">
     <el-input v-model="form.title" maxlength="60" show-word-limit placeholder="项目标题（≤60 字）" class="sh-title" />
     <div class="sh-tools">
       <input ref="fileInput" type="file" multiple hidden @change="attPick" />
-      <el-button size="small" @click="fileInput.click()">📎 附件（图片/视频/音频/文件）</el-button>
-      <el-button size="small" plain @click="resPickDlg = true">📁 我的资源</el-button>
+      <el-button size="small" @click="fileInput.click()"><Paperclip :size="14" />附件（图片/视频/音频/文件）</el-button>
+      <el-button size="small" plain @click="resPickDlg = true"><FolderOpen :size="14" />我的资源</el-button>
       <span v-if="form.atts.length" class="att-chips">
         <el-tag v-for="(a, i) in form.atts" :key="i" closable size="small" class="att-tag" :title="a.name"
           @close="form.atts.splice(i, 1)">
@@ -297,14 +301,14 @@ function onImported(html, id) {
     <div class="sh-tools" style="margin-bottom:6px">
       <input ref="folInput" type="file" webkitdirectory multiple hidden @change="folPick" />
       <el-button size="small" :loading="folBusy" :disabled="!filesKnown" @click="folInput.click()">
-        📁 上传文件夹（项目制）
+        <Upload :size="14" />上传文件夹（项目制）
       </el-button>
       <span v-if="folProg" class="fol-prog">{{ folProg }}</span>
       <template v-else-if="form.files.length">
         <button class="fol-sum" @click="folOpen = !folOpen">
-          📦 {{ form.files.length }} 个文件 · {{ fmtSize(folTotal) }}
+          <FileText :size="14" />{{ form.files.length }} 个文件 · {{ fmtSize(folTotal) }}
           <span v-if="folNew" class="fol-new">（其中 {{ folNew }} 个本次新传）</span>
-          {{ folOpen ? '▾' : '▸' }}
+          <ChevronDown :size="13" class="fol-caret" :class="{ open: folOpen }" />
         </button>
       </template>
       <span v-else-if="!filesKnown" class="fol-hint">文件清单未加载，请在帖子详情页编辑</span>
@@ -316,7 +320,7 @@ function onImported(html, id) {
         <!-- Gitee 条目的增删由仓库地址决定（保存时服务端重拉整树），不在这里逐个摘 -->
         <span v-if="f.source === 'gitee'" class="fol-gt">Gitee</span>
         <span class="fol-size">{{ fmtSize(f.size) }}</span>
-        <button v-if="f.source !== 'gitee'" class="fol-del" title="移除" @click="folRemove(i)">✕</button>
+        <button v-if="f.source !== 'gitee'" class="fol-del" title="移除" @click="folRemove(i)"><X :size="13" /></button>
       </div>
     </div>
     <div v-if="folFail.length" class="fol-fail">
@@ -335,9 +339,9 @@ function onImported(html, id) {
         <el-button size="small" :loading="giteeBusy" :disabled="!form.giteeRepo.trim()" @click="giteePreview">拉取预览</el-button>
         <el-button v-if="form.giteeRepo.trim()" size="small" text @click="giteeClear">清空</el-button>
       </div>
-      <p v-if="giteeErr" class="gt-err">⚠️ {{ giteeErr }}</p>
+      <p v-if="giteeErr" class="gt-err"><CircleAlert :size="13" />{{ giteeErr }}</p>
       <p v-else-if="giteePre" class="gt-ok">
-        ✅ {{ giteePre.repo }}<template v-if="giteePre.ref"> @{{ giteePre.ref }}</template>
+        <CircleCheck :size="13" />{{ giteePre.repo }}<template v-if="giteePre.ref"> @{{ giteePre.ref }}</template>
         共 {{ giteePre.count }} 个文件<template v-if="giteePre.truncated">（超过 500 个，只收录前 500）</template>
         —— 发布时按这个清单入库，可点文件在线预览
       </p>
@@ -347,12 +351,12 @@ function onImported(html, id) {
 
     <!-- 可切到飞书文档里写长文（P1）；新建帖点按钮自动发布后再编辑；打开后本站留窗显示状态条 -->
     <div class="sh-tools" style="margin-bottom:6px">
-      <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuEdit">✏️ 飞书编辑（长文在飞书写）</el-button>
-      <el-button size="small" plain :loading="feishuBusy" @click="feishuSync">🔄 从飞书同步</el-button>
-      <el-button size="small" plain @click="impDlg = true">📥 从飞书导入</el-button>
+      <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuEdit"><FileText :size="14" />飞书编辑（长文在飞书写）</el-button>
+      <el-button size="small" plain :loading="feishuBusy" @click="feishuSync"><RefreshCw :size="14" />从飞书同步</el-button>
+      <el-button size="small" plain @click="impDlg = true"><Import :size="14" />从飞书导入</el-button>
     </div>
     <div v-if="feishuOpened" class="pd-feishu-open">
-      ✅ 已在飞书打开该文档 — 在飞书写完后点「🔄 从飞书同步」更新到这里
+      <CircleCheck :size="14" />已在飞书打开该文档，在飞书写完后点「从飞书同步」更新到这里
     </div>
     <RichEditor v-model="form.content" placeholder="分享资料说明 / 备赛经验 / 作品展示…" />
     <el-select v-model="form.tags" multiple filterable allow-create default-first-option :multiple-limit="5"
@@ -362,14 +366,14 @@ function onImported(html, id) {
     <!-- 开源/私密：GitHub 风项目可见性。私密项目仅本人与管理员可见（链接外发别人也 404） -->
     <div v-if="!ghost" class="sh-vis">
       <el-radio-group v-model="form.isPublic" size="small">
-        <el-radio-button :value="true">🌍 开源（任何人可见项目链接）</el-radio-button>
-        <el-radio-button :value="false">🔒 私密（仅自己可见）</el-radio-button>
+        <el-radio-button :value="true"><Globe :size="13" />开源（任何人可见项目链接）</el-radio-button>
+        <el-radio-button :value="false"><Lock :size="13" />私密（仅自己可见）</el-radio-button>
       </el-radio-group>
       <span class="sh-vis-hint">私密项目会从他人的大厅、收藏与用户主页消失</span>
     </div>
     <!-- 幽灵用户发帖归属（秘密分享页恒为幽灵帖，无需勾选） -->
     <el-checkbox v-if="!ghost && auth.user?.is_ghost" v-model="form.isGhost" class="sh-ghost-chk">
-      👻 仅怪奇可见（幽灵帖，普通用户看不到）
+      <Ghost :size="14" />仅怪奇可见（幽灵帖，普通用户看不到）
     </el-checkbox>
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
@@ -397,17 +401,22 @@ function onImported(html, id) {
 }
 .sh-tags { width: 100%; margin-top: 10px; }
 .sh-vis { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.sh-vis :deep(.el-radio-button__inner) { display: inline-flex; align-items: center; gap: 4px; }
 .sh-vis-hint { font-size: 12px; color: var(--text-3); }
-.sh-ghost-chk { margin: 8px 0 2px; font-size: 13px; color: var(--primary); }
+.sh-ghost-chk { margin: 8px 0 2px; font-size: 13px; color: var(--primary);
+  :deep(.el-checkbox__label) { display: inline-flex; align-items: center; gap: 4px; }
+}
 
 // —— 项目文件夹清单 ——
 .fol-prog { font-size: 12.5px; color: var(--primary); }
 .fol-hint { font-size: 12px; color: var(--text-3); }
 .fol-sum {
+  display: inline-flex; align-items: center; gap: 4px;
   border: 0; background: transparent; cursor: pointer; font-family: inherit;
   font-size: 12.5px; color: var(--text-2); padding: 0;
   &:hover { color: var(--text); }
   .fol-new { color: var(--primary); }
+  .fol-caret { transition: transform .16s; &.open { transform: rotate(180deg); } }
 }
 .fol-list {
   max-height: 168px; overflow: auto; margin-bottom: 10px;
@@ -425,7 +434,7 @@ function onImported(html, id) {
   background: var(--primary-tint); color: var(--primary); border: 1px solid var(--border-2);
 }
 .fol-del {
-  flex: none; border: 0; background: transparent; cursor: pointer; color: var(--text-3);
+  display: inline-flex; align-items: center; flex: none; border: 0; background: transparent; cursor: pointer; color: var(--text-3);
   font-size: 13px; line-height: 1; padding: 0 2px;
   &:hover { color: var(--primary); }
 }
@@ -445,12 +454,13 @@ function onImported(html, id) {
 .gt-label { flex: none; font-size: 12.5px; color: var(--text-2); }
 .gt-repo { flex: 1 1 260px; min-width: 200px; }
 .gt-ref { flex: 0 1 150px; min-width: 120px; }
-.gt-err { margin: 6px 0 0; font-size: 12px; color: var(--danger-fg, #d1242f); }
-.gt-ok { margin: 6px 0 0; font-size: 12px; color: var(--success-fg); }
+.gt-err { display: flex; align-items: center; gap: 4px; margin: 6px 0 0; font-size: 12px; color: var(--danger-fg, #d1242f); }
+.gt-ok { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 6px 0 0; font-size: 12px; color: var(--success-fg); }
 .gt-hint { margin: 6px 0 0; font-size: 12px; color: var(--text-3); }
 
 // 编写留窗状态条：飞书打开后提示回站同步
 .pd-feishu-open {
+  display: flex; align-items: center; gap: 5px;
   font-size: 12.5px; color: var(--success-fg); background: var(--success-tint); border: 1px solid var(--success-border);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 6px;
 }

@@ -2,6 +2,7 @@
 // 评论线程：进度汇报/讨论消息通用 —— 💬 展开评论列表 + 输入回复（全员可评，本人可删）
 import { ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import { ChevronDown, MessageCircle, Trash2 } from '@lucide/vue';
 import { api } from '../../api.js';
 import auth from '../../auth.js';
 import { fmtShort } from '../../utils/time.js';
@@ -44,7 +45,8 @@ const canDel = (c) => c.user_id === auth.user.id;
   <div class="ct">
     <div class="ct-bar">
       <el-button size="small" text type="primary" @click="open = !open">
-        💬 {{ target.comments?.length || 0 }} 条评论 {{ open ? '▾' : '▸' }}
+        <MessageCircle :size="14" />{{ target.comments?.length || 0 }} 条评论
+        <ChevronDown :size="13" class="ct-caret" :class="{ open }" />
       </el-button>
     </div>
     <div v-if="open" class="ct-panel">
@@ -53,7 +55,7 @@ const canDel = (c) => c.user_id === auth.user.id;
         <b>{{ commentName(c) }}</b>
         <span class="ct-time">{{ fmt(c.create_time) }}</span>
         <p>{{ c.content }}</p>
-        <el-button v-if="canDel(c)" size="small" text type="danger" class="ct-del" @click="remove(c)">删</el-button>
+        <el-button v-if="canDel(c)" size="small" text type="danger" class="ct-del" title="删除评论" @click="remove(c)"><Trash2 :size="13" /></el-button>
       </div>
       <div class="ct-input">
         <el-input v-model="text" size="small" placeholder="回复…（Enter 发送）" @keyup.enter="send" />
@@ -65,7 +67,8 @@ const canDel = (c) => c.user_id === auth.user.id;
 
 <style lang="scss" scoped>
 .ct { margin-top: 6px;
-  .ct-bar { .el-button { padding: 2px 6px; } }
+  .ct-bar { .el-button { display: inline-flex; gap: 4px; padding: 2px 6px; } }
+  .ct-caret { transition: transform .16s; &.open { transform: rotate(180deg); } }
   .ct-panel {
     background: var(--surface-3); border: 1px dashed var(--border); border-radius: 8px; padding: 8px 10px; margin-top: 4px;
     .ct-empty { color: #94a3b8; font-size: 12px; padding: 4px 0; }

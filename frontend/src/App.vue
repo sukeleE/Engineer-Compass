@@ -1,433 +1,592 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
+import {
+  Bell,
+  BookOpen,
+  Building2,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  FileArchive,
+  LayoutGrid,
+  Medal,
+  Palette,
+  ReceiptText,
+  ShieldCheck,
+  ShoppingCart,
+  Target,
+  Trophy,
+  UserRound,
+  UsersRound,
+} from '@lucide/vue';
 import ToolDock from './components/ToolDock.vue';
 import AppDownloadPromo from './components/AppDownloadPromo.vue';
 import ImageViewer from './components/ImageViewer.vue';
 import RealNameDialog from './components/account/RealNameDialog.vue';
 import ThemeDialog from './components/ThemeDialog.vue';
 import { syncThemeFromUser } from './utils/theme.js';
+import { notificationState } from './utils/notificationStore.js';
 import auth from './auth.js';
 import { api } from './api.js';
 import { realNameGate, closeGate } from './realNameGate.js';
+import { canAdmin } from './utils/adminPerms.js';
 
 const router = useRouter();
 const route = useRoute();
-// bare 路由（如 /share/html/:fid 新标签全屏预览）：不挂站点导航与工具栏，页面自身铺满视口
 const bare = computed(() => !!route.meta.bare);
-// 登录页只留品牌头：底部 Tab / 工具栏 / 导航都不出现（这些入口本身也要求登录）
 const isLogin = computed(() => route.name === 'login');
+const unread = computed(() => notificationState.counts.total || 0);
+const sidebarCollapsed = ref(false);
 
-const APP_PROMO_HIDE_KEY = 'ec_app_promo_hidden_session';
-const appPromoHidden = ref(false);
-function hideAppPromo() {
-  appPromoHidden.value = true;
-  try { sessionStorage.setItem(APP_PROMO_HIDE_KEY, '1'); } catch { /* 存储不可用时仅本次页面隐藏 */ }
+const primaryNav = [
+  { to: '/', label: '竞赛', caption: '时间轴与 AI 收录', icon: Trophy },
+  { to: '/schedule', label: '计划', caption: '竞赛、学习与月历', icon: CalendarDays },
+  { to: '/team', label: '协作', caption: '任务、考勤与团队', icon: UsersRound },
+  { to: '/services', label: '服务', caption: '资源与日常事务', icon: LayoutGrid },
+  { to: '/me', label: '我的', caption: '个人主页与设置', icon: UserRound },
+];
+
+const mobileNav = primaryNav.slice(0, 4);
+
+const serviceNav = [
+  { to: '/share', label: '资源分享', icon: FileArchive },
+  { to: '/booking', label: '资源预约', icon: Building2 },
+  { to: '/expense', label: '报销整理', icon: ReceiptText },
+  { to: '/purchase', label: '物料采购', icon: ShoppingCart },
+  { to: '/honor', label: '荣誉墙', icon: Medal },
+  { to: '/manual', label: '使用说明', icon: BookOpen },
+];
+
+const adminNav = computed(() => {
+  if (!auth.user?.is_admin) return [];
+  const items = [];
+  if (canAdmin('competition')) items.push({ to: '/admin', label: '竞赛审核', icon: ShieldCheck });
+  items.push({ to: '/admin-console', label: '管理后台', icon: ShieldCheck });
+  return items;
+});
+
+const routeTitles = {
+  timeline: ['竞赛时间轴', '竞赛信息、时间节点与 AI 收录'],
+  schedule: ['计划', '小组任务、备赛、学习与月历'],
+  team: ['协作', '项目小组、任务推进与团队管理'],
+  services: ['服务', '资源与个人事务统一入口'],
+  share: ['资源分享', '开源项目与学习资料'],
+  'share-post': ['资源分享', '项目详情'],
+  'share-html-frame': ['文件预览', '安全隔离预览'],
+  'user-projects': ['用户项目', '公开资源项目'],
+  project: ['资源项目', '文件、说明与讨论'],
+  'project-tree': ['资源项目', '目录浏览'],
+  'project-blob': ['资源项目', '文件预览'],
+  expense: ['报销整理', '项目台账与票据归档'],
+  'expense-project': ['报销项目', '队伍、费用与统计'],
+  'expense-guide': ['报销教程', '使用说明'],
+  manual: ['使用说明书', '完整功能指南'],
+  'manual-article': ['使用说明书', '功能文档'],
+  'manual-print': ['打印说明书', '打印与 PDF'],
+  purchase: ['物料采购', '采购申请、审批与发票'],
+  'purchase-project': ['采购项目', '审批、统计与设置'],
+  booking: ['资源预约', '资源大厅、项目与借用记录'],
+  'booking-project': ['预约项目', '资源、甘特与审批'],
+  'public-resource-use': ['资源使用', '扫码使用登记'],
+  honor: ['荣誉墙', '比赛奖状与成果记录'],
+  'ghost-share': ['秘密分享', '专属项目空间'],
+  'ghost-share-post': ['秘密分享', '项目详情'],
+  me: ['我的', '个人主页、内容与好友'],
+  'account-security': ['账号安全', '密码、绑定与实名'],
+  'user-profile': ['个人主页', '公开资料与计划'],
+  login: ['登录', ''],
+  admin: ['竞赛审核', 'AI 收录与数据维护'],
+  'admin-console': ['管理后台', '用户、内容与系统管理'],
+};
+
+const currentTitle = computed(() => routeTitles[route.name]?.[0] || '工科竞赛助手');
+const currentSubtitle = computed(() => routeTitles[route.name]?.[1] || 'Engineer-Compass');
+
+function isNavActive(item) {
+  if (item.to === '/') return route.path === '/';
+  return route.path === item.to || route.path.startsWith(`${item.to}/`);
 }
-onMounted(() => {
-  try { appPromoHidden.value = sessionStorage.getItem(APP_PROMO_HIDE_KEY) === '1'; } catch { /* ignore */ }
-});
 
-// 移动端「更多」面板：底部主导航之外的次级入口
-const moreOpen = ref(false);
-const moreLinks = computed(() => {
-  const list = [
-    { to: '/team', ic: '🏗️', txt: '项目小组' },
-    { to: '/share', ic: '📤', txt: '资源分享' },
-    { to: '/expense', ic: '🧾', txt: '报销整理' },
-    { to: '/purchase', ic: '🛒', txt: '物料采购' },
-    { to: '/honor', ic: '🏅', txt: '荣誉墙' },
-    { to: '/manual', ic: '📖', txt: '使用说明' },
-    { to: '/me', ic: '👤', txt: '我的主页' },
-  ];
-  if (auth.user?.is_ghost) list.push({ to: '/ghost-share', ic: '👻', txt: '秘密分享' });
-  return list;
-});
-// 路由切换后收起面板（否则从面板进入新页面会残留遮罩）
-watch(() => route.fullPath, () => { moreOpen.value = false; });
+function isServiceActive(item) {
+  if (route.path === item.to || route.path.startsWith(`${item.to}/`)) return true;
+  if (item.to === '/share' && ['project', 'project-tree', 'project-blob', 'user-projects', 'share-post', 'ghost-share', 'ghost-share-post'].includes(route.name)) {
+    return true;
+  }
+  if (item.to === '/booking' && ['booking-project', 'public-resource-use'].includes(route.name)) return true;
+  if (item.to === '/expense' && ['expense-project', 'expense-guide'].includes(route.name)) return true;
+  if (item.to === '/purchase' && route.name === 'purchase-project') return true;
+  if (item.to === '/manual' && ['manual-article', 'manual-print'].includes(route.name)) return true;
+  return false;
+}
 
-// 实名门禁：填名成功后放行到被拦时想去的路由（无目标则仅关弹窗）
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  try { localStorage.setItem('ec_web_sidebar_collapsed', sidebarCollapsed.value ? '1' : '0'); } catch { /* ignore */ }
+}
+
+function openMessageCenter() {
+  window.dispatchEvent(new CustomEvent('ec-open-tool', { detail: { tool: 'msg' } }));
+}
+
 function onRealNameDone() {
   const to = realNameGate.pendingTo;
   closeGate();
   if (to && router.currentRoute.value.fullPath !== to) router.push(to);
 }
 
-// 全局公告横幅：最新置顶公告（公开接口，无需登录；关闭仅本次会话记忆）
+// 全局公告
 const announce = ref(null);
 const announceHidden = ref(false);
-// 更新/维护通告弹窗：popup=1 的公告进入站点即模态强提醒，按公告 id 记忆，同一条只弹一次
 const announcePopup = ref(false);
 const popupAckKey = (id) => `ec_announce_popup_ack_${id}`;
 function popupAcked(id) {
-  try { return !!localStorage.getItem(popupAckKey(id)); } catch { return false; } // 隐私模式等存储不可用：按未确认处理
+  try { return !!localStorage.getItem(popupAckKey(id)); } catch { return false; }
 }
 function ackAnnouncePopup() {
-  try { if (announce.value?.id) localStorage.setItem(popupAckKey(announce.value.id), "1"); } catch { /* 存储不可用也要保证弹窗能关闭 */ }
+  try { if (announce.value?.id) localStorage.setItem(popupAckKey(announce.value.id), '1'); } catch { /* ignore */ }
   announcePopup.value = false;
 }
 onMounted(async () => {
   try {
     announce.value = await api.announcementLatest();
-    if (announce.value?.popup && !popupAcked(announce.value.id)) {
-      announcePopup.value = true;
-    }
-  } catch { /* 横幅/弹窗拉取失败不影响页面 */ }
+    if (announce.value?.popup && !popupAcked(announce.value.id)) announcePopup.value = true;
+  } catch { /* 不影响页面 */ }
 });
 
-// 初始密码个人提醒：password_set===0 时显示（软提示口径，不阻断使用）；✕ 仅本会话关闭
+// 初始密码提醒
 const pwHidden = ref(false);
 function goAccountSecurity() { router.push('/account-security'); }
 
-// 幽灵模式（秘密通道「水手冰淇淋」）：is_ghost → html class，全站反色由 main.scss 驱动
-// is_ghost 持久化在 localStorage（ec_user），刷新后挂载即恢复；激活/退出经 patchUser 触发 watch
+// 幽灵模式
 const applyGhostClass = (v) => {
   document.documentElement.classList.toggle('ghost-mode', !!v);
-  syncThemeFromUser(); // 幽灵态切换后重放主题：激活时移除自定义内联变量，让暗色块独占；退出后恢复
+  syncThemeFromUser();
 };
 watch(() => auth.user?.is_ghost, applyGhostClass);
 onMounted(() => applyGhostClass(auth.user?.is_ghost));
 
-// 个性化主题：登录/主题保存/账号切换后 user.theme 变化即重放（patchUser/setAuth 都会触发）
+// 主题
 watch(() => (auth.user ? JSON.stringify(auth.user.theme) : ''), () => syncThemeFromUser());
-
-// 主题弹窗（挂在 App 级，游客在登录页之外也能换肤，配置存本机）
 const themeDlg = ref(false);
+
+// App 推荐
+const APP_PROMO_HIDE_KEY = 'ec_app_promo_hidden_session';
+const appPromoHidden = ref(false);
+function hideAppPromo() {
+  appPromoHidden.value = true;
+  try { sessionStorage.setItem(APP_PROMO_HIDE_KEY, '1'); } catch { /* ignore */ }
+}
+onMounted(() => {
+  try { appPromoHidden.value = sessionStorage.getItem(APP_PROMO_HIDE_KEY) === '1'; } catch { /* ignore */ }
+  try { sidebarCollapsed.value = localStorage.getItem('ec_web_sidebar_collapsed') === '1'; } catch { /* ignore */ }
+});
 </script>
 
 <template>
-  <div class="app" :class="{ 'is-login': isLogin }">
-    <!-- 全局顶部公告横幅（后台管理发布；内容过长省略，悬停 title 看全文） -->
-    <div v-if="announce && !announceHidden" class="announce-bar" :title="announce.content">
-      <span class="ann-icon">📢</span>
-      <b class="ann-title">{{ announce.title }}</b>
-      <span class="ann-content">{{ announce.content }}</span>
-      <button class="ann-close" aria-label="关闭公告" @click="announceHidden = true">✕</button>
-    </div>
-    <!-- 更新/维护通告弹窗：后台发布 popup=1 公告后全站模态强提醒（确认后按公告 id 记忆，同一条不再弹） -->
-    <el-dialog
-      v-model="announcePopup"
-      class="announce-popup-dlg"
-      width="440px"
-      align-center
-      :close-on-click-modal="false"
-      @close="ackAnnouncePopup"
-    >
-      <template #header>
-        <div class="ap-head">
-          <span class="ap-icon">🛠️</span>
-          <span class="ap-title">{{ announce?.title }}</span>
-        </div>
-      </template>
-      <div class="ap-body">{{ announce?.content }}</div>
-      <template #footer>
-        <el-button type="warning" class="ap-btn" @click="ackAnnouncePopup">我知道了</el-button>
-      </template>
-    </el-dialog>
-    <!-- 初始密码个人提醒（仅本账号可见；改密后 password_set 翻 1 自动消失） -->
-    <div v-if="auth.token && auth.user?.password_set === false && !pwHidden" class="pw-bar">
-      <span class="ann-icon">⚠️</span>
-      <b class="ann-title">你的账号仍在使用初始密码</b>
-      <span class="ann-content">为了账号安全，请尽快通过邮箱验证码修改密码。</span>
-      <button class="pw-go" @click="goAccountSecurity">去设置</button>
-      <button class="ann-close" aria-label="关闭提醒" @click="pwHidden = true">✕</button>
-    </div>
-    <header v-if="!bare" class="app-header">
-      <div class="brand">
-        <h1>🎯 工科竞赛导航 <span>Engineer-Compass</span></h1>
-        <p class="sub">84 项 A 类竞赛 · 按月排布 · AI 备赛助手</p>
-      </div>
-      <nav v-if="!isLogin" class="nav">
-        <router-link to="/"><span class="ic">🗓️</span><span class="txt">竞赛时间轴</span></router-link>
-        <router-link to="/schedule"><span class="ic">📅</span><span class="txt">日程规划</span></router-link>
-        <router-link to="/team"><span class="ic">🏗️</span><span class="txt">项目小组</span></router-link>
-        <router-link to="/share"><span class="ic">📤</span><span class="txt">资源分享</span></router-link>
-        <router-link to="/expense"><span class="ic">🧾</span><span class="txt">报销整理</span></router-link>
-        <router-link to="/purchase"><span class="ic">🛒</span><span class="txt">物料采购</span></router-link>
-        <router-link to="/booking"><span class="ic">🏢</span><span class="txt">资源预约</span></router-link>
-        <!-- 🏅 而非 🏆：🏆 在本站已被"竞赛"语义占满（时间轴图例、日程 tab、备赛计划），再用会与"竞赛时间轴"撞义 -->
-        <router-link to="/honor"><span class="ic">🏅</span><span class="txt">荣誉墙</span></router-link>
-        <router-link v-if="auth.user?.is_ghost" to="/ghost-share"><span class="ic">👻</span><span class="txt">秘密分享</span></router-link>
-      </nav>
-      <!-- 用户区：屏幕右上角，与标题同排同高（头像+昵称=我的主页） -->
-      <div v-if="!isLogin" class="header-user">
-        <button type="button" class="nav-theme" title="个性化主题" @click="themeDlg = true">🎨<span class="nt-txt">主题</span></button>
-        <router-link to="/me" class="nav-me" :class="{ logged: !!auth.token }">
-          <span class="me-avatar">
-            <img v-if="auth.user?.avatar" :src="auth.user.avatar" alt="" />
-            <template v-else>{{ auth.user?.nickname?.charAt(0) || '🔓' }}</template>
-          </span>
-          <span class="me-name">{{ auth.user?.nickname || '登录' }}</span>
-        </router-link>
+  <router-view v-if="bare" />
+
+  <div v-else-if="isLogin" class="login-shell">
+    <header class="login-brand">
+      <span class="brand-mark"><Target :size="20" /></span>
+      <div>
+        <strong>工科竞赛助手</strong>
+        <small>Engineer-Compass</small>
       </div>
     </header>
-    <AppDownloadPromo
-      v-if="!bare && !appPromoHidden"
-      compact
-      dismissible
-      @close="hideAppPromo"
-    />
-    <router-view />
-    <!-- 全局备案页脚（ICP + 公安联网备案；bare 全屏预览页隐藏，其余页面含登录页均展示） -->
-    <footer v-if="!bare" class="site-footer">
-      <a
-        href="https://beian.miit.gov.cn/"
-        rel="noreferrer"
-        target="_blank"
-      >赣ICP备2026021386号-1</a>
-      <span class="footer-sep">·</span>
-      <a
-        class="police-beian"
-        href="https://beian.mps.gov.cn/#/query/webSearch?code=33041102000737"
-        rel="noreferrer"
-        target="_blank"
-      ><img src="/beian-police.png" alt="" class="police-icon" />浙公网安备33041102000737号</a>
-      <span class="footer-sep">·</span>
-      <router-link to="/manual">使用说明书</router-link>
+    <main class="login-content"><router-view /></main>
+    <footer class="site-footer">
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">赣ICP备2026021386号-1</a>
+      <span>·</span>
+      <a href="https://beian.mps.gov.cn/#/query/webSearch?code=33041102000737" target="_blank" rel="noreferrer">浙公网安备33041102000737号</a>
     </footer>
-    <ThemeDialog v-model="themeDlg" />
-    <!-- 移动端底部主导航（≤768px 显示；桌面端沿用顶部胶囊导航） -->
-    <nav v-if="!bare && !isLogin" class="tabbar">
-      <router-link to="/"><span class="ic">🗓️</span><span>竞赛</span></router-link>
-      <router-link to="/schedule"><span class="ic">📅</span><span>日程</span></router-link>
-      <router-link to="/booking"><span class="ic">🏢</span><span>资源</span></router-link>
-      <button class="tb-more" :class="{ on: moreOpen }" @click="moreOpen = true"><span class="ic">☰</span><span>更多</span></button>
-    </nav>
-    <!-- 「更多」面板：底部主导航只放 5 个高频入口，其余功能收在这里 -->
-    <div v-if="moreOpen" class="more-mask" @click.self="moreOpen = false">
-      <div class="more-panel">
-        <div class="mp-head">
-          <b>全部功能</b>
-          <button class="mp-close" aria-label="关闭" @click="moreOpen = false">✕</button>
-        </div>
-        <router-link v-for="it in moreLinks" :key="it.to" :to="it.to" class="mp-item" @click="moreOpen = false">
-          <span class="ic">{{ it.ic }}</span><span>{{ it.txt }}</span>
+  </div>
+
+  <div v-else class="app-shell" :class="{ collapsed: sidebarCollapsed }">
+    <aside class="app-sidebar">
+      <div class="sidebar-head">
+        <router-link to="/" class="sidebar-brand">
+          <span class="brand-mark"><Target :size="20" /></span>
+          <span class="brand-copy">
+            <strong>工科竞赛助手</strong>
+            <small>Engineer-Compass</small>
+          </span>
+        </router-link>
+        <button type="button" class="sidebar-toggle" :title="sidebarCollapsed ? '展开导航' : '收起导航'" @click="toggleSidebar">
+          <ChevronRight v-if="sidebarCollapsed" :size="17" />
+          <ChevronLeft v-else :size="17" />
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="主导航">
+        <router-link
+          v-for="item in primaryNav"
+          :key="item.to"
+          :to="item.to"
+          class="sidebar-link"
+          :class="{ active: isNavActive(item) }"
+        >
+          <component :is="item.icon" :size="19" />
+          <span class="sidebar-label">
+            <strong>{{ item.label }}</strong>
+            <small>{{ item.caption }}</small>
+          </span>
+        </router-link>
+      </nav>
+
+      <div class="sidebar-section">
+        <span class="sidebar-section-title">快捷服务</span>
+        <router-link
+          v-for="item in serviceNav"
+          :key="item.to"
+          :to="item.to"
+          class="sidebar-service"
+          :class="{ active: isServiceActive(item) }"
+        >
+          <component :is="item.icon" :size="17" />
+          <span>{{ item.label }}</span>
         </router-link>
       </div>
+
+      <div v-if="adminNav.length" class="sidebar-section">
+        <span class="sidebar-section-title">管理</span>
+        <router-link
+          v-for="item in adminNav"
+          :key="item.to"
+          :to="item.to"
+          class="sidebar-service"
+          :class="{ active: isServiceActive(item) }"
+        >
+          <component :is="item.icon" :size="17" />
+          <span>{{ item.label }}</span>
+        </router-link>
+      </div>
+
+      <div class="sidebar-foot">
+        <button type="button" class="sidebar-theme" title="个性化主题" @click="themeDlg = true">
+          <Palette :size="17" />
+          <span>外观与主题</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <header class="app-topbar">
+        <div class="topbar-context">
+          <strong>{{ currentTitle }}</strong>
+          <span>{{ currentSubtitle }}</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="top-icon-button" title="主题" @click="themeDlg = true">
+            <Palette :size="18" />
+          </button>
+          <button type="button" class="top-icon-button" title="消息中心" @click="openMessageCenter">
+            <Bell :size="18" />
+            <span v-if="unread" class="top-badge">{{ unread > 99 ? '99+' : unread }}</span>
+          </button>
+          <router-link to="/me" class="top-user">
+            <span class="top-avatar">
+              <img v-if="auth.user?.avatar" :src="auth.user.avatar" alt="" />
+              <template v-else>{{ auth.user?.nickname?.charAt(0) || auth.user?.username?.charAt(0) || '登' }}</template>
+            </span>
+            <span class="top-user-name">{{ auth.user?.nickname || auth.user?.username || '登录' }}</span>
+          </router-link>
+        </div>
+      </header>
+
+      <div v-if="announce && !announceHidden" class="app-alert announce-bar" :title="announce.content">
+        <b>{{ announce.title }}</b>
+        <span>{{ announce.content }}</span>
+        <button type="button" aria-label="关闭公告" @click="announceHidden = true">×</button>
+      </div>
+      <div v-if="auth.token && auth.user?.password_set === false && !pwHidden" class="app-alert pw-bar">
+        <b>账号仍在使用初始密码</b>
+        <span>请尽快通过邮箱验证码修改密码。</span>
+        <button type="button" class="pw-action" @click="goAccountSecurity">去设置</button>
+        <button type="button" aria-label="关闭提醒" @click="pwHidden = true">×</button>
+      </div>
+      <AppDownloadPromo
+        v-if="!appPromoHidden"
+        compact
+        dismissible
+        @close="hideAppPromo"
+      />
+
+      <main class="app-content">
+        <router-view />
+      </main>
+
+      <footer class="site-footer">
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">赣ICP备2026021386号-1</a>
+        <span>·</span>
+        <a class="police-beian" href="https://beian.mps.gov.cn/#/query/webSearch?code=33041102000737" target="_blank" rel="noreferrer">
+          <img src="/beian-police.png" alt="" />浙公网安备33041102000737号
+        </a>
+        <span>·</span>
+        <router-link to="/manual">使用说明书</router-link>
+      </footer>
     </div>
-    <ToolDock v-if="!bare && !isLogin" />
-    <ImageViewer />
-    <!-- 实名硬门禁全局弹窗（不可关闭；账号安全页另有自己的可关闭实例） -->
-    <RealNameDialog :model-value="realNameGate.open" @done="onRealNameDone" />
+
+    <nav class="mobile-tabbar" aria-label="移动端导航">
+      <router-link
+        v-for="item in mobileNav"
+        :key="item.to"
+        :to="item.to"
+        :class="{ active: isNavActive(item) }"
+      >
+        <component :is="item.icon" :size="20" />
+        <span>{{ item.label }}</span>
+      </router-link>
+    </nav>
+
+    <ToolDock />
   </div>
+
+  <el-dialog
+    v-model="announcePopup"
+    class="announce-popup-dlg"
+    width="440px"
+    align-center
+    :close-on-click-modal="false"
+    @close="ackAnnouncePopup"
+  >
+    <template #header>
+      <div class="ap-head"><strong>{{ announce?.title }}</strong></div>
+    </template>
+    <div class="ap-body">{{ announce?.content }}</div>
+    <template #footer>
+      <el-button type="primary" class="ap-btn" @click="ackAnnouncePopup">我知道了</el-button>
+    </template>
+  </el-dialog>
+
+  <ThemeDialog v-if="!bare" v-model="themeDlg" />
+  <ImageViewer />
+  <RealNameDialog :model-value="realNameGate.open" @done="onRealNameDone" />
 </template>
 
 <style scoped>
-/* 备案页脚：中性小字，颜色吃主题变量，暗夜/幽灵模式自动适配 */
-.site-footer {
-  text-align: center;
-  padding: 20px 16px 28px;
+.app-shell {
+  min-height: 100vh;
+  background: var(--web-bg);
+  color: var(--text);
+}
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 60;
+  display: flex;
+  width: 236px;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 18px 14px 14px;
+  border-right: 1px solid var(--border);
+  background: var(--card-bg);
+  transition: width .18s ease;
+}
+.sidebar-head { display: flex; align-items: center; gap: 8px; padding: 0 4px 18px; }
+.sidebar-brand { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.brand-mark {
+  display: inline-flex; width: 38px; height: 38px; flex: 0 0 38px; align-items: center; justify-content: center;
+  border-radius: var(--ui-radius-lg, 12px); background: #172033; color: #fff;
+}
+.brand-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.brand-copy strong { font-size: 15px; white-space: nowrap; }
+.brand-copy small { color: var(--text-3); font-size: 10px; white-space: nowrap; }
+.sidebar-toggle {
+  display: inline-flex; width: 28px; height: 28px; flex: 0 0 28px; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--ui-radius-sm, 8px); background: var(--surface-3); color: var(--text-2); cursor: pointer;
+}
+.sidebar-nav { display: flex; flex-direction: column; gap: 4px; }
+.sidebar-link {
+  display: flex; min-height: 50px; align-items: center; gap: 11px; padding: 7px 10px; border-radius: var(--ui-radius-lg, 12px);
+  color: var(--text-2); text-decoration: none; transition: background .15s, color .15s;
+}
+.sidebar-link:hover { background: var(--surface-3); color: var(--text); }
+.sidebar-link.active { background: #172033; color: #fff; }
+.sidebar-label { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.sidebar-label strong { font-size: 14px; }
+.sidebar-label small { color: inherit; opacity: .65; font-size: 10px; }
+.sidebar-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.sidebar-section-title { display: block; padding: 0 9px 7px; color: var(--text-3); font-size: 10px; font-weight: 750; letter-spacing: .08em; }
+.sidebar-service {
+  display: flex; min-height: 36px; align-items: center; gap: 9px; padding: 0 9px; border-radius: var(--ui-radius-sm, 8px);
+  color: var(--text-2); text-decoration: none; font-size: 12.5px;
+}
+.sidebar-service:hover, .sidebar-service.active { background: var(--surface-3); color: var(--text); }
+.sidebar-service.active { font-weight: 700; }
+.sidebar-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+.sidebar-theme {
+  display: flex; width: 100%; height: 38px; align-items: center; gap: 9px; padding: 0 10px;
+  border: 0; border-radius: var(--ui-radius-md, 10px); background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.sidebar-theme:hover { background: var(--surface-3); color: var(--text); }
+.app-main { min-width: 0; width: calc(100% - 236px); min-height: 100vh; margin-left: 236px; }
+.app-topbar {
+  position: sticky; top: 0; z-index: 50; display: flex; height: 64px; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 0 24px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--card-bg) 94%, transparent);
+  backdrop-filter: blur(12px);
+}
+.topbar-context { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.topbar-context strong { font-size: 17px; line-height: 1.3; }
+.topbar-context span { overflow: hidden; color: var(--text-3); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.top-icon-button {
+  position: relative; display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--ui-radius-md, 10px); background: var(--card-bg); color: var(--text-2); cursor: pointer;
+}
+.top-icon-button:hover { color: var(--text); border-color: var(--border-2); }
+.top-badge {
+  position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box;
+  border: 2px solid var(--card-bg); border-radius: 999px; background: #c64b45; color: #fff; font-size: 9px; line-height: 13px; text-align: center;
+}
+.top-user {
+  display: inline-flex; height: 38px; align-items: center; gap: 7px; padding: 3px 11px 3px 3px;
+  border: 1px solid var(--border); border-radius: 999px; color: var(--text); text-decoration: none;
+}
+.top-avatar {
+  display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; overflow: hidden;
+  border-radius: 50%; background: #172033; color: #fff; font-size: 12px; font-weight: 750;
+}
+.top-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.top-user-name { max-width: 84px; overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.app-alert {
+  display: flex; min-height: 38px; align-items: center; gap: 9px; padding: 7px 20px; box-sizing: border-box;
   font-size: 12px;
-  line-height: 1.8;
 }
-.site-footer a {
-  color: var(--text-3);
-  text-decoration: none;
-  transition: color 0.15s ease;
+.app-alert span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-alert button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+.announce-bar { background: #172033; color: #fff; }
+.announce-bar b { font-size: 12px; white-space: nowrap; }
+.announce-bar span { opacity: .72; }
+.announce-bar button { width: 26px; height: 26px; border-radius: 7px; color: inherit; font-size: 17px; }
+.announce-bar button:hover { background: rgba(255,255,255,.12); }
+.pw-bar { background: #fff3d6; color: #8a5312; border-bottom: 1px solid #f1dfb8; }
+.pw-bar span { opacity: .82; }
+.pw-action { padding: 4px 10px; border-radius: 7px !important; background: #9d551c !important; color: #fff !important; font-size: 11px; }
+.app-content { min-height: calc(100vh - 154px); }
+.site-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px;
+  padding: 18px 16px 24px; color: var(--text-3); font-size: 11px;
 }
+.site-footer a { color: inherit; text-decoration: none; }
 .site-footer a:hover { color: var(--primary); }
-.site-footer .footer-sep { color: var(--text-3); margin: 0 8px; }
-.site-footer .police-beian {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.police-beian { display: inline-flex; align-items: center; gap: 4px; }
+.police-beian img { width: 13px; height: 15px; object-fit: contain; }
+.mobile-tabbar { display: none; }
+.app-shell :deep(.app-download-promo.compact) {
+  margin: 16px 24px 0;
+  padding: 12px 44px 12px 16px;
+  border-radius: var(--ui-radius-lg, 12px);
 }
-.site-footer .police-icon {
-  width: 14px;
-  height: 16px;
-  object-fit: contain;
+.app-shell :deep(.app-download-promo.compact .app-download-copy h2) { font-size: 14px; }
+.app-shell :deep(.app-download-promo.compact .app-download-copy p) { display: none; }
+.app-shell :deep(.app-download-promo.compact .app-download-action) { flex-basis: 176px; }
+.app-shell :deep(.app-download-promo.compact .app-download-action small) { display: none; }
+.app-shell.collapsed .app-sidebar { width: 72px; padding-inline: 10px; }
+.app-shell.collapsed .app-main { width: calc(100% - 72px); margin-left: 72px; }
+.app-shell.collapsed .brand-copy,
+.app-shell.collapsed .sidebar-label,
+.app-shell.collapsed .sidebar-section-title,
+.app-shell.collapsed .sidebar-service span,
+.app-shell.collapsed .sidebar-theme span { display: none; }
+.app-shell.collapsed .sidebar-head { flex-direction: column; }
+.app-shell.collapsed .sidebar-brand { flex: 0 0 auto; }
+.app-shell.collapsed .sidebar-link { justify-content: center; padding-inline: 0; }
+.app-shell.collapsed .sidebar-service { justify-content: center; padding-inline: 0; }
+.app-shell.collapsed .sidebar-theme { justify-content: center; padding-inline: 0; }
+.login-shell {
+  min-height: 100vh; box-sizing: border-box; padding: 22px; background: var(--web-bg, #f4f6f9);
+}
+.login-brand { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0 22px; }
+.login-brand div { display: flex; flex-direction: column; gap: 2px; }
+.login-brand strong { font-size: 17px; }
+.login-brand small { color: var(--text-3); font-size: 11px; }
+.login-content { width: 100%; }
+@media (max-width: 1100px) and (min-width: 769px) {
+  .app-sidebar { width: 72px; padding-inline: 10px; }
+  .app-main { width: calc(100% - 72px); margin-left: 72px; }
+  .brand-copy, .sidebar-label, .sidebar-section-title, .sidebar-service span, .sidebar-theme span { display: none; }
+  .sidebar-head { flex-direction: column; }
+  .sidebar-link, .sidebar-service, .sidebar-theme { justify-content: center; padding-inline: 0; }
+  .sidebar-toggle { display: none; }
 }
 @media (max-width: 768px) {
-  /* 移动端固定底栏占位已在 .app padding-bottom 处理，页脚保持普通文档流即可 */
-  .site-footer { padding: 12px 16px 20px; }
+  .app-sidebar { display: none; }
+  .app-main { width: 100%; margin-left: 0; padding-bottom: 72px; }
+  .app-topbar { height: 58px; padding: 0 14px; }
+  .topbar-context span { display: none; }
+  .topbar-context strong { font-size: 18px; }
+  .top-icon-button { width: 34px; height: 34px; }
+  .top-user { padding-right: 3px; }
+  .top-user-name { display: none; }
+  .app-alert { padding-inline: 14px; }
+  .announce-bar b { max-width: 36vw; overflow: hidden; text-overflow: ellipsis; }
+  .app-shell :deep(.app-download-promo.compact) {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 14px 0;
+    padding: 11px 38px 11px 12px;
+  }
+  .app-shell :deep(.app-download-promo.compact .app-download-icon) { width: 36px; height: 36px; flex-basis: 36px; }
+  .app-shell :deep(.app-download-promo.compact .app-download-action) { flex-basis: 110px; }
+  .app-shell :deep(.app-download-promo.compact .app-download-button) { min-height: 34px; padding: 0 8px; font-size: 11px; }
+  .mobile-tabbar {
+    position: fixed; inset: auto 0 0; z-index: 70; display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card-bg) 96%, transparent); backdrop-filter: blur(12px);
+  }
+  .mobile-tabbar a {
+    display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0;
+    color: var(--text-2); font-size: 10px; text-decoration: none;
+  }
+  .mobile-tabbar a.active { color: #172033; font-weight: 750; }
+  .site-footer { padding-bottom: 16px; }
 }
-
-/* 底部主导航 / 更多面板：桌面端不占位，仅窄屏启用 */
-.tabbar { display: none; }
-.more-mask { display: none; }
-
-/* 移动端：标题缩小 + 隐藏英文副标（「🎯 工科竞赛导航 Engineer-Compass」一行放不下会换行） */
-@media (max-width: 768px) {
-  .brand h1 { font-size: 19px; letter-spacing: 0; white-space: nowrap; span { display: none; } }
-}
-
-@media (max-width: 768px) {
-  /* 顶部胶囊导航让位给底部主导航（次级入口收进「更多」）；选择器带上 .app-header 才压得住 main.scss 的 .app-header .nav */
-  .app-header .nav { display: none; }
-  /* 内容不被固定底栏遮挡 */
-  .app { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
-  /* 登录页没有底栏，别留 64px 空白 */
-  .app.is-login { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-
-  .tabbar {
-    display: flex;
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
-    background: color-mix(in srgb, var(--card-bg) 94%, transparent);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid var(--border);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-    a, .tb-more {
-      flex: 1; min-width: 0;
-      display: flex; flex-direction: column; align-items: center; gap: 2px;
-      padding: 2px 0 3px; background: none; border: none; cursor: pointer;
-      font-family: inherit; font-size: 11px; line-height: 1.2;
-      color: var(--text-2); text-decoration: none;
-      .ic { font-size: 19px; line-height: 1.1; filter: grayscale(1); opacity: .72; transition: all .15s; }
-      &.router-link-active, &.on {
-        color: var(--primary-dark); font-weight: 600;
-        .ic { filter: none; opacity: 1; transform: translateY(-1px); }
-      }
-    }
+@media (max-width: 420px) {
+  .app-shell :deep(.app-download-promo.compact) {
+    gap: 8px;
+    padding-right: 34px;
   }
-
-  /* 「更多」底部面板 */
-  .more-mask {
-    display: flex; align-items: flex-end;
-    position: fixed; inset: 0; z-index: 1100;
-    background: rgba(15, 23, 42, .42);
+  .app-shell :deep(.app-download-promo.compact .app-download-icon) { width: 32px; height: 32px; flex-basis: 32px; }
+  .app-shell :deep(.app-download-promo.compact .app-download-main) { align-items: flex-start; gap: 8px; }
+  .app-shell :deep(.app-download-promo.compact .app-download-kicker) { display: none; }
+  .app-shell :deep(.app-download-promo.compact .app-download-copy h2) {
+    margin-top: 0;
+    font-size: 13px;
+    line-height: 1.35;
   }
-  .more-panel {
-    width: 100%; max-height: 76vh; overflow-y: auto;
-    background: var(--card-bg); border-radius: 16px 16px 0 0;
-    padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  .app-shell :deep(.app-download-promo.compact .app-download-action) { flex-basis: 94px; }
+  .app-shell :deep(.app-download-promo.compact .app-download-button) {
+    min-height: 36px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    text-align: center;
   }
-  .mp-head {
-    display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
-    b { font-size: 15px; }
-  }
-  .mp-close {
-    width: 28px; height: 28px; border-radius: 50%; border: none; cursor: pointer;
-    background: var(--surface-2); color: var(--text-2); font-size: 13px;
-  }
-  .mp-item {
-    display: flex; align-items: center; gap: 10px;
-    padding: 13px 4px; border-bottom: 1px solid var(--border);
-    color: var(--text); text-decoration: none; font-size: 14px;
-    &:last-child { border-bottom: none; }
-    &:active { background: var(--surface-2); }
-    .ic { width: 22px; text-align: center; font-size: 18px; }
-  }
-}
-
-/* 公告横幅：蓝底白字，非吸顶（与 header 一起随页面滚动） */
-.announce-bar {
-  display: flex; align-items: center; gap: 8px;
-  background: linear-gradient(90deg, var(--primary-dark), var(--primary));
-  color: #fff; font-size: 13px;
-  padding: 7px 16px 7px 20px;
-  .ann-icon { font-size: 15px; flex-shrink: 0; }
-  .ann-title { flex-shrink: 0; }
-  .ann-content {
-    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    opacity: .92;
-  }
-  .ann-close {
-    border: none; background: transparent; color: #dbeafe; cursor: pointer;
-    font-size: 14px; padding: 2px 6px; border-radius: 6px; flex-shrink: 0;
-    &:hover { background: color-mix(in srgb, var(--card-bg) 13%, transparent); color: #fff; }
-  }
-}
-
-/* 初始密码提醒条：琥珀底深字（区别于蓝色全局公告），非吸顶 */
-.pw-bar {
-  display: flex; align-items: center; gap: 8px;
-  background: #fef3c7; color: #92400e; font-size: 13px;
-  padding: 7px 16px 7px 20px;
-  border-bottom: 1px solid #fde68a;
-  .ann-title { flex-shrink: 0; }
-  .ann-content { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pw-go {
-    flex-shrink: 0; border: none; cursor: pointer; border-radius: 8px;
-    background: #d97706; color: #fff; font-size: 12px; padding: 4px 14px;
-    &:hover { background: #b45309; }
-  }
-  .ann-close {
-    border: none; background: transparent; color: #92400e; cursor: pointer;
-    font-size: 14px; padding: 2px 6px; border-radius: 6px; flex-shrink: 0;
-    &:hover { background: rgba(146, 64, 14, .12); }
-  }
-}
-html[data-theme='dark'] .pw-bar {
-  background: #2a2410; color: #f0b90b; border-bottom-color: #3d3418;
-  .ann-close { color: #f0b90b; }
-}
-html.ghost-mode .pw-bar {
-  background: #422006; color: #fcd34d; border-bottom-color: #78350f;
-  .ann-close { color: #fcd34d; }
-}
-
-.nav-me {
-  display: flex; align-items: center; gap: 6px;
-  border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px 3px 3px;
-  &.logged { border-color: color-mix(in srgb, var(--primary) 33%, transparent); background: color-mix(in srgb, var(--primary) 5%, transparent); }
-  .me-avatar {
-    width: 22px; height: 22px; border-radius: 50%; display: inline-flex;
-    align-items: center; justify-content: center; overflow: hidden;
-    background: var(--primary); color: #fff; font-size: 12px; flex-shrink: 0;
-    img { width: 100%; height: 100%; object-fit: cover; }
-  }
-  .me-name { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-}
-
-/* 个性化主题入口（与 nav-me 同高的胶囊按钮；游客也可见） */
-.nav-theme {
-  display: flex; align-items: center; gap: 4px;
-  border: 1px solid var(--border); border-radius: 999px;
-  background: var(--card-bg); color: var(--text);
-  padding: 5px 12px; font-size: 14px; cursor: pointer; line-height: 1;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-.nav-theme:hover { border-color: var(--primary); color: var(--primary); }
-@media (max-width: 1024px) { .nav-theme .nt-txt { display: none; } }
-/* 用户区：右上角独立块（与标题同排同高）；窄屏用 order 留在第一行（导航排第二行，见 main.scss） */
-.header-user {
-  display: flex; align-items: center; gap: 8px;
-  margin-left: auto; /* 紧贴 header 最右（与 brand 两端对齐） */
-}
-
-/* 窄屏隐藏导航的 emoji 图标腾空间（scoped 特异性高于 main.scss 全局同名规则） */
-@media (max-width: 1024px) {
-  .nav a .ic { display: none; }
-  .nav-me .me-name { max-width: 56px; } /* 右上角昵称略收窄 */
+  .app-shell :deep(.app-download-promo.compact .app-download-button-os) { display: none; }
 }
 </style>
 
-<!-- 全局弹窗样式（append-to-body 的弹窗脱离组件树，scoped 样式够不到） -->
 <style>
 .editor-dlg.el-dialog {
-  height: 640px; max-height: calc(100vh - 40px);
-  display: flex; flex-direction: column;
+  height: 640px;
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
 }
 .editor-dlg .el-dialog__header { flex-shrink: 0; }
 .editor-dlg .el-dialog__body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-.editor-dlg .el-dialog__body > .dn-tools,
-.editor-dlg .el-dialog__body > .dlg-status-sel,
-.editor-dlg .el-dialog__body > .el-select { flex-shrink: 0; }
-.editor-dlg .rich-editor { flex: 1; min-height: 0; }
 .editor-dlg .el-dialog__footer { flex-shrink: 0; }
-/* 更新/维护通告弹窗（el-dialog teleport 到 body，必须写在非 scoped 块） */
 .announce-popup-dlg { border-radius: 14px; overflow: hidden; max-width: 92vw; }
-.announce-popup-dlg .el-dialog__header {
-  margin: 0; padding: 16px 20px;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-}
+.announce-popup-dlg .el-dialog__header { margin: 0; padding: 16px 20px; background: #172033; }
 .announce-popup-dlg .el-dialog__headerbtn { top: 16px; right: 18px; z-index: 2; }
-.announce-popup-dlg .el-dialog__headerbtn .el-dialog__close { color: #fff; font-size: 18px; }
-.announce-popup-dlg .ap-head { display: flex; align-items: center; gap: 8px; padding-right: 24px; }
-.announce-popup-dlg .ap-icon { font-size: 20px; }
-.announce-popup-dlg .ap-title { color: #fff; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.announce-popup-dlg .el-dialog__headerbtn .el-dialog__close { color: #fff; }
+.announce-popup-dlg .ap-head { padding-right: 24px; color: #fff; font-size: 16px; }
 .announce-popup-dlg .el-dialog__body { padding: 18px 20px 4px; }
 .announce-popup-dlg .ap-body {
-  font-size: 14.5px; line-height: 1.75; color: #334155;
+  max-height: 50vh; overflow-y: auto; color: var(--text); font-size: 14px; line-height: 1.75;
   white-space: pre-wrap; word-break: break-word;
-  max-height: 50vh; overflow-y: auto;
 }
 .announce-popup-dlg .el-dialog__footer { padding: 14px 20px 20px; text-align: center; }
 .announce-popup-dlg .ap-btn { width: 100%; }
-@media (max-width: 768px) {
-  .announce-popup-dlg { width: 92vw !important; }
-  .announce-popup-dlg .ap-body { font-size: 14px; }
-}
-html.ghost-mode .announce-popup-dlg .ap-body { color: #e2e8f0; }
-html[data-theme='dark'] .announce-popup-dlg .ap-body { color: #c2ccdd; }
 </style>

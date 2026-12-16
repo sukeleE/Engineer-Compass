@@ -5,7 +5,7 @@
     <div class="br-upload" @click="pickPhoto">
       <img v-if="image" :src="image" alt="归还照片预览" />
       <div v-else class="br-empty">
-        <span>📷</span>
+        <span><Camera :size="27" /></span>
         <b>拍摄或选择使用完成照片（可选）</b>
       </div>
       <span v-if="image" class="br-retake">重新选择</span>
@@ -22,6 +22,7 @@
 <script setup>
 import { ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Camera } from '@lucide/vue';
 import { api } from '../../api.js';
 import { compressImage } from '../../utils/imageCompress.js';
 

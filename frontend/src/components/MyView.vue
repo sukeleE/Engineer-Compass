@@ -5,6 +5,12 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  BookOpen, BrainCircuit, CalendarDays, Camera, Check, Clock3, Download, Eye,
+  FolderKanban, Heart, Link, LogOut, Mail, MessageCircle, MessageSquare, Palette,
+  Pencil, Share2, Settings, ShieldCheck, Star, Upload, UserPlus, UserRound, Users,
+  UsersRound, X, Zap,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import auth, { clearAuth, patchUser } from '../auth.js';
 import { cnt, excerpt, firstImage, attDataURL } from '../utils/share.js';
@@ -14,6 +20,7 @@ import OfficePreview, { officePreviewType } from './common/OfficePreview.vue';
 import { fmtDateTime } from '../utils/time.js';
 import { canAdmin } from '../utils/adminPerms.js';
 import ThemeDialog from './ThemeDialog.vue';
+import WebPageHeader from './common/WebPageHeader.vue';
 
 const router = useRouter();
 // 小组角色摘要：组长显示「组长 · 角色」（组长也可多角色），普通成员显示角色名/组员
@@ -378,30 +385,50 @@ onMounted(() => {
   <AuthView v-if="!auth.token" />
 
   <main v-else v-loading="loading" class="me-page">
+    <WebPageHeader
+      :icon="UserRound"
+      eyebrow="PERSONAL CENTER"
+      title="我的"
+      description="查看个人资料、计划进度、项目内容、收藏和好友私聊。"
+    />
     <!-- 账号卡片 -->
     <section class="me-card">
       <div class="me-avatar" :class="{ uploading: avatarUploading }" title="点击更换头像" @click="pickAvatar">
         <img v-if="auth.user?.avatar" :src="auth.user.avatar" alt="" />
-        <template v-else>{{ auth.user?.nickname?.charAt(0) || '👤' }}</template>
-        <span class="av-mask">{{ avatarUploading ? '上传中…' : '📷 更换' }}</span>
+        <UserRound v-else-if="!auth.user?.nickname" :size="27" />
+        <template v-else>{{ auth.user.nickname.charAt(0) }}</template>
+        <span class="av-mask">
+          <Camera :size="12" />{{ avatarUploading ? '上传中…' : '更换' }}
+        </span>
       </div>
       <input ref="avatarInput" type="file" accept="image/*" class="hide-file" @change="onAvatarFile" />
       <div class="me-info">
         <h2>{{ auth.user?.nickname }}
           <el-tag v-if="auth.user?.is_admin" size="small" type="danger" style="margin-left:8px">管理员</el-tag>
-          <el-button text size="small" class="nick-edit" title="修改昵称" @click="openNick">✏️</el-button>
+          <el-button text size="small" class="nick-edit" title="修改昵称" aria-label="修改昵称" @click="openNick">
+            <Pencil :size="14" />
+          </el-button>
         </h2>
         <p class="me-id">@{{ auth.user?.username }}</p>
         <p class="me-mail">
-          <template v-if="auth.user?.email">📧 {{ auth.user.email }}</template>
-          <template v-else>📧 未绑定邮箱</template>
-          <router-link to="/account-security" class="mail-bind">🔐 账号安全中管理</router-link>
+          <Mail :size="13" />
+          <span v-if="auth.user?.email">{{ auth.user.email }}</span>
+          <span v-else>未绑定邮箱</span>
+          <router-link to="/account-security" class="mail-bind">
+            <ShieldCheck :size="13" />账号安全中管理
+          </router-link>
         </p>
       </div>
       <div class="me-actions">
-        <el-button type="primary" plain @click="router.push('/account-security')">🔐 账号安全</el-button>
-        <el-button plain @click="themeDlg = true">🎨 个性化主题</el-button>
-        <el-button type="danger" plain @click="logout">退出登录</el-button>
+        <el-button type="primary" plain @click="router.push('/account-security')">
+          <ShieldCheck :size="15" />账号安全
+        </el-button>
+        <el-button plain @click="themeDlg = true">
+          <Palette :size="15" />个性化主题
+        </el-button>
+        <el-button type="danger" plain @click="logout">
+          <LogOut :size="15" />退出登录
+        </el-button>
       </div>
     </section>
 
@@ -421,7 +448,7 @@ onMounted(() => {
     <!-- 四个标签：概览 / 我的帖子 / 我的收藏 / 好友私聊 -->
     <el-tabs v-model="tab" class="me-tabs">
       <!-- 概览：数据统计 + 小组 + 快捷入口 + 反馈 -->
-      <el-tab-pane label="📊 概览" name="overview">
+      <el-tab-pane label="概览" name="overview">
         <div class="tab-pad">
           <section class="stat-row">
             <router-link to="/schedule" class="stat-card">
@@ -451,14 +478,16 @@ onMounted(() => {
 
           <!-- 我的小组 -->
           <section v-if="profile?.teams?.length" class="me-block">
-            <h3>🏗️ 我的小组</h3>
+            <h3><span class="block-icon"><UsersRound :size="16" /></span>我的小组</h3>
             <div class="team-list">
               <router-link v-for="t in profile.teams" :key="t.id" :to="`/team?team=${t.id}`" class="team-item">
                 <div class="ti-info">
                   <b>{{ t.name }}</b>
                   <span class="ti-desc">{{ t.desc || '—' }}</span>
                 </div>
-                <el-tag size="small" :type="t.is_owner ? 'danger' : 'info'" v-if="t.is_owner">👑 组长</el-tag>
+                <el-tag size="small" :type="t.is_owner ? 'danger' : 'info'" v-if="t.is_owner">
+                  <UserRound :size="11" />组长
+                </el-tag>
                 <el-tag v-for="rn in t.role_names || []" :key="rn" size="small" type="info" style="margin-right:4px">{{ rn }}</el-tag>
                 <el-tag v-if="!(t.role_names || []).length && !t.is_owner" size="small" type="info">组员</el-tag>
                 <span class="ti-count">{{ t.member_count }} 人</span>
@@ -468,42 +497,50 @@ onMounted(() => {
 
           <!-- 快捷入口 -->
           <section class="me-block">
-            <h3>⚡ 快捷入口</h3>
+            <h3><span class="block-icon"><Zap :size="16" /></span>快捷入口</h3>
             <div class="quick-row">
-              <router-link to="/manual" class="quick-btn">📖 使用说明书</router-link>
-              <router-link to="/schedule" class="quick-btn">📅 日程规划（竞赛 + 学习）</router-link>
-              <router-link to="/team" class="quick-btn">🏗️ 项目小组</router-link>
-              <router-link to="/" class="quick-btn">🗓️ 竞赛时间轴</router-link>
-              <router-link to="/share" class="quick-btn">📤 资源分享</router-link>
-              <router-link v-if="canAdmin('competition')" to="/admin" class="quick-btn">🧠 AI 收录管理</router-link>
-              <router-link v-if="auth.user?.is_admin" to="/admin-console" class="quick-btn">⚙️ 后台管理</router-link>
+              <router-link to="/manual" class="quick-btn"><BookOpen :size="16" />使用说明书</router-link>
+              <router-link to="/schedule" class="quick-btn"><CalendarDays :size="16" />日程规划</router-link>
+              <router-link to="/team" class="quick-btn"><FolderKanban :size="16" />项目小组</router-link>
+              <router-link to="/" class="quick-btn"><Zap :size="16" />竞赛时间轴</router-link>
+              <router-link to="/share" class="quick-btn"><Share2 :size="16" />资源分享</router-link>
+              <router-link v-if="canAdmin('competition')" to="/admin" class="quick-btn">
+                <BrainCircuit :size="16" />AI 收录管理
+              </router-link>
+              <router-link v-if="auth.user?.is_admin" to="/admin-console" class="quick-btn">
+                <Settings :size="16" />后台管理
+              </router-link>
             </div>
           </section>
 
           <!-- 账号安全（飞书/GitHub/密码/邮箱/手机统一入口，与「退出登录」同级也有入口） -->
           <section class="me-block fb-block">
-            <h3>🔐 账号安全</h3>
+            <h3><span class="block-icon"><ShieldCheck :size="16" /></span>账号安全</h3>
             <p class="fb-tip">修改密码、更换邮箱、绑定手机号、关联飞书 / GitHub 账号</p>
             <div class="fb-foot">
-              <el-button type="primary" plain @click="router.push('/account-security')">进入账号安全中心</el-button>
+              <el-button type="primary" plain @click="router.push('/account-security')">
+                <ShieldCheck :size="15" />进入账号安全中心
+              </el-button>
             </div>
           </section>
 
           <!-- 意见反馈 -->
           <section class="me-block fb-block">
-            <h3>📮 意见反馈</h3>
-            <p class="fb-tip">有建议或问题？直达管理员邮箱 📧</p>
+            <h3><span class="block-icon"><MessageSquare :size="16" /></span>意见反馈</h3>
+            <p class="fb-tip">有建议或问题，可以直接提交给管理员。</p>
             <el-input v-model="fbContent" type="textarea" :rows="4" maxlength="5000" show-word-limit
               placeholder="描述你的问题或建议…" />
             <div class="fb-foot">
-              <el-button type="primary" :loading="fbSending" @click="submitFeedback">提交反馈</el-button>
+              <el-button type="primary" :loading="fbSending" @click="submitFeedback">
+                <MessageSquare :size="15" />提交反馈
+              </el-button>
             </div>
           </section>
         </div>
       </el-tab-pane>
 
       <!-- 我的帖子 -->
-      <el-tab-pane :label="`📝 我的帖子${minePosts.length ? `（${minePosts.length}）` : ''}`" name="mine">
+      <el-tab-pane :label="`我的帖子${minePosts.length ? `（${minePosts.length}）` : ''}`" name="mine">
         <div class="tab-pad" v-loading="postsLoading">
           <div class="mp-list">
             <div v-for="p in postsShown" :key="p.id" class="mp-card" @click="goPost(p)">
@@ -516,7 +553,11 @@ onMounted(() => {
                 <div class="mp-ex">{{ excerpt(p.content) || '（纯附件帖）' }}</div>
                 <div class="mp-meta">
                   <span class="mp-time">{{ fmtDateTime(p.create_time) }}</span>
-                  <span class="mp-acts">👍 {{ cnt(p.like_count) }} · ⭐ {{ cnt(p.fav_count) }} · 💬 {{ cnt(p.comment_count) }}</span>
+                  <span class="mp-acts">
+                    <span><Heart :size="13" />{{ cnt(p.like_count) }}</span>
+                    <span><Star :size="13" />{{ cnt(p.fav_count) }}</span>
+                    <span><MessageCircle :size="13" />{{ cnt(p.comment_count) }}</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -527,7 +568,7 @@ onMounted(() => {
       </el-tab-pane>
 
       <!-- 我的收藏 -->
-      <el-tab-pane :label="`⭐ 我的收藏${favPosts.length ? `（${favPosts.length}）` : ''}`" name="favs">
+      <el-tab-pane :label="`我的收藏${favPosts.length ? `（${favPosts.length}）` : ''}`" name="favs">
         <div class="tab-pad" v-loading="postsLoading">
           <div class="mp-list">
             <div v-for="p in postsShown" :key="p.id" class="mp-card" @click="goPost(p)">
@@ -540,7 +581,11 @@ onMounted(() => {
                 <div class="mp-ex">{{ excerpt(p.content) || '（纯附件帖）' }}</div>
                 <div class="mp-meta">
                   <span class="mp-time">{{ fmtDateTime(p.create_time) }}</span>
-                  <span class="mp-acts">👍 {{ cnt(p.like_count) }} · ⭐ {{ cnt(p.fav_count) }} · 💬 {{ cnt(p.comment_count) }}</span>
+                  <span class="mp-acts">
+                    <span><Heart :size="13" />{{ cnt(p.like_count) }}</span>
+                    <span><Star :size="13" />{{ cnt(p.fav_count) }}</span>
+                    <span><MessageCircle :size="13" />{{ cnt(p.comment_count) }}</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -551,11 +596,13 @@ onMounted(() => {
       </el-tab-pane>
 
       <!-- 我的资源 -->
-      <el-tab-pane label="📁 我的资源" name="resources">
+      <el-tab-pane label="我的资源" name="resources">
         <div class="tab-pad">
           <section class="me-block">
             <div class="res-bar">
-              <el-button type="primary" :loading="resUploading" @click="resInput?.click()">⬆ 上传资源</el-button>
+              <el-button type="primary" :loading="resUploading" @click="resInput?.click()">
+                <Upload :size="15" />上传资源
+              </el-button>
               <input ref="resInput" type="file" class="hide-file" @change="onResFile" />
               <span class="res-tip">单文件 ≤128MB · 个人配额 {{ fmtBytes(resQuota) }}</span>
             </div>
@@ -576,9 +623,15 @@ onMounted(() => {
               <el-table-column prop="create_time" label="上传时间" width="165" />
               <el-table-column label="操作" width="270" fixed="right">
                 <template #default="{ row }">
-                  <a v-if="canPreviewOfficeResource(row)" class="res-dl" href="#" @click.prevent="previewResource(row)">👁 预览</a>
-                  <a :href="`${api.resourceDownload(row.id)}?token=${auth.token}`" class="res-dl">⬇ 下载</a>
-                  <el-button v-if="!row.shared" link type="primary" size="small" @click="shareResource(row)">🔗 分享</el-button>
+                  <a v-if="canPreviewOfficeResource(row)" class="res-dl" href="#" @click.prevent="previewResource(row)">
+                    <Eye :size="14" />预览
+                  </a>
+                  <a :href="`${api.resourceDownload(row.id)}?token=${auth.token}`" class="res-dl">
+                    <Download :size="14" />下载
+                  </a>
+                  <el-button v-if="!row.shared" link type="primary" size="small" @click="shareResource(row)">
+                    <Link :size="14" />分享
+                  </el-button>
                   <el-button v-else link type="warning" size="small" @click="unshareResource(row)">取消分享</el-button>
                   <el-button link type="danger" size="small" @click="delResource(row)">删除</el-button>
                 </template>
@@ -593,12 +646,12 @@ onMounted(() => {
       </el-tab-pane>
 
       <!-- 好友私聊 -->
-      <el-tab-pane label="👥 好友私聊" name="friends">
+      <el-tab-pane label="好友私聊" name="friends">
         <div class="tab-pad">
           <div class="fr-grid">
             <!-- 添加好友 -->
             <div class="fr-card">
-              <h4 class="fr-h">➕ 添加好友</h4>
+              <h4 class="fr-h"><UserPlus :size="16" />添加好友</h4>
               <div class="fr-search">
                 <el-input v-model="searchQ" placeholder="搜索用户名 / 昵称" clearable @keyup.enter="doSearch()" />
                 <el-button type="primary" :loading="searching" @click="doSearch()">搜索</el-button>
@@ -606,13 +659,17 @@ onMounted(() => {
               <div v-if="searchRes.length" class="fr-results">
                 <div v-for="u in searchRes" :key="u.id" class="fr-user">
                   <img v-if="u.avatar" :src="u.avatar" class="fr-ava" alt="" />
-                  <span v-else class="fr-ava no-ava">{{ u.nickname?.charAt(0) || '👤' }}</span>
+                  <span v-else class="fr-ava no-ava">{{ u.nickname?.charAt(0) || '?' }}</span>
                   <div class="fr-uinfo">
                     <b>{{ u.nickname }}</b>
                     <span class="fr-uname">@{{ u.username }}</span>
                   </div>
-                  <el-button v-if="stateOf(u) === 'none'" size="small" type="primary" plain @click="sendReq(u)">➕ 加好友</el-button>
-                  <el-button v-else-if="stateOf(u) === 'in'" size="small" type="primary" plain @click="sendReq(u)">✓ 同意对方</el-button>
+                  <el-button v-if="stateOf(u) === 'none'" size="small" type="primary" plain @click="sendReq(u)">
+                    <UserPlus :size="13" />加好友
+                  </el-button>
+                  <el-button v-else-if="stateOf(u) === 'in'" size="small" type="primary" plain @click="sendReq(u)">
+                    <Check :size="13" />同意对方
+                  </el-button>
                   <el-tag v-else-if="stateOf(u) === 'out'" size="small" type="info">已申请</el-tag>
                   <el-tag v-else size="small" type="success">已是好友</el-tag>
                 </div>
@@ -622,28 +679,32 @@ onMounted(() => {
 
             <!-- 好友申请 -->
             <div class="fr-card">
-              <h4 class="fr-h">📨 好友申请
+              <h4 class="fr-h"><Mail :size="16" />好友申请
                 <span v-if="reqs.incoming.length" class="fr-badge">{{ reqs.incoming.length }}</span>
               </h4>
               <div v-if="reqs.incoming.length" class="fr-results">
                 <div v-for="x in reqs.incoming" :key="x.id" class="fr-user">
                   <img v-if="x.avatar" :src="x.avatar" class="fr-ava" alt="" />
-                  <span v-else class="fr-ava no-ava">{{ x.nickname?.charAt(0) || '👤' }}</span>
+                  <span v-else class="fr-ava no-ava">{{ x.nickname?.charAt(0) || '?' }}</span>
                   <div class="fr-uinfo">
                     <b>{{ x.nickname }}</b>
                     <span class="fr-uname">@{{ x.username }}</span>
                   </div>
-                  <el-button size="small" type="success" plain @click="acceptReq(x)">✓ 同意</el-button>
-                  <el-button size="small" type="danger" plain @click="rejectReq(x)">✗ 拒绝</el-button>
+                  <el-button size="small" type="success" plain @click="acceptReq(x)">
+                    <Check :size="13" />同意
+                  </el-button>
+                  <el-button size="small" type="danger" plain @click="rejectReq(x)">
+                    <X :size="13" />拒绝
+                  </el-button>
                 </div>
               </div>
               <div v-else class="fr-empty2">暂无待处理的申请</div>
 
-              <h4 class="fr-h fr-h2">🕐 我发出的申请</h4>
+              <h4 class="fr-h fr-h2"><Clock3 :size="16" />我发出的申请</h4>
               <div v-if="reqs.outgoing.length" class="fr-results">
                 <div v-for="x in reqs.outgoing" :key="x.id" class="fr-user">
                   <img v-if="x.avatar" :src="x.avatar" class="fr-ava" alt="" />
-                  <span v-else class="fr-ava no-ava">{{ x.nickname?.charAt(0) || '👤' }}</span>
+                  <span v-else class="fr-ava no-ava">{{ x.nickname?.charAt(0) || '?' }}</span>
                   <div class="fr-uinfo">
                     <b>{{ x.nickname }}</b>
                     <span class="fr-uname">@{{ x.username }}</span>
@@ -656,20 +717,22 @@ onMounted(() => {
           </div>
 
           <!-- 我的好友 -->
-          <h4 class="fr-h">👥 我的好友（{{ friends.length }}）
+          <h4 class="fr-h"><Users :size="16" />我的好友（{{ friends.length }}）
             <span v-if="friends.length" class="fr-tip">有未读私信的好友显示红点</span>
           </h4>
           <div v-if="friends.length" class="fr-friends">
             <div v-for="f in friends" :key="f.id" class="fr-friend">
               <img v-if="f.avatar" :src="f.avatar" class="fr-ava big" alt="" title="查看主页" @click="goUserPage(f.id)" />
-              <span v-else class="fr-ava big no-ava" title="查看主页" @click="goUserPage(f.id)">{{ f.nickname?.charAt(0) || '👤' }}</span>
+              <span v-else class="fr-ava big no-ava" title="查看主页" @click="goUserPage(f.id)">{{ f.nickname?.charAt(0) || '?' }}</span>
               <div class="fr-uinfo">
                 <b>{{ f.nickname }}</b>
                 <span class="fr-last">{{ f.last_msg ? excerpt(f.last_msg, 28) : '还没有聊过天，发条消息打个招呼吧' }}</span>
               </div>
               <span v-if="f.unread > 0" class="fr-unread">{{ f.unread }}</span>
               <span class="fr-act">
-                <el-button size="small" type="primary" round @click="openDm(f)">💬 私聊</el-button>
+                <el-button size="small" type="primary" round @click="openDm(f)">
+                  <MessageCircle :size="13" />私聊
+                </el-button>
                 <el-button size="small" text type="danger" @click="removeFriend(f)">删除</el-button>
               </span>
             </div>
@@ -706,15 +769,32 @@ onMounted(() => {
 </template>
 
 <style lang="scss" scoped>
-.me-page { padding: 20px 24px 80px; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.me-page {
+  padding: 20px 24px 80px;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  :deep(.el-button) { gap: 6px; }
+}
 
 .me-card {
   display: flex; align-items: center; gap: 18px;
-  background: linear-gradient(135deg, #1e3a8a, var(--primary));
-  color: #fff; border-radius: 14px; padding: 22px 24px;
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 25%, transparent);
+  background: #172033;
+  color: #fff; border-radius: 16px; padding: 22px 24px;
+  box-shadow: none;
 
-  .me-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .me-actions {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    :deep(.el-button) {
+      display: inline-flex;
+      border-color: rgba(255,255,255,.18);
+      background: rgba(255,255,255,.08);
+      color: #fff;
+    }
+    :deep(.el-button--danger) { color: #ffc0bb; }
+  }
 
   // 窄屏：头像+信息一行，两个操作按钮换行铺满（否则信息列被挤成竖排文字）
   @media (max-width: 768px) {
@@ -734,6 +814,7 @@ onMounted(() => {
     img { width: 100%; height: 100%; object-fit: cover; }
     .av-mask {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      gap: 4px;
       background: rgba(15, 23, 42, .55); color: #fff; font-size: 12px; opacity: 0;
       transition: opacity .15s;
     }
@@ -747,8 +828,12 @@ onMounted(() => {
       .nick-edit { padding: 0 4px; color: rgba(255, 255, 255, .8); }
     }
     .me-id { margin: 2px 0 0; font-size: 13px; opacity: .75; }
-    .me-mail { margin: 4px 0 0; font-size: 12.5px; opacity: .9;
-      .mail-bind { color: #fff; text-decoration: underline; cursor: pointer; margin-left: 8px;
+    .me-mail {
+      margin: 5px 0 0; font-size: 12.5px; opacity: .9;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+      .mail-bind {
+        display: inline-flex; align-items: center; gap: 3px;
+        color: #fff; text-decoration: underline; cursor: pointer; margin-left: 5px;
         &:hover { color: color-mix(in srgb, var(--primary) 30%, white); }
       }
     }
@@ -773,8 +858,16 @@ onMounted(() => {
 .me-tip { border-radius: 10px; }
 
 .me-block {
-  background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
-  h3 { margin: 0 0 12px; font-size: 15px; }
+  background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 19px 21px;
+  h3 {
+    margin: 0 0 14px; display: flex; align-items: center; gap: 9px;
+    color: var(--text); font-size: 16px; line-height: 1.3;
+  }
+  .block-icon {
+    display: inline-flex; width: 30px; height: 30px; flex: 0 0 30px;
+    align-items: center; justify-content: center; border-radius: 9px;
+    color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border);
+  }
 }
 
 // —— 我的资源 ——
@@ -783,26 +876,33 @@ onMounted(() => {
 .res-quota { margin-top: 12px;
   .res-used { font-size: 12.5px; color: var(--text-2); display: block; margin-bottom: 6px; }
 }
-.res-dl { font-size: 13px; color: var(--primary); text-decoration: none; margin-right: 10px;
+.res-dl { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--primary); text-decoration: none; margin-right: 10px;
   &:hover { text-decoration: underline; }
 }
 .team-list { display: flex; flex-direction: column; gap: 8px; }
 .team-item {
   display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px;
-  transition: background .15s;
-  &:hover { background: var(--surface-2); }
+  border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px;
+  background: var(--surface-2); transition: background .15s, border-color .15s;
+  &:hover { background: var(--primary-tint); border-color: color-mix(in srgb, var(--primary) 30%, var(--border)); }
+  :deep(.el-tag) { display: inline-flex; align-items: center; gap: 3px; }
   .ti-info { flex: 1; min-width: 0; b { display: block; font-size: 14px; }
     .ti-desc { font-size: 12px; color: var(--text-2); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
   .ti-count { font-size: 12px; color: #94a3b8; }
 }
-.quick-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.quick-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .quick-btn {
-  text-decoration: none; font-size: 13px; color: var(--primary);
-  border: 1px solid color-mix(in srgb, var(--primary) 33%, transparent); background: color-mix(in srgb, var(--primary) 5%, transparent); border-radius: 999px;
-  padding: 7px 16px; transition: all .15s;
-  &:hover { background: var(--primary); color: #fff; }
+  display: flex; align-items: center; gap: 9px; min-height: 44px;
+  text-decoration: none; font-size: 13px; font-weight: 650; color: var(--text);
+  border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px;
+  padding: 0 14px; transition: all .15s;
+  svg { flex: none; color: var(--text-2); }
+  &:hover {
+    color: var(--primary); border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+    background: var(--primary-tint);
+    svg { color: var(--primary); }
+  }
 }
 
 // 反馈区块
@@ -828,9 +928,16 @@ onMounted(() => {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
   .mp-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: #94a3b8; }
+  .mp-acts {
+    display: inline-flex; align-items: center; gap: 11px;
+    span { display: inline-flex; align-items: center; gap: 4px; }
+  }
 }
 @media (max-width: 768px) {
-  .mp-card { .mp-thumb { width: 84px; height: 60px; } .mp-meta { flex-direction: column; align-items: flex-start; gap: 2px; } }
+  .me-block { padding: 17px 16px; border-radius: 14px; }
+  .quick-row { grid-template-columns: 1fr 1fr; }
+  .quick-btn { padding: 0 11px; font-size: 12.5px; }
+  .mp-card { .mp-thumb { width: 84px; height: 60px; } .mp-meta { flex-direction: column; align-items: flex-start; gap: 4px; } }
 }
 
 // —— 好友与私聊 ——
@@ -840,7 +947,7 @@ onMounted(() => {
   background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   min-width: 0;
 }
-.fr-h { margin: 0 0 10px; font-size: 14.5px; display: flex; align-items: center; gap: 8px;
+.fr-h { margin: 0 0 10px; font-size: 14.5px; display: flex; align-items: center; gap: 7px;
   .fr-badge {
     background: #ef4444; color: #fff; font-size: 11px; font-weight: 600;
     border-radius: 999px; padding: 1px 8px; line-height: 18px;
@@ -882,4 +989,7 @@ onMounted(() => {
   .fr-last { display: block; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 .fr-empty2 { color: #94a3b8; font-size: 12.5px; padding: 8px 0; }
+@media (max-width: 420px) {
+  .quick-row { grid-template-columns: 1fr; }
+}
 </style>

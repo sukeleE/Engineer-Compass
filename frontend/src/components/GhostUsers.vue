@@ -4,6 +4,7 @@
 import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { ExternalLink, Ghost, MessageCircle, X } from '@lucide/vue';
 import { api } from '../api.js';
 import auth, { patchUser } from '../auth.js';
 import DmDialog from './DmDialog.vue';
@@ -54,10 +55,14 @@ async function exitGhost() {
   <transition name="dock">
     <div v-if="props.open" class="g-panel" :style="props.panelStyle">
       <div class="g-head">
-        <b>👻 怪奇小队</b>
+        <span class="g-head-icon"><Ghost :size="20" /></span>
+        <div class="g-head-copy">
+          <b>怪奇小队</b>
+          <span>同等权限成员可直接私聊</span>
+        </div>
         <div class="g-actions">
-          <button class="g-link" @click="goShare">秘密分享 →</button>
-          <button class="g-close" title="关闭" @click="emit('close')">✕</button>
+          <button class="g-link" @click="goShare">秘密分享<ExternalLink :size="12" /></button>
+          <button class="g-close" title="关闭" aria-label="关闭怪奇小队" @click="emit('close')"><X :size="16" /></button>
         </div>
       </div>
       <div v-loading="loading" class="g-body">
@@ -66,13 +71,13 @@ async function exitGhost() {
           <button v-for="u in users" :key="u.id" class="g-user" :title="`@${u.username}`" @click="openDm(u)">
             <span class="g-avatar">
               <img v-if="u.avatar" :src="u.avatar" alt="" />
-              <template v-else>{{ u.nickname?.charAt(0) || '👻' }}</template>
+              <Ghost v-else :size="16" />
             </span>
             <span class="g-meta">
               <b>{{ u.nickname }}</b>
               <i>@{{ u.username }}</i>
             </span>
-            <span class="g-dm">💬 私聊</span>
+            <span class="g-dm"><MessageCircle :size="12" />私聊</span>
           </button>
         </div>
         <el-empty v-else description="还没有其他幽灵，把暗号分享给朋友吧" :image-size="60" />
@@ -91,30 +96,48 @@ async function exitGhost() {
 .g-panel {
   position: fixed; right: 22px; bottom: 140px; z-index: 1000;
   width: 320px; max-height: calc(100vh - 160px);
-  background: var(--card-bg); border-radius: 14px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .2); border: 1px solid var(--border);
+  background: var(--card-bg); border-radius: 16px;
+  box-shadow: 0 20px 55px rgba(23, 32, 51, .18); border: 1px solid var(--border);
   display: flex; flex-direction: column; overflow: hidden;
   @media (max-width: 768px) {
     right: 0; bottom: 0; width: 100vw; height: 70vh; max-height: 70vh; border-radius: 0;
   }
 }
 .g-head {
-  padding: 12px 14px; background: linear-gradient(135deg, #7f1d1d, #dc2626); color: #fff;
-  display: flex; align-items: center; justify-content: space-between;
-  b { font-size: 15px; }
-  .g-actions { display: flex; align-items: center; gap: 8px; }
-  .g-link { background: rgba(255, 255, 255, .16); border: none; color: #fecaca; font-size: 12px;
-    padding: 4px 10px; border-radius: 999px; cursor: pointer; }
-  .g-close { background: none; border: none; color: #fca5a5; font-size: 14px; cursor: pointer; }
+  padding: 12px 11px 12px 14px; background: var(--card-bg); color: var(--text);
+  display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border);
+  .g-head-icon {
+    display: inline-flex; width: 38px; height: 38px; flex: 0 0 38px;
+    align-items: center; justify-content: center; border-radius: 11px;
+    color: #fff; background: #172033;
+  }
+  .g-head-copy {
+    flex: 1; min-width: 0;
+    b { display: block; font-size: 15px; line-height: 1.3; }
+    span { display: block; margin-top: 2px; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  .g-actions { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .g-link {
+    display: inline-flex; align-items: center; gap: 4px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: 11.5px;
+    padding: 5px 9px; border-radius: 8px; cursor: pointer;
+    &:hover { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+  }
+  .g-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 8px;
+    background: transparent; border: none; color: var(--text-3); cursor: pointer;
+    &:hover { color: var(--text); background: var(--surface-2); }
+  }
 }
-.g-body { flex: 1; overflow-y: auto; padding: 10px 12px; background: var(--surface-3); }
+.g-body { flex: 1; overflow-y: auto; padding: 10px 12px; background: var(--bg); }
 .g-tip { font-size: 12px; color: #94a3b8; margin-bottom: 8px; }
 .g-list { display: flex; flex-direction: column; gap: 8px; }
 .g-user {
   display: flex; align-items: center; gap: 10px; width: 100%;
   background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
   padding: 8px 10px; cursor: pointer; text-align: left; transition: all .15s;
-  &:hover { border-color: var(--primary); box-shadow: 0 3px 10px rgba(220, 38, 38, .15); transform: translateY(-1px); }
+  &:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); box-shadow: 0 4px 12px rgba(23, 32, 51, .1); transform: translateY(-1px); }
   .g-avatar {
     width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
     display: flex; align-items: center; justify-content: center;
@@ -125,7 +148,7 @@ async function exitGhost() {
     b { display: block; font-size: 13.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     i { font-style: normal; font-size: 11.5px; color: #94a3b8; }
   }
-  .g-dm { font-size: 11.5px; color: #f87171; flex-shrink: 0; }
+  .g-dm { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--primary); flex-shrink: 0; }
 }
 .g-foot { padding: 8px 12px; border-top: 1px solid var(--border); }
 .g-exit {

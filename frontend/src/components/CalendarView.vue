@@ -4,6 +4,11 @@
 // 底部「✅ 已完成计划」：任何计划任务全部完成即计入
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
+import {
+  BookOpen, Check, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, Feather,
+  FileText, Import, Lightbulb, Lock, NotebookPen, Pencil, RefreshCw, Save, Sparkles,
+  Trash2, Trophy, UsersRound,
+} from '@lucide/vue';
 import { api } from '../api.js';
 import RichEditor from './team/RichEditor.vue';
 import DocPicker from './team/DocPicker.vue';
@@ -12,9 +17,9 @@ import { NOTE_STATUS, statusOf, fmtDate, pad2 } from '../utils/noteStatus.js';
 
 const WEEK_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const TYPE_META = {
-  comp: { emoji: '🏆', label: '竞赛' },
-  study: { emoji: '📚', label: '学习' },
-  team: { emoji: '🏗️', label: '小组' },
+  comp: { icon: Trophy, label: '竞赛' },
+  study: { icon: BookOpen, label: '学习' },
+  team: { icon: UsersRound, label: '小组' },
 };
 
 const calY = ref(new Date().getFullYear());
@@ -86,13 +91,13 @@ const calCells = computed(() => {
   return cells;
 });
 
-// 格内 emoji 堆：每个完成任务一个 emoji（同类型相同），最多 4 个 + "+n"
-const cellEmojis = (c) => {
+// 格内标记：每个完成任务一个类型图标，最多 4 个 + "+n"
+const cellMarks = (c) => {
   const list = [];
   for (const key of ['comp', 'study', 'team']) {
-    for (let i = 0; i < c[key].length; i++) list.push(TYPE_META[key].emoji);
+    for (let i = 0; i < c[key].length; i++) list.push(key);
   }
-  if (c.note) list.push('📝');
+  if (c.note) list.push('note');
   return list;
 };
 
@@ -134,7 +139,7 @@ async function calDlgSave() {
     await loadCal();
     calDlgNote.value = { id: res.id, note_date: calDlgDate.value, status: dlgStatus.value, content: dlgContent.value };
     calDlgMode.value = 'view';
-    ElMessage.success('📝 笔记已保存');
+    ElMessage.success('笔记已保存');
   } catch (e) {
     ElMessage.error(e.message);
   } finally {
@@ -200,7 +205,7 @@ async function feishuCalSync() {
   feishuBusy.value = true;
   try {
     const r = await api.feishuBizSync('daily_note', n.id);
-    ElMessage.success(r.message || '✅ 已从飞书同步');
+    ElMessage.success(r.message || '已从飞书同步');
     await loadCal();
     const fresh = byDate.value[calDlgDate.value]?.note;
     if (fresh) { calDlgNote.value = fresh; dlgContent.value = fresh.content || ''; }
@@ -247,11 +252,11 @@ onMounted(() => {
 <template>
   <div class="cal-wrap">
     <div class="cal-toolbar">
-      <el-button size="small" @click="calShift(-1)">‹ 上月</el-button>
+      <el-button size="small" @click="calShift(-1)"><ChevronLeft :size="14" />上月</el-button>
       <b class="cal-ym">{{ calY }} 年 {{ calM + 1 }} 月</b>
-      <el-button size="small" @click="calShift(1)">下月 ›</el-button>
+      <el-button size="small" @click="calShift(1)">下月<ChevronRight :size="14" /></el-button>
       <el-button size="small" text @click="calGoToday">回到本月</el-button>
-      <span class="cal-hint">💡 点击日期查看当天记录</span>
+      <span class="cal-hint"><Lightbulb :size="14" />点击日期查看当天记录</span>
     </div>
     <div v-loading="calLoading" class="cal-box">
       <div class="cal-week">
@@ -263,8 +268,12 @@ onMounted(() => {
           <template v-if="c">
             <div class="cal-day">{{ c.day }}</div>
             <div class="cal-emojis" :title="`${c.comp.length} 竞赛 · ${c.study.length} 学习 · ${c.team.length} 小组${c.note ? ' · 有笔记' : ''}`">
-              <template v-for="(e, j) in cellEmojis(c).slice(0, 4)" :key="j"><span class="cal-emoji">{{ e }}</span></template>
-              <span v-if="cellEmojis(c).length > 4" class="cal-more">+{{ cellEmojis(c).length - 4 }}</span>
+              <template v-for="(m, j) in cellMarks(c).slice(0, 4)" :key="j">
+                <span class="cal-emoji" :class="m">
+                  <component :is="m === 'note' ? NotebookPen : TYPE_META[m].icon" :size="12" />
+                </span>
+              </template>
+              <span v-if="cellMarks(c).length > 4" class="cal-more">+{{ cellMarks(c).length - 4 }}</span>
             </div>
           </template>
         </div>
@@ -273,47 +282,47 @@ onMounted(() => {
 
     <!-- ✅ 已完成计划：任何计划任务全部完成即计入 -->
     <div v-if="hasDonePlans || auth.token" class="done-plans">
-      <h4>✅ 已完成计划</h4>
+      <h4><CircleCheck :size="16" />已完成计划</h4>
       <div class="dp-grid">
         <div v-if="donePlans.comp.length" class="dp-sec">
-          <div class="dp-sec-title">🏆 竞赛</div>
+          <div class="dp-sec-title"><Trophy :size="14" />竞赛</div>
           <div v-for="(p, i) in donePlans.comp" :key="'c' + i" class="dp-item">
             <b>{{ p.name }}</b>
-            <span class="dp-badge">✓ {{ p.done }}/{{ p.total }}</span>
+            <span class="dp-badge"><Check :size="12" />{{ p.done }}/{{ p.total }}</span>
             <span v-if="p.date" class="dp-date">完成于 {{ p.date }}</span>
           </div>
         </div>
         <div v-if="donePlans.study.length" class="dp-sec">
-          <div class="dp-sec-title">📚 学习</div>
+          <div class="dp-sec-title"><BookOpen :size="14" />学习</div>
           <div v-for="(p, i) in donePlans.study" :key="'s' + i" class="dp-item">
             <b>{{ p.name }}</b>
-            <span class="dp-badge">✓ {{ p.done }}/{{ p.total }}</span>
+            <span class="dp-badge"><Check :size="12" />{{ p.done }}/{{ p.total }}</span>
             <span v-if="p.date" class="dp-date">完成于 {{ p.date }}</span>
           </div>
         </div>
         <div class="dp-sec">
-          <div class="dp-sec-title">🏗️ 小组</div>
+          <div class="dp-sec-title"><UsersRound :size="14" />小组</div>
           <template v-if="auth.token">
             <div v-for="(p, i) in donePlans.team" :key="'t' + i" class="dp-item">
               <b>{{ p.name }}</b>
-              <span class="dp-badge">✓ {{ p.done }}/{{ p.total }}</span>
+              <span class="dp-badge"><Check :size="12" />{{ p.done }}/{{ p.total }}</span>
               <span v-if="p.date" class="dp-date">完成于 {{ p.date }}</span>
             </div>
             <div v-if="!donePlans.team.length" class="dp-none">暂无已全部完成的小组计划</div>
           </template>
-          <div v-else class="dp-none">🔒 登录后同步小组任务</div>
+          <div v-else class="dp-none"><Lock :size="13" />登录后同步小组任务</div>
         </div>
       </div>
     </div>
 
     <!-- 点击日期 → 当日完成明细 + 笔记回看 / 编辑 -->
     <el-dialog v-model="calDlg" :title="`${calDlgDate} ${WEEK_CN[new Date(calDlgDate + 'T00:00:00').getDay()]}`" width="640px" top="4vh" class="editor-dlg" destroy-on-close>
-      <!-- ✅ 当日完成事项：按类型 emoji 分组 -->
+      <!-- 当日完成事项：按类型分组 -->
       <div class="dlg-items">
         <template v-if="dlgHasItems">
           <template v-for="key in ['comp', 'study', 'team']" :key="key">
             <div v-if="calDlgItems[key].length" class="di-group">
-              <div class="di-title">{{ TYPE_META[key].emoji }} {{ TYPE_META[key].label }}</div>
+              <div class="di-title"><component :is="TYPE_META[key].icon" :size="15" />{{ TYPE_META[key].label }}</div>
               <div v-for="(it, i) in calDlgItems[key]" :key="i" class="di-item">
                 <b>{{ it.plan_name }}</b>
                 <span class="di-task">{{ it.task }}</span>
@@ -321,7 +330,7 @@ onMounted(() => {
             </div>
           </template>
         </template>
-        <div v-else class="di-none">✨ 这天没有完成的事项</div>
+        <div v-else class="di-none"><Sparkles :size="14" />这天没有完成的事项</div>
       </div>
 
       <!-- 📝 笔记区 -->
@@ -329,42 +338,43 @@ onMounted(() => {
         <div v-if="calDlgMode === 'view' && calDlgNote" class="dlg-note-view">
           <!-- 嵌入式查看：已关联飞书文档 → 徽标 + 在飞书打开 -->
           <div v-if="feishuDoc" class="dlg-feishu-link">
-            🪶 已关联飞书文档 <a :href="feishuDoc" target="_blank" rel="noopener">📄 在飞书打开 →</a>
+            <Feather :size="14" />已关联飞书文档
+            <a :href="feishuDoc" target="_blank" rel="noopener">在飞书打开<ExternalLink :size="12" /></a>
           </div>
           <div v-if="statusOf(calDlgNote.status)" class="dlg-status"
             :style="{ color: statusOf(calDlgNote.status).color, background: statusOf(calDlgNote.status).color + '1a' }">
-            {{ statusOf(calDlgNote.status).emoji }} 今日状态：{{ statusOf(calDlgNote.status).label }}
+            今日状态：{{ statusOf(calDlgNote.status).label }}
           </div>
           <div v-if="calDlgNote.content" class="dlg-body" v-html="calDlgNote.content"></div>
           <div v-else class="dlg-empty">只有状态，无文字记录</div>
         </div>
         <div v-else>
           <el-select v-model="dlgStatus" size="small" placeholder="今日学习状态" clearable class="dlg-status-sel">
-            <el-option v-for="st in NOTE_STATUS" :key="st.key" :value="st.key" :label="`${st.emoji} ${st.label}`" />
+            <el-option v-for="st in NOTE_STATUS" :key="st.key" :value="st.key" :label="st.label" />
           </el-select>
           <!-- 已有笔记：可切到飞书文档写长文（P1） -->
           <!-- 可切到飞书文档写长文（P1）；无笔记时点按钮自动保存草稿再创建；打开后本站留窗显示状态条 -->
           <div class="dlg-feishu">
-            <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuCalEdit">📄 飞书编辑</el-button>
-            <el-button size="small" plain :loading="feishuBusy" @click="feishuCalSync">🔄 从飞书同步</el-button>
-            <el-button size="small" plain @click="impDlg = true">📥 从飞书导入</el-button>
+            <el-button size="small" type="primary" plain :loading="feishuBusy" @click="feishuCalEdit"><FileText :size="14" />飞书编辑</el-button>
+            <el-button size="small" plain :loading="feishuBusy" @click="feishuCalSync"><RefreshCw :size="14" />从飞书同步</el-button>
+            <el-button size="small" plain @click="impDlg = true"><Import :size="14" />从飞书导入</el-button>
           </div>
           <div v-if="feishuOpened" class="dlg-feishu-open">
-            ✅ 已在飞书打开该文档 — 在飞书写完后点「🔄 从飞书同步」更新到这里
+            <CircleCheck :size="15" />已在飞书打开该文档，写完后点「从飞书同步」更新到这里
           </div>
           <RichEditor v-model="dlgContent" placeholder="记录今天做了什么、卡在哪…" />
         </div>
       </div>
       <template #footer>
         <el-button v-if="calDlgMode === 'view' && calDlgNote" size="small" type="danger" plain
-          :loading="dlgDeleting" @click="calDlgDelete">删除</el-button>
+          :loading="dlgDeleting" @click="calDlgDelete"><Trash2 :size="14" />删除</el-button>
         <el-button v-if="calDlgMode === 'view' && calDlgNote" size="small" type="primary" plain :loading="feishuBusy"
-          @click="feishuCalEdit">📄 飞书编辑</el-button>
+          @click="feishuCalEdit"><FileText :size="14" />飞书编辑</el-button>
         <el-button v-if="calDlgMode === 'view' && calDlgNote" size="small" type="primary" plain
-          @click="calDlgMode = 'edit'">✏️ 编辑</el-button>
+          @click="calDlgMode = 'edit'"><Pencil :size="14" />编辑</el-button>
         <el-button v-if="calDlgMode === 'edit'" size="small" @click="calDlg = false">取消</el-button>
         <el-button v-if="calDlgMode === 'edit'" size="small" type="primary" :loading="dlgSaving"
-          @click="calDlgSave">💾 保存</el-button>
+          @click="calDlgSave"><Save :size="14" />保存</el-button>
       </template>
     </el-dialog>
 
@@ -379,7 +389,7 @@ onMounted(() => {
 .cal-toolbar {
   display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
   .cal-ym { font-size: 15px; min-width: 110px; text-align: center; }
-  .cal-hint { margin-left: auto; color: var(--text-2); font-size: 12px; }
+  .cal-hint { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--text-2); font-size: 12px; }
 }
 .cal-box {
   background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
@@ -402,7 +412,14 @@ onMounted(() => {
   .today & .cal-day { color: var(--primary); }
   .cal-emojis {
     display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin-top: 5px; min-height: 20px;
-    .cal-emoji { font-size: 15px; line-height: 1; }
+    .cal-emoji {
+      display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center;
+      border-radius: 6px; background: var(--surface-2);
+      &.comp { color: #9d551c; background: #fff3df; }
+      &.study { color: #244f9e; background: #edf2ff; }
+      &.team { color: #16836b; background: #e7f4ef; }
+      &.note { color: #7c3aed; background: #f3e8ff; }
+    }
     .cal-more { font-size: 10px; color: #94a3b8; }
   }
 }
@@ -418,7 +435,7 @@ onMounted(() => {
     min-height: 52px; border-radius: 6px; padding: 3px 4px;
     .cal-day { font-size: 11px; }
     .cal-emojis { margin-top: 2px; min-height: 14px; gap: 1px;
-      .cal-emoji { font-size: 11px; }
+      .cal-emoji { width: 15px; height: 15px; border-radius: 4px; svg { width: 9px; height: 9px; } }
       .cal-more { font-size: 9px; }
     }
   }
@@ -429,19 +446,19 @@ onMounted(() => {
 // 已完成计划
 .done-plans {
   margin-top: 16px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
-  h4 { margin: 0 0 10px; font-size: 14px; }
+  h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 14px; }
   .dp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
   .dp-sec {
-    .dp-sec-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text-2); }
+    .dp-sec-title { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text-2); }
     .dp-item {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
       background: var(--surface-3); border: 1px solid var(--border); border-radius: 8px;
       padding: 6px 10px; margin-bottom: 6px; font-size: 12.5px;
       b { flex: 1; min-width: 0; }
-      .dp-badge { color: #16a34a; font-weight: 700; white-space: nowrap; }
+      .dp-badge { display: inline-flex; align-items: center; gap: 2px; color: #16a34a; font-weight: 700; white-space: nowrap; }
       .dp-date { color: var(--text-2); font-size: 11.5px; white-space: nowrap; }
     }
-    .dp-none { color: #cbd5e1; font-size: 12.5px; padding: 4px 0; }
+    .dp-none { display: flex; align-items: center; gap: 4px; color: #cbd5e1; font-size: 12.5px; padding: 4px 0; }
   }
 }
 
@@ -452,16 +469,17 @@ onMounted(() => {
   display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
   font-size: 12.5px; color: var(--text-2); background: var(--primary-tint); border: 1px solid color-mix(in srgb, var(--primary) 30%, white);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 10px;
-  a { color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
+  a { display: inline-flex; align-items: center; gap: 3px; color: var(--primary); font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
 }
 // 编写留窗状态条：飞书打开后提示回站同步
 .dlg-feishu-open {
+  display: flex; align-items: center; gap: 5px;
   font-size: 12.5px; color: var(--success-fg); background: var(--success-tint); border: 1px solid var(--success-border);
   border-radius: 8px; padding: 6px 12px; margin-bottom: 6px;
 }
 .dlg-items { margin-bottom: 14px;
   .di-group { margin-bottom: 10px;
-    .di-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+    .di-title { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
     .di-item {
       display: flex; gap: 8px; align-items: baseline; font-size: 13px;
       padding: 4px 10px; border-left: 3px solid var(--border); margin-bottom: 4px;
@@ -469,7 +487,7 @@ onMounted(() => {
       .di-task { color: var(--text); }
     }
   }
-  .di-none { color: #94a3b8; font-size: 13px; padding: 6px 0; }
+  .di-none { display: flex; align-items: center; gap: 5px; color: #94a3b8; font-size: 13px; padding: 6px 0; }
 }
 .dlg-note-sec {
   border-top: 1px dashed var(--border); padding-top: 12px;
