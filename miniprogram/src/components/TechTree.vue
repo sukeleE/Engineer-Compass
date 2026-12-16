@@ -2,7 +2,7 @@
   <view class="tech-tree">
     <view v-for="node in nodes" :key="node.id" class="tree-node">
       <view class="node-row" :style="{ paddingLeft: level * 28 + 'rpx' }" @click="toggle(node)">
-        <text v-if="canToggle(node)" class="arrow">{{ openMap[node.id] ? '▾' : '▸' }}</text>
+        <text v-if="canToggle(node)" class="arrow app-chevron" :class="openMap[node.id] ? 'down' : 'right'"></text>
         <text v-else class="arrow placeholder">·</text>
         <text class="node-name" :class="{ root: level === 0 }">{{ node.node_name }}</text>
         <text v-if="nodeResources(node).length" class="resource-count">{{ nodeResources(node).length }} 资源</text>

@@ -722,7 +722,8 @@ async function openBoardMember(m) {
   try {
     if (!ids.length) { boardMemberLogs.value = new Map(); return; }
     const r = await api.teamCheckinLogsByIds(props.teamId, ids);
-    boardMemberLogs.value = new Map((r || []).map((l) => [Number(l.id), l]));
+    const rows = Array.isArray(r) ? r : [];
+    boardMemberLogs.value = new Map(rows.map((l) => [Number(l.id), l]));
   } catch (e) {
     boardMemberLogs.value = new Map();
     ElMessage.error(e.message);

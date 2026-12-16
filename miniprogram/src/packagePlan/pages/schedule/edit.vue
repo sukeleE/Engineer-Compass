@@ -77,7 +77,7 @@ async function submit() {
   try {
     await api.scheduleManual({ title: form.title.trim(), comp_id: form.comp_id, phases });
     toast('自编计划已保存', 'success');
-    setTimeout(() => uni.switchTab({ url: '/pages/schedule/main' }), 600);
+    setTimeout(() => uni.switchTab({ url: '/pages/plans/main' }), 600);
   } finally {
     submitting.value = false;
   }

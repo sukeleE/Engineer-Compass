@@ -57,6 +57,17 @@ export function publicAttachments(value) {
     };
   });
 }
+
+// 元数据接口只返回轻量附件信息；内联附件通过受鉴权直链接入，避免客户端处理超长 base64。
+export function withAttachmentUrls(list, teamId, logId) {
+  return (Array.isArray(list) ? list : []).map((a, idx) => {
+    if (!a || a.url || (!a.data && !a.lazy)) return a;
+    return {
+      ...a,
+      url: `/api/team/${teamId}/log/${logId}/attachment/${idx}`,
+    };
+  });
+}
 // 旧版前端把 {content, attachments} 整个对象存库串化为 "[object Object]"（文字已不可恢复），读取时清洗为空串
 export const cleanContent = (s) => (String(s || '') === '[object Object]' ? '' : String(s || ''));
 
@@ -198,11 +209,35 @@ r.get('/:id/logs', (req, res) => {
      LEFT JOIN checkin_schedule cs ON cs.id = l.schedule_id
      LEFT JOIN feishu_doc_map m ON m.biz_type = 'progress_log' AND m.biz_id = l.id
      WHERE l.team_id = ? ORDER BY l.create_time DESC LIMIT ?`
-  ).all(ctx.team.id, limit).map((l) => ({
-    ...l, content: cleanContent(l.content), attachments: metaOnly ? publicAttachments(l.attachments) : parseAtt(l.attachments),
-    featured: !!l.featured, is_late: !!l.is_late,
-  }));
+  ).all(ctx.team.id, limit).map((l) => {
+    const attachments = metaOnly ? publicAttachments(l.attachments) : parseAtt(l.attachments);
+    return {
+      ...l,
+      content: cleanContent(l.content),
+      attachments: withAttachmentUrls(attachments, ctx.team.id, l.id),
+      featured: !!l.featured,
+      is_late: !!l.is_late,
+    };
+  });
   res.json(attachComments(ctx.team.id, 'log', rows));
+});
+
+// GET /api/team/:id/log/:lid/attachment/:idx — 成员可读取汇报内联图片/文件
+r.get('/:id/log/:lid/attachment/:idx', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  if (!ctx || !ctx.member) return res.status(403).json({ error: '不是小组成员' });
+  const log = db.prepare('SELECT attachments FROM progress_log WHERE id = ? AND team_id = ?')
+    .get(Number(req.params.lid), ctx.team.id);
+  if (!log) return res.status(404).json({ error: '汇报不存在' });
+  const list = parseAtt(log.attachments);
+  const att = list[Number(req.params.idx)];
+  if (!att?.data) return res.status(404).json({ error: '附件不存在' });
+  const buffer = Buffer.from(String(att.data), 'base64');
+  const filename = basename(String(att.name || `attachment_${req.params.idx}`));
+  res.set('Content-Type', String(att.mime || 'application/octet-stream'));
+  res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  res.set('Cache-Control', 'private, max-age=300');
+  res.send(buffer);
 });
 
 // PUT /api/team/:id/log/:lid — 编辑进度汇报（本人或组长）
@@ -705,11 +740,13 @@ r.delete('/:id/device/:did', (req, res) => {
 r.get('/:id/bookings', (req, res) => {
   const ctx = teamCtx(Number(req.params.id), req.user.id);
   if (!ctx || !ctx.member) return res.status(403).json({ error: '不是小组成员' });
+  const mine = String(req.query.mine || '') === '1';
   const rows = db.prepare(
     `SELECT b.*, u.nickname AS user_name, d.name AS device_name
      FROM device_booking b JOIN user u ON u.id = b.user_id JOIN team_device d ON d.id = b.device_id
-     WHERE b.team_id = ? ORDER BY b.create_time DESC LIMIT 200`
-  ).all(ctx.team.id);
+     WHERE b.team_id = ?${mine ? ' AND b.user_id = ?' : ''}
+     ORDER BY b.create_time DESC LIMIT 200`
+  ).all(...(mine ? [ctx.team.id, req.user.id] : [ctx.team.id]));
   res.json(rows);
 });
 

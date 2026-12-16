@@ -1,6 +1,7 @@
 // 微信登录流程：uni.login 拿 code → 后端换 openid → 已绑定直发 token / 未绑定走绑定页
 import { api } from './api.js';
 import { setAuth, clearAuth } from './auth.js';
+import { resetAppNotificationState } from './appNotifications.js';
 
 const MOCK_CODE_KEY = 'ec_mock_wechat_code';
 
@@ -92,4 +93,5 @@ export async function bindAndLogin(bindTicket, payload) {
 export function logout() {
   api.logout().catch(() => {}); // 后端会话失效不阻塞本地清理
   clearAuth();
+  resetAppNotificationState();
 }

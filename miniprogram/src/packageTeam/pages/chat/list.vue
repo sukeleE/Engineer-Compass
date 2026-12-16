@@ -1,21 +1,25 @@
 <template>
-  <view class="page">
+  <view class="page-wrap team-level-page chat-list-page">
+    <TeamContextBar :team-id="teamId" module-label="群聊" />
     <!-- 入群邀请 -->
     <view v-for="iv in invites" :key="iv.id" class="invite-card">
       <view class="invite-text">
-        <text class="iv-title">{{ iv.visibility === 'private' ? '🔒' : '👥' }} {{ iv.group_name }}</text>
+        <text class="iv-title">{{ iv.group_name }}</text>
         <text class="iv-sub">{{ iv.inviter_name }} 邀请你入群</text>
       </view>
       <view class="invite-ops">
-        <button size="mini" type="primary" @click="accept(iv)">接受</button>
-        <button size="mini" @click="reject(iv)">拒绝</button>
+        <button class="btn btn-primary btn-sm" @click="accept(iv)">接受</button>
+        <button class="btn btn-ghost btn-sm" @click="reject(iv)">拒绝</button>
       </view>
     </view>
 
-    <view class="head">
-      <text class="title">群聊（{{ groups.length }}/10）</text>
-      <button size="mini" type="primary" @click="create">创建群聊</button>
-    </view>
+    <SectionHeading
+      title="群聊"
+      :note="`${groups.length}/10 个群聊`"
+      action="创建群聊"
+      tone="green"
+      @action="create"
+    />
 
     <view v-if="!groups.length" class="empty"><text>还没有群聊，点「创建群聊」发起第一个吧</text></view>
 
@@ -27,7 +31,7 @@
       <view class="g-main">
         <view class="g-row1">
           <text class="g-name">{{ g.name }}</text>
-          <text v-if="g.visibility === 'private'" class="g-tag">🔒 私有</text>
+          <text v-if="g.visibility === 'private'" class="g-tag">私有</text>
           <text v-else-if="!g.joined" class="g-tag blue">未加入</text>
           <text v-if="g.joined && g.member_count != null" class="g-count">{{ g.member_count }}人</text>
           <text class="g-time">{{ shortTime(g) }}</text>
@@ -45,6 +49,8 @@ import { api } from '../../../utils/api.js';
 import { toast, confirm } from '../../../utils/guard.js';
 import auth from '../../../utils/auth.js';
 import { teamDisplayName } from '../../utils/displayName.js';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 
 const teamId = ref(null);
 const groups = ref([]);
@@ -118,7 +124,7 @@ async function create() {
   if (nameRes.length > 20) return toast('群名称最多 20 字');
   const visRes = await new Promise((resolve) => {
     uni.showActionSheet({
-      itemList: ['👥 公开群（全组可自由加入）', '🔒 私有群（仅受邀成员可进）'],
+      itemList: ['公开群（全组可自由加入）', '私有群（仅受邀成员可进）'],
       success: (r) => resolve(r.tapIndex),
       fail: () => resolve(-1),
     });
@@ -149,8 +155,8 @@ onShow(() => { if (teamId.value) load(); });
 </script>
 
 <style lang="scss" scoped>
-.page { padding: 20rpx; }
-.invite-card { display: flex; align-items: center; gap: 16rpx; background: #eff6ff; border: 1rpx solid #bfdbfe; border-radius: 16rpx; padding: 20rpx 24rpx; margin-bottom: 16rpx; }
+.page-wrap.chat-list-page { padding-top: 18rpx; }
+.invite-card { display: flex; align-items: center; gap: 16rpx; background: #edf2ff; border: 1rpx solid #d0dbf1; border-radius: 12rpx; padding: 18rpx 20rpx; margin-bottom: 14rpx; }
 .invite-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6rpx; }
 .iv-title { font-size: 28rpx; font-weight: 700; color: #1e3a8a; }
 .iv-sub { font-size: 23rpx; color: #64748b; }
@@ -158,7 +164,7 @@ onShow(() => { if (teamId.value) load(); });
 .head { display: flex; align-items: center; justify-content: space-between; padding: 10rpx 8rpx 18rpx; }
 .title { font-size: 30rpx; font-weight: 800; color: #1e293b; }
 .empty { text-align: center; color: #94a3b8; font-size: 26rpx; padding: 80rpx 0; }
-.g-card { display: flex; gap: 20rpx; background: #fff; border-radius: 18rpx; padding: 22rpx; margin-bottom: 16rpx; box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.05); }
+.g-card { display: flex; gap: 18rpx; background: #fff; border: 1rpx solid #e2e7ee; border-radius: 16rpx; padding: 20rpx; margin-bottom: 14rpx; box-shadow: none; }
 .g-avatar { width: 88rpx; height: 88rpx; border-radius: 20rpx; flex: none; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .g-avatar-img { width: 100%; height: 100%; }
 .g-avatar-text { color: #fff; font-size: 38rpx; font-weight: 800; }

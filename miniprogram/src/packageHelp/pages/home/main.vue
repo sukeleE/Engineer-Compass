@@ -44,7 +44,7 @@
             <view class="result-title">{{ row.title }}</view>
             <view class="result-excerpt">{{ row.excerpt }}</view>
           </view>
-          <text class="row-arrow">›</text>
+          <text class="row-arrow app-chevron right"></text>
         </view>
       </view>
       <view v-else class="empty-block">
@@ -103,7 +103,7 @@
               <text class="qp-step-title">{{ row.title }}</text>
               <text class="qp-step-meta">{{ row.readMinutes }} 分钟</text>
             </view>
-            <text class="qp-arrow">›</text>
+            <text class="qp-arrow app-chevron right"></text>
           </view>
         </view>
       </view>
@@ -126,7 +126,10 @@
           <view class="cat-icon" :style="{ color: cat.color, background: cat.tint }">{{ categoryIcon(cat.icon) }}</view>
           <view class="cat-title">{{ cat.title }}</view>
           <view class="cat-desc">{{ cat.description }}</view>
-          <view class="cat-count">{{ cat.count }} 篇说明 <text>›</text></view>
+          <view class="cat-count">
+            <text>{{ cat.count }} 篇说明</text>
+            <text class="app-chevron right sm"></text>
+          </view>
         </view>
       </view>
 
@@ -146,7 +149,7 @@
                 <view class="sheet-row-title">{{ row.title }}</view>
                 <view class="sheet-row-desc">{{ row.summary }}</view>
               </view>
-              <text class="row-arrow">›</text>
+              <text class="row-arrow app-chevron right"></text>
             </view>
           </view>
         </view>
@@ -168,7 +171,7 @@
             <view class="featured-title">{{ row.title }}</view>
             <view class="featured-desc">{{ row.summary }}</view>
           </view>
-          <text class="row-arrow">›</text>
+          <text class="row-arrow app-chevron right"></text>
         </view>
       </view>
 
@@ -182,7 +185,7 @@
                 <view class="compact-title">{{ row.article.title }}</view>
                 <view class="compact-meta">已读 {{ row.progress }}%</view>
               </view>
-              <text class="row-arrow">›</text>
+              <text class="row-arrow app-chevron right"></text>
             </view>
           </view>
           <view v-if="bookmarkRows.length" class="personal-card">
@@ -193,7 +196,7 @@
                 <view class="compact-title">{{ row.title }}</view>
                 <view class="compact-meta">{{ categoryOf(row).title }} · {{ row.readMinutes }} 分钟</view>
               </view>
-              <text class="row-arrow">›</text>
+              <text class="row-arrow app-chevron right"></text>
             </view>
           </view>
         </view>
@@ -418,8 +421,7 @@ onShareTimeline(() => shareTimelineContent({
 .cat-icon { width: 62rpx; height: 62rpx; line-height: 62rpx; text-align: center; border-radius: 14rpx; font-size: 30rpx; }
 .cat-title { margin-top: 15rpx; color: #1e293b; font-size: 27rpx; font-weight: 700; }
 .cat-desc { display: -webkit-box; overflow: hidden; margin-top: 7rpx; color: #64748b; font-size: 21rpx; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.cat-count { margin-top: 15rpx; color: #94a3b8; font-size: 20rpx; }
-.cat-count text { margin-left: 4rpx; color: #2563eb; }
+.cat-count { display: inline-flex; align-items: center; gap: 5rpx; margin-top: 15rpx; color: #94a3b8; font-size: 20rpx; }
 .category-sheet-mask { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: flex-end; background: rgba(15,23,42,.46); }
 .category-sheet { width: 100%; max-height: 78vh; overflow-y: auto; padding: 28rpx 24rpx calc(30rpx + env(safe-area-inset-bottom)); border-radius: 24rpx 24rpx 0 0; background: #fff; }
 .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20rpx; padding-bottom: 16rpx; }

@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import db from '../db/database.js';
 import { authRequired, teamCtx, requirePerm, hasPerm } from './middleware.js';
-import { sanitizeAttachments, publicAttachments } from './teamCollab.js';
+import { sanitizeAttachments, publicAttachments, withAttachmentUrls } from './teamCollab.js';
 import { buildZip } from '../lib/zipStore.js';
 import { sanitizeName } from '../lib/expenseMeta.js';
 import {
@@ -251,6 +251,36 @@ r.get('/:id/checkin/my', (req, res) => {
   res.json({ dues: out, total: out.length, generated_at: now.toISOString() });
 });
 
+// 我的已交打卡记录：只返回当前成员在周期任务下的提交，不暴露他人数据。
+r.get('/:id/checkin/history', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  if (!ctx || !ctx.member) return res.status(403).json({ error: '不是小组成员' });
+  const limit = Math.min(100, Math.max(1, Math.trunc(Number(req.query.limit || 30)) || 30));
+  const offset = Math.max(0, Math.trunc(Number(req.query.offset || 0)) || 0);
+  const total = db.prepare(
+    `SELECT COUNT(*) AS n
+     FROM progress_log
+     WHERE team_id = ? AND user_id = ? AND schedule_id IS NOT NULL`
+  ).get(ctx.team.id, req.user.id).n;
+  const logs = db.prepare(
+    `SELECT l.id, l.content, l.attachments, l.create_time, l.period_key,
+            l.self_progress, l.self_rating, l.score, l.review, l.featured, l.is_late,
+            cs.title AS schedule_title
+     FROM progress_log l
+     LEFT JOIN checkin_schedule cs ON cs.id = l.schedule_id
+     WHERE l.team_id = ? AND l.user_id = ? AND l.schedule_id IS NOT NULL
+     ORDER BY l.create_time DESC, l.id DESC
+     LIMIT ? OFFSET ?`
+  ).all(ctx.team.id, req.user.id, limit, offset).map((l) => ({
+    ...l,
+    content: cleanContent(l.content),
+    attachments: withAttachmentUrls(safeParse(l.attachments), ctx.team.id, l.id),
+    featured: !!l.featured,
+    is_late: !!l.is_late,
+  }));
+  res.json({ logs, total, offset, limit, has_more: offset + logs.length < total });
+});
+
 // 看板数据：与 board 接口同口径（周期列、成员行、角色筛选），供看板/导出复用
 function boardSnapshot(teamId, sid, roleFilter = '') {
   const sched = scheduleRow(teamId, sid);
@@ -340,7 +370,9 @@ r.get('/:id/checkin/logs/by-ids', (req, res) => {
      WHERE l.team_id = ? AND l.id IN (${ids.map(() => '?').join(',')})
      ORDER BY l.create_time DESC`
   ).all(ctx.team.id, ...ids).map((l) => ({
-    ...l, content: cleanContent(l.content), attachments: safeParse(l.attachments),
+    ...l,
+    content: cleanContent(l.content),
+    attachments: withAttachmentUrls(safeParse(l.attachments), ctx.team.id, l.id),
     featured: !!l.featured, is_late: !!l.is_late,
   }));
   res.json(attachComments(ctx.team.id, 'log', rows));
@@ -554,7 +586,12 @@ r.get('/:id/checkin/featured', (req, res) => {
      WHERE ${where.join(' AND ')}
      ORDER BY l.score DESC, l.create_time DESC LIMIT 30`
   ).all(...args).map((l) => ({
-    ...l, attachments: metaOnly ? publicAttachments(safeParse(l.attachments)) : safeParse(l.attachments),
+    ...l,
+    attachments: withAttachmentUrls(
+      metaOnly ? publicAttachments(safeParse(l.attachments)) : safeParse(l.attachments),
+      ctx.team.id,
+      l.id,
+    ),
     is_late: !!l.is_late,
   }));
   res.json({ reports: rows });

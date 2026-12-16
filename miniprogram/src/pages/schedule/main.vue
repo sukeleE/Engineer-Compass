@@ -23,7 +23,7 @@
               <text class="sched-name ellipsis">{{ s.comp_name || s.short_name || '自编计划' }}</text>
               <text class="sched-meta">{{ progressOf(s).done }}/{{ progressOf(s).total }} 任务 · {{ progressOf(s).percent }}%</text>
             </view>
-            <text class="chevron">{{ expanded[s.id] ? '▾' : '▸' }}</text>
+            <text class="chevron app-chevron" :class="expanded[s.id] ? 'down' : 'right'"></text>
           </view>
 
           <view class="progress-track">
@@ -76,11 +76,17 @@
       <view class="modal modal-lg" @click.stop>
         <view class="modal-title">月历 · {{ calMonth }}</view>
         <view class="cal-nav">
-          <text class="cal-nav-btn" @click="shiftMonth(-1)">‹ 上月</text>
+          <view class="cal-nav-btn" @click="shiftMonth(-1)">
+            <text class="app-chevron left sm"></text>
+            <text>上月</text>
+          </view>
           <picker mode="date" fields="month" :value="calMonth" @change="onCalPick">
             <text class="cal-nav-btn">选择月份</text>
           </picker>
-          <text class="cal-nav-btn" @click="shiftMonth(1)">下月 ›</text>
+          <view class="cal-nav-btn" @click="shiftMonth(1)">
+            <text>下月</text>
+            <text class="app-chevron right sm"></text>
+          </view>
         </view>
         <scroll-view scroll-y class="modal-scroll" v-if="calData">
           <view v-for="g in calGroups" :key="g.date" class="cal-day">
@@ -272,7 +278,7 @@ function goLogin() {
   uni.navigateTo({ url: '/pages/login/main' });
 }
 function goTimeline() {
-  uni.switchTab({ url: '/pages/timeline/main' });
+  uni.switchTab({ url: '/pages/discover/main' });
 }
 
 onShow(() => {
@@ -341,7 +347,7 @@ onShareTimeline(() => shareTimeline());
 .modal-btn { height: 80rpx; font-size: 28rpx; margin-top: 18rpx; }
 .loading-text { text-align: center; color: #94a3b8; padding: 60rpx 0; font-size: 26rpx; }
 .cal-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16rpx; }
-.cal-nav-btn { font-size: 25rpx; color: #2563eb; background: #eff6ff; border-radius: 24rpx; padding: 10rpx 26rpx; }
+.cal-nav-btn { display: inline-flex; align-items: center; gap: 6rpx; font-size: 25rpx; color: #2563eb; background: #eff6ff; border-radius: 24rpx; padding: 10rpx 26rpx; }
 .cal-day { padding: 14rpx 0; border-bottom: 1rpx solid #f1f5f9; }
 .cal-date { font-size: 25rpx; font-weight: 800; color: #1e293b; margin-bottom: 8rpx; }
 .cal-item { display: flex; align-items: center; gap: 12rpx; padding: 8rpx 0; }

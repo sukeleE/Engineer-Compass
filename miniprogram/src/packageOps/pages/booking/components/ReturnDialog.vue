@@ -34,6 +34,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { toast } from '../../../../utils/guard.js';
+import { chooseImageFiles, readFileAsBase64 } from '../../../../utils/imagePicker.js';
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -49,37 +50,17 @@ watch(() => props.title, () => {
   thumb.value = '';
 });
 
-function readFileBase64(fp) {
-  return new Promise((resolve, reject) => {
-    uni.getFileSystemManager().readFile({
-      filePath: fp,
-      encoding: 'base64',
-      success: (r) => resolve(r.data),
-      fail: reject,
-    });
-  });
-}
-
 async function choosePhoto() {
   if (props.busy) return;
-  const res = await new Promise((resolve, reject) => {
-    uni.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sourceType: ['camera', 'album'],
-      sizeType: ['compressed'],
-      success: resolve,
-      fail: reject,
-    });
-  }).catch(() => null);
-  if (!res) return;
-  let fp = res.tempFiles[0].tempFilePath;
-  let url = 'data:image/jpeg;base64,' + await readFileBase64(fp);
+  const files = await chooseImageFiles({ count: 1, compressed: true }).catch(() => null);
+  if (!files?.[0]) return;
+  let fp = files[0].path;
+  let url = 'data:image/jpeg;base64,' + await readFileAsBase64(fp);
   if (url.length > 380000) {
     try {
       const c = await new Promise((resolve, reject) => uni.compressImage({ src: fp, quality: 60, success: resolve, fail: reject }));
       fp = c.tempFilePath;
-      url = 'data:image/jpeg;base64,' + await readFileBase64(fp);
+      url = 'data:image/jpeg;base64,' + await readFileAsBase64(fp);
     } catch (e) { /* backend size guard */ }
   }
   if (url.length > 380000) return toast('归还照片过大，请重新拍摄');
@@ -87,7 +68,7 @@ async function choosePhoto() {
   thumb.value = '';
   try {
     const t = await new Promise((resolve, reject) => uni.compressImage({ src: fp, quality: 40, compressedWidth: 240, success: resolve, fail: reject }));
-    const turl = 'data:image/jpeg;base64,' + await readFileBase64(t.tempFilePath);
+    const turl = 'data:image/jpeg;base64,' + await readFileAsBase64(t.tempFilePath);
     if (turl.length <= 60000) thumb.value = turl;
   } catch (e) { /* thumbnail is optional */ }
 }

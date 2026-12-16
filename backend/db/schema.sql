@@ -168,12 +168,24 @@ CREATE TABLE IF NOT EXISTS team_role (
   UNIQUE(team_id, name)
 );
 
+CREATE TABLE IF NOT EXISTS team_department (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id        INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL,
+  leader_user_id INTEGER REFERENCES user(id) ON DELETE SET NULL,
+  color          TEXT NOT NULL DEFAULT '#285fc7',
+  sort_order     INTEGER NOT NULL DEFAULT 0,
+  create_time    DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(team_id, name)
+);
+
 -- 表11 team_member 小组成员
 CREATE TABLE IF NOT EXISTS team_member (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   team_id   INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
   user_id   INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
   role_id   INTEGER REFERENCES team_role(id) ON DELETE SET NULL,  -- 旧单角色字段（已由 team_member_role 取代，保留兼容）
+  department_id INTEGER REFERENCES team_department(id) ON DELETE SET NULL,
   join_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(team_id, user_id)
 );
@@ -189,6 +201,7 @@ CREATE TABLE IF NOT EXISTS team_member_role (
 CREATE TABLE IF NOT EXISTS team_task (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   team_id     INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+  department_id INTEGER REFERENCES team_department(id) ON DELETE SET NULL,
   title       TEXT NOT NULL,
   desc        TEXT,
   deadline    TEXT,                            -- 截止日期（YYYY-MM-DD）
@@ -659,6 +672,13 @@ CREATE TABLE IF NOT EXISTS honor (
   prize_rank  TEXT DEFAULT '',            -- 奖等：特等奖/一等奖/二等奖/三等奖/优胜奖（受控选项+允许自建）
   comp_id     INTEGER,                    -- 赛项→competition.id；裸列**故意不加外键**（import 会重建 competition 表，同 team_plan.comp_id）
   event_name  TEXT DEFAULT '',            -- 赛项名快照：comp_id 命中由服务端回填 short_name/name；手填时 comp_id=NULL
+  competition_year TEXT DEFAULT '',       -- 届次/获奖年份，如 2026
+  award_category TEXT DEFAULT '个人',      -- 个人 / 团队 / 指导教师 / 单位
+  project_name TEXT DEFAULT '',           -- 项目或作品名称
+  issuing_org TEXT DEFAULT '',            -- 颁奖单位
+  certificate_no TEXT DEFAULT '',         -- 证书编号
+  team_id     INTEGER,                    -- 可选关联小组
+  team_name   TEXT DEFAULT '',            -- 团队名称快照
   award_date  TEXT DEFAULT '',            -- 获奖年月 'YYYY-MM'（纯文本，不做时区换算）
   description TEXT DEFAULT '',            -- 一句话说明
   image_name  TEXT,                       -- 原始文件名（下载/alt 用）
@@ -667,8 +687,11 @@ CREATE TABLE IF NOT EXISTS honor (
   image_mime  TEXT DEFAULT '',            -- 服务端按**文件头魔数**判定的规范 mime（不信客户端）
   image_ver   TEXT,                       -- 缓存键 8 位 hex；NULL = 无图
   is_active   INTEGER DEFAULT 1,          -- 1=上架 0=下架（下架不进前台，后台仍可见）
+  show_on_wall INTEGER DEFAULT 1,         -- 是否允许公开展示（与归档/核验状态分离）
+  verification_status TEXT DEFAULT 'verified', -- draft / pending / verified
   sort_order  INTEGER DEFAULT 0,
   admin_id    INTEGER,
+  created_by  INTEGER,
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   update_time DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -688,6 +711,33 @@ CREATE TABLE IF NOT EXISTS honor_tag_link (
   PRIMARY KEY (honor_id, tag_id)
 );
 CREATE INDEX IF NOT EXISTS idx_honor_tag_link_t ON honor_tag_link(tag_id);
+
+-- 获奖成员：一条荣誉可挂多名成员，保留姓名快照，可选关联平台用户
+CREATE TABLE IF NOT EXISTS honor_member (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  honor_id    INTEGER NOT NULL REFERENCES honor(id) ON DELETE CASCADE,
+  user_id     INTEGER,
+  name        TEXT NOT NULL,
+  member_role TEXT DEFAULT '成员',         -- 第一作者 / 队员 / 指导教师等
+  sort_order  INTEGER DEFAULT 0,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_honor_member_h ON honor_member(honor_id, sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_honor_member_name ON honor_member(name);
+
+-- 荣誉材料：奖状正反面、官网公示、成绩单、其他证明；支持图片和 PDF
+CREATE TABLE IF NOT EXISTS honor_file (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  honor_id    INTEGER NOT NULL REFERENCES honor(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL DEFAULT 'certificate', -- certificate / official_list / score / support / other
+  orig_name   TEXT NOT NULL DEFAULT '',
+  store_name  TEXT NOT NULL,
+  mime        TEXT NOT NULL DEFAULT '',
+  size        INTEGER NOT NULL DEFAULT 0,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_honor_file_h ON honor_file(honor_id, sort_order, id);
 
 -- ========== 物料采购申请模块（2026-10-14，/purchase） ==========
 

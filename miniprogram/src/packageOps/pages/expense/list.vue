@@ -1,61 +1,98 @@
 <template>
   <view class="page-wrap">
-    <view class="hero">
-      <text class="hero-kicker">报销项目</text>
-      <text class="hero-title">按项目管理票据与成员费用</text>
-      <text class="hero-desc">负责人创建项目、预录队伍名单；队员凭邀请码进入并认领姓名，只维护自己名下的记录。</text>
-      <view class="hero-actions">
-        <button class="mini-action" @click="inviteOpen = true">输入邀请码</button>
-        <button class="mini-action primary" @click="openCreate">＋ 创建项目</button>
+    <view class="page-head">
+      <view class="head-copy">
+        <text class="eyebrow">报销整理</text>
+        <text class="page-title">费用归集与队伍认领</text>
+        <text class="page-desc">按竞赛或项目归集票据，成员认领姓名后只维护自己的费用。</text>
       </view>
     </view>
 
-    <view class="stats-grid">
-      <view class="stat"><text class="stat-num">{{ mineCount }}</text><text class="stat-label">我负责的项目</text></view>
-      <view class="stat"><text class="stat-num">{{ openCount }}</text><text class="stat-label">收集中</text></view>
-      <view class="stat"><text class="stat-num">{{ closedCount }}</text><text class="stat-label">已截止</text></view>
-      <view class="stat"><text class="stat-num">{{ recent.length }}</text><text class="stat-label">最近进入</text></view>
+    <view class="command-grid">
+      <button class="command-card" @click="inviteOpen = true">
+        <view class="command-mark neutral">码</view>
+        <view class="command-copy">
+          <text class="command-title">邀请码进入</text>
+          <text class="command-note">加入已有报销项目</text>
+        </view>
+        <text class="command-arrow app-chevron right"></text>
+      </button>
+      <button class="command-card primary" @click="openCreate">
+        <view class="command-mark">建</view>
+        <view class="command-copy">
+          <text class="command-title">创建项目</text>
+          <text class="command-note">建立名单与报销模板</text>
+        </view>
+        <text class="command-arrow app-chevron right"></text>
+      </button>
     </view>
 
-    <view class="seg project-tabs">
-      <view class="seg-item" :class="{ on: tab === 'mine' }" @click="tab = 'mine'">我负责的项目</view>
-      <view class="seg-item" :class="{ on: tab === 'recent' }" @click="tab = 'recent'">最近参与</view>
+    <view class="stats-grid">
+      <view class="stat"><text class="stat-num">{{ mineCount }}</text><text class="stat-label">我负责</text></view>
+      <view class="stat"><text class="stat-num accent-green">{{ openCount }}</text><text class="stat-label">收集中</text></view>
+      <view class="stat"><text class="stat-num">{{ closedCount }}</text><text class="stat-label">已截止</text></view>
+      <view class="stat"><text class="stat-num accent-blue">{{ recent.length }}</text><text class="stat-label">最近进入</text></view>
+    </view>
+
+    <view class="v3-segmented project-tabs">
+      <button class="v3-segment" :class="{ active: tab === 'mine' }" @click="tab = 'mine'">我负责的项目</button>
+      <button class="v3-segment" :class="{ active: tab === 'recent' }" @click="tab = 'recent'">最近参与</button>
     </view>
 
     <block v-if="tab === 'mine'">
-      <EmptyState v-if="!list.length" icon="🧾" text="暂无报销项目" btnText="创建报销项目" @action="openCreate" />
+      <EmptyState v-if="!list.length" text="暂无报销项目" btnText="创建报销项目" @action="openCreate" />
       <view v-for="p in list" :key="p.id" class="card project-card" @click="goProject(p.code)">
         <view class="project-head">
-          <text class="project-name ellipsis">📁 {{ p.name }}</text>
-          <text class="tag" :class="p.status === 'open' ? 'tag-green' : 'tag-gray'">{{ p.status === 'open' ? '收集中' : '已截止' }}</text>
+          <view class="project-title-wrap">
+            <view class="project-mark">报</view>
+            <view class="project-title-copy">
+              <text class="project-name ellipsis">{{ p.name }}</text>
+              <text class="project-event ellipsis">{{ p.event || '未填写关联竞赛' }}</text>
+            </view>
+          </view>
+          <StatusPill
+            :label="p.status === 'open' ? '收集中' : '已截止'"
+            :tone="p.status === 'open' ? 'green' : 'neutral'"
+            dot
+          />
         </view>
-        <text class="project-event ellipsis">{{ p.event || '未填写关联竞赛' }}</text>
         <view class="project-meta">
           <text>{{ p.team_count }} 队</text>
           <text>{{ p.member_count }} 人 · 认领 {{ p.claimed_count }}</text>
           <text>{{ p.row_count }} 条记录</text>
-          <text v-if="Number(p.is_primary) === 0">共同负责人</text>
+          <text v-if="Number(p.is_primary) === 0" class="meta-highlight">共同负责人</text>
         </view>
         <view class="project-foot">
-          <text class="project-code">{{ p.code }}</text>
-          <text class="project-go">进入 ›</text>
+          <view class="project-code-wrap">
+            <text class="project-code-label">邀请码</text>
+            <text class="project-code">{{ p.code }}</text>
+          </view>
+          <view class="project-go">
+            <text>进入项目</text>
+            <text class="app-chevron right sm"></text>
+          </view>
         </view>
       </view>
     </block>
 
     <block v-else>
-      <EmptyState v-if="!recent.length" icon="🕘" text="暂无最近参与的报销项目" />
+      <EmptyState v-if="!recent.length" text="暂无最近参与的报销项目" />
       <view v-for="r in recent" :key="r.code" class="card project-card" @click="goProject(r.code)">
         <view class="project-head">
-          <text class="project-name ellipsis">🧾 {{ r.name }}</text>
-          <text class="tag tag-blue">最近</text>
+          <view class="project-title-wrap">
+            <view class="project-mark recent">近</view>
+            <view class="project-title-copy">
+              <text class="project-name ellipsis">{{ r.name }}</text>
+              <text class="project-event">邀请码 {{ r.code }}</text>
+            </view>
+          </view>
+          <StatusPill label="最近访问" tone="blue" />
         </view>
-        <text class="project-event">邀请码 {{ r.code }}</text>
         <view class="project-foot">
           <text class="project-code">{{ recentStatus(r.code) }}</text>
           <view class="recent-actions">
-            <text class="text-action danger" @click.stop="dropRecent(r.code)">移除</text>
-            <text class="project-go">继续进入 ›</text>
+            <button class="mini-btn danger" @click.stop="dropRecent(r.code)">移除</button>
+            <button class="mini-btn" @click.stop="goProject(r.code)">继续进入</button>
           </view>
         </view>
       </view>
@@ -68,7 +105,13 @@
 
     <view v-if="inviteOpen" class="modal-mask" @click="inviteOpen = false">
       <view class="modal" @click.stop>
-        <text class="modal-title">进入报销项目</text>
+        <view class="modal-head">
+          <view>
+            <text class="modal-title">进入报销项目</text>
+            <text class="modal-desc">输入邀请码或粘贴完整邀请链接。</text>
+          </view>
+          <button class="modal-close-icon" @click="inviteOpen = false">×</button>
+        </view>
         <input v-model="draft" class="modal-input" maxlength="300" placeholder="输入 8 位邀请码或邀请链接" />
         <view class="modal-actions">
           <button class="btn btn-ghost modal-btn" @click="inviteOpen = false">取消</button>
@@ -77,36 +120,47 @@
       </view>
     </view>
 
-    <view v-if="createOpen" class="modal-mask" @click="createOpen = false">
-      <view class="modal" @click.stop>
-        <text class="modal-title">新建报销项目</text>
-        <input v-model="form.name" class="modal-input" maxlength="40" placeholder="项目名称（必填，如：电赛省赛报销）" />
-        <input v-model="form.event" class="modal-input" maxlength="60" placeholder="关联竞赛（选填）" />
-        <text class="form-label">报销模板</text>
-        <ExpenseTemplateEditor v-model:preset="templatePreset" v-model:categories="customCategories" />
-        <view class="roster-import">
-          <button class="mini-action" :loading="rosterLoading" @click="chooseRoster">
-            {{ rosterLoading ? 'AI 识别中…' : 'AI 智能识别 Excel' }}
-          </button>
-          <text class="roster-hint">自动处理合并单元格和不固定表头，识别后请预览核对</text>
+    <view v-if="createOpen" class="v2-sheet-mask" @click="createOpen = false">
+      <view class="v2-sheet create-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <text class="v2-sheet-title">新建报销项目</text>
+            <text class="sheet-copy">建立项目、报销模板与队伍名单。</text>
+          </view>
+          <button class="v2-sheet-close" @click="createOpen = false">×</button>
         </view>
-        <view v-if="roster" class="roster-preview">
-          <view class="roster-head">
-            <text class="roster-file ellipsis">{{ roster.file_name }}</text>
-            <view class="roster-head-meta">
-              <text class="tag" :class="roster.source === 'ai' ? 'tag-blue' : 'tag-green'">
-                {{ roster.source === 'ai' ? 'AI 识别' : '规则识别' }}
-              </text>
-              <text class="roster-count">{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</text>
+        <scroll-view scroll-y class="create-body">
+          <text class="form-label">项目名称</text>
+          <input v-model="form.name" class="modal-input" maxlength="40" placeholder="例如：电赛省赛报销" />
+          <text class="form-label">关联竞赛</text>
+          <input v-model="form.event" class="modal-input" maxlength="60" placeholder="选填" />
+          <text class="form-label">报销模板</text>
+          <ExpenseTemplateEditor v-model:preset="templatePreset" v-model:categories="customCategories" />
+          <view class="roster-import">
+            <button class="btn btn-ghost roster-btn" :loading="rosterLoading" @click="chooseRoster">
+              {{ rosterLoading ? '识别中…' : '导入队伍名单 Excel' }}
+            </button>
+            <text class="roster-hint">自动处理合并单元格和不固定表头，识别后请预览核对。</text>
+          </view>
+          <view v-if="roster" class="roster-preview">
+            <view class="roster-head">
+              <text class="roster-file ellipsis">{{ roster.file_name }}</text>
+              <view class="roster-head-meta">
+                <StatusPill
+                  :label="roster.source === 'ai' ? 'AI 识别' : '规则识别'"
+                  :tone="roster.source === 'ai' ? 'blue' : 'green'"
+                />
+                <text class="roster-count">{{ roster.total_teams }} 队 · {{ roster.total_members }} 人</text>
+              </view>
             </view>
+            <view v-for="team in roster.teams.slice(0, 8)" :key="team.name" class="roster-row">
+              <text class="roster-team">{{ team.name }}</text>
+              <text class="roster-members ellipsis">{{ team.members.length ? team.members.join('、') : '暂无成员' }}</text>
+            </view>
+            <text v-if="roster.teams.length > 8" class="roster-hint">另有 {{ roster.teams.length - 8 }} 个队伍将一并导入</text>
           </view>
-          <view v-for="team in roster.teams.slice(0, 8)" :key="team.name" class="roster-row">
-            <text class="roster-team">{{ team.name }}</text>
-            <text class="roster-members ellipsis">{{ team.members.length ? team.members.join('、') : '暂无成员' }}</text>
-          </view>
-          <text v-if="roster.teams.length > 8" class="roster-hint">另有 {{ roster.teams.length - 8 }} 个队伍将一并导入</text>
-        </view>
-        <view class="modal-actions">
+        </scroll-view>
+        <view class="sheet-actions">
           <button class="btn btn-ghost modal-btn" @click="createOpen = false">取消</button>
           <button class="btn btn-primary modal-btn" :loading="rosterLoading" @click="submitCreate">创建</button>
         </view>
@@ -122,6 +176,7 @@ import { api } from '../../../utils/api.js';
 import auth from '../../../utils/auth.js';
 import { confirm, toast, ensureLogin } from '../../../utils/guard.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 import { buildExpenseTemplate, expenseTemplateIssue } from '../../utils/expenseMeta.js';
 import ExpenseTemplateEditor from './components/ExpenseTemplateEditor.vue';
 
@@ -337,4 +392,122 @@ onPullDownRefresh(async () => {
 .roster-row { display: flex; gap: 12rpx; padding: 9rpx 0; border-bottom: 1rpx solid #e2e8f0; font-size: 22rpx; }
 .roster-team { width: 120rpx; flex: none; color: #2563eb; font-weight: 700; }
 .roster-members { flex: 1; color: #64748b; }
+
+/* v3 expense workspace */
+.page-head { padding: 10rpx 2rpx 18rpx; }
+.head-copy { min-width: 0; }
+.eyebrow { display: block; color: #244f9e; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 40rpx; font-weight: 800; line-height: 1.25; }
+.page-desc { display: block; margin-top: 10rpx; color: #687386; font-size: 22rpx; line-height: 1.6; }
+.command-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12rpx; margin-bottom: 14rpx; }
+.command-card {
+  min-height: 118rpx;
+  margin: 0;
+  padding: 18rpx;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 16rpx;
+  background: #ffffff;
+  text-align: left;
+}
+.command-card::after { border: 0; }
+.command-card.primary { border-color: #cdd9f2; background: #edf2ff; }
+.command-mark {
+  width: 48rpx;
+  height: 48rpx;
+  flex: 0 0 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11rpx;
+  background: #2e63c8;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 800;
+}
+.command-mark.neutral { background: #eef1f5; color: #586376; }
+.command-copy { min-width: 0; flex: 1; }
+.command-title { display: block; color: #172033; font-size: 24rpx; font-weight: 750; }
+.command-note { display: block; margin-top: 4rpx; color: #687386; font-size: 18rpx; line-height: 1.4; }
+.command-arrow { color: #8a94a3; font-size: 30rpx; }
+.stats-grid { gap: 10rpx; margin-bottom: 14rpx; }
+.stat {
+  min-height: 92rpx;
+  padding: 15rpx 17rpx;
+  gap: 3rpx;
+  border: 1rpx solid #e2e7ee;
+  border-left: 0;
+  border-radius: 12rpx;
+  background: #ffffff;
+}
+.stat-num { color: #172033; font-size: 30rpx; }
+.stat-num.accent-green { color: #126b58; }
+.stat-num.accent-blue { color: #244f9e; }
+.stat-label { color: #687386; font-size: 19rpx; }
+.project-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 16rpx 0 14rpx; }
+.project-tabs .v3-segment { min-height: 62rpx; }
+.project-card { gap: 13rpx; padding: 20rpx; }
+.project-head { align-items: flex-start; gap: 12rpx; }
+.project-title-wrap { min-width: 0; flex: 1; display: flex; align-items: flex-start; gap: 12rpx; }
+.project-mark {
+  width: 48rpx;
+  height: 48rpx;
+  flex: 0 0 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11rpx;
+  background: #eaf0ff;
+  color: #244f9e;
+  font-size: 20rpx;
+  font-weight: 800;
+}
+.project-mark.recent { background: #eef1f5; color: #586376; }
+.project-title-copy { min-width: 0; flex: 1; }
+.project-name { display: block; font-size: 27rpx; font-weight: 800; }
+.project-event { margin-top: 4rpx; color: #687386; font-size: 20rpx; }
+.project-meta { gap: 8rpx 18rpx; color: #687386; font-size: 19rpx; }
+.project-meta .meta-highlight { color: #9d551c; }
+.project-foot { margin-top: 2rpx; padding-top: 13rpx; border-top: 1rpx solid #edf0f4; }
+.project-code-wrap { min-width: 0; display: flex; align-items: center; gap: 8rpx; }
+.project-code-label { color: #8a94a3; font-size: 18rpx; }
+.project-code { color: #244f9e; font-size: 19rpx; font-weight: 700; letter-spacing: 1rpx; }
+.project-go { display: inline-flex; align-items: center; gap: 5rpx; color: #244f9e; font-size: 20rpx; }
+.recent-actions { gap: 8rpx; }
+.recent-actions .mini-btn { margin: 0; }
+.login-tip { margin-top: 10rpx; padding: 18rpx 2rpx; }
+.text-action { min-height: 56rpx; font-size: 21rpx; color: #244f9e; }
+.text-action.danger { color: #a33a35; }
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16rpx; margin-bottom: 18rpx; }
+.modal-head .modal-title { margin-bottom: 5rpx; text-align: left; }
+.modal-desc { display: block; color: #687386; font-size: 20rpx; line-height: 1.5; }
+.modal-close-icon {
+  width: 56rpx;
+  height: 56rpx;
+  flex: 0 0 56rpx;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f5;
+  color: #4f5a6c;
+  font-size: 30rpx;
+  line-height: 56rpx;
+}
+.modal-close-icon::after { border: 0; }
+.create-sheet { max-height: 90vh; display: flex; flex-direction: column; }
+.sheet-copy { display: block; margin-top: 5rpx; color: #687386; font-size: 20rpx; }
+.create-body { max-height: 64vh; padding: 2rpx; }
+.create-body .form-label { display: block; margin: 17rpx 2rpx 8rpx; }
+.create-body .form-label:first-child { margin-top: 0; }
+.create-body .modal-input { width: 100%; height: 82rpx; margin-bottom: 0; }
+.roster-import { margin-top: 18rpx; }
+.roster-btn { width: 100%; }
+.roster-preview { margin-top: 12rpx; border-radius: 12rpx; border-color: #e2e7ee; background: #f6f8fb; }
+.roster-head { align-items: flex-start; gap: 12rpx; }
+.roster-count { color: #687386; font-size: 19rpx; }
+.sheet-actions { display: flex; gap: 12rpx; margin-top: 16rpx; padding-top: 16rpx; border-top: 1rpx solid #edf0f4; }
+.sheet-actions .modal-btn { flex: 1; margin: 0; }
 </style>

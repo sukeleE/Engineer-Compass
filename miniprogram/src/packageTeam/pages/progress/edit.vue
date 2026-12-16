@@ -1,5 +1,6 @@
 <template>
-  <view class="editor-page">
+  <view class="editor-page team-level-page">
+    <TeamContextBar :team-id="teamId" :module-label="logId ? '修改周报' : '提交周报'" />
     <view v-if="loading" class="loading-state">
       <view class="loading-dot"></view>
       <text>加载汇报内容…</text>
@@ -8,10 +9,10 @@
     <template v-else>
       <view class="editor-head">
         <view>
-          <text class="editor-title">{{ logId ? '修改进度汇报' : '提交进度汇报' }}</text>
+          <text class="editor-title">{{ logId ? '修改周报' : '提交周报' }}</text>
           <text class="editor-team">{{ teamName || '小组进度' }}</text>
         </view>
-        <text class="editor-mode">自由汇报</text>
+        <text class="editor-mode">进度汇报</text>
       </view>
 
       <view class="field-section">
@@ -71,6 +72,7 @@ import { api } from '../../../utils/api.js';
 import { toast } from '../../../utils/guard.js';
 import { chooseImageAsBase64, chooseFileAsBase64, isImage } from '../../../utils/fileBase64.js';
 import { previewAttachment, inlineImageUrl, authedUrl } from '../../../utils/preview.js';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 
 const teamId = ref(0);
 const logId = ref(0);

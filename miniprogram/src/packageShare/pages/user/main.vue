@@ -4,25 +4,26 @@
       <image v-if="data.user.avatar" :src="data.user.avatar" class="avatar-img" mode="aspectFill" />
       <view v-else class="avatar">{{ avatarText }}</view>
       <view class="p-main">
+        <text class="p-kicker">公开主页</text>
         <text class="p-name">{{ data.user.nickname || data.user.username }}</text>
         <text class="p-sub">登录名：{{ data.user.username }}</text>
         <text class="p-sub">加入：{{ String(data.user.create_time).slice(0, 10) }}</text>
       </view>
       <view v-if="!isMe" class="friend-actions">
-        <view v-if="friendState === 'none'" class="mini-btn primary" @click="addFriend">加好友</view>
-        <text v-else-if="friendState === 'outgoing'" class="state-pill">申请已发送</text>
+        <button v-if="friendState === 'none'" class="mini-btn primary" @click="addFriend">加好友</button>
+        <StatusPill v-else-if="friendState === 'outgoing'" label="申请已发送" tone="neutral" />
         <template v-else-if="friendState === 'incoming'">
-          <view class="mini-btn primary" @click="acceptFriend">同意</view>
-          <view class="mini-btn danger" @click="rejectFriend">拒绝</view>
+          <button class="mini-btn primary" @click="acceptFriend">同意</button>
+          <button class="mini-btn danger" @click="rejectFriend">拒绝</button>
         </template>
         <template v-else-if="friendState === 'friend'">
-          <text class="state-pill">已是好友</text>
-          <view class="mini-btn" @click="openDm">私信</view>
+          <StatusPill label="已是好友" tone="green" />
+          <button class="mini-btn" @click="openDm">私信</button>
         </template>
       </view>
     </view>
 
-    <view class="section-title">主页评论（{{ comments.length }}）</view>
+    <SectionHeading title="主页评论" :note="`${comments.length} 条公开讨论`" tone="ink" />
     <view v-if="!isMe" class="card comment-form">
       <textarea
         v-model="commentText"
@@ -37,7 +38,7 @@
     </view>
     <view v-else class="card muted-tip">不能给自己的主页评论，你可以在其他同学主页评论。</view>
 
-    <EmptyState v-if="!comments.length" icon="💬" text="还没有评论，来打个招呼吧" />
+    <EmptyState v-if="!comments.length" text="还没有评论，来打个招呼吧" />
     <view v-for="c in comments" :key="c.id" class="card comment-item">
       <image v-if="c.avatar" :src="c.avatar" class="comment-avatar" mode="aspectFill" @click="openUser(c.user_id)" />
       <view v-else class="comment-avatar no-avatar" @click="openUser(c.user_id)">{{ commenterName(c).slice(0, 1) }}</view>
@@ -48,11 +49,11 @@
         </view>
         <text class="comment-content">{{ c.content }}</text>
       </view>
-      <view v-if="canDeleteComment(c)" class="mini-btn danger delete-btn" @click="deleteComment(c)">删除</view>
+      <button v-if="canDeleteComment(c)" class="mini-btn danger delete-btn" @click="deleteComment(c)">删除</button>
     </view>
 
-    <view class="section-title">参与小组（{{ data.teams.length }}）</view>
-    <EmptyState v-if="!data.teams.length" icon="👥" text="暂未公开小组信息" />
+    <SectionHeading title="参与小组" :note="`${data.teams.length} 个公开小组`" tone="green" />
+    <EmptyState v-if="!data.teams.length" text="暂未公开小组信息" />
     <view v-for="t in data.teams" :key="t.id" class="card team" @click="openTeam(t)">
       <view class="t-head">
         <text class="t-name">{{ t.name }}</text>
@@ -62,7 +63,7 @@
       <view class="t-line">成员 {{ t.member_count }} 人</view>
     </view>
 
-    <view class="section-title">备赛计划（{{ data.schedules.length }}）</view>
+    <SectionHeading title="备赛计划" :note="`${data.schedules.length} 个公开计划`" tone="orange" />
     <view v-for="s in data.schedules" :key="'s' + s.id" class="card plan">
       <view class="pl-head">
         <text class="pl-name ellipsis">{{ s.comp_name }}</text>
@@ -72,8 +73,8 @@
       <view class="pl-meta">{{ s.phaseCount }} 个阶段 · 完成 {{ percent(s.done, s.total) }}%</view>
     </view>
 
-    <view class="section-title">学习计划（{{ data.studies.length }}）</view>
-    <EmptyState v-if="!data.studies.length" icon="📚" text="暂无学习计划" />
+    <SectionHeading title="学习计划" :note="`${data.studies.length} 个公开计划`" tone="green" />
+    <EmptyState v-if="!data.studies.length" text="暂无学习计划" />
     <view v-for="s in data.studies" :key="'u' + s.id" class="card plan">
       <view class="pl-head">
         <text class="pl-name ellipsis">{{ s.topic }}<text v-if="s.level" class="pl-level">（{{ s.level }}）</text></text>
@@ -94,6 +95,8 @@ import { toast, ensureLogin, confirm } from '../../../utils/guard.js';
 import auth from '../../../utils/auth.js';
 import { enableShareMenu, shareContent, shareTimelineContent } from '../../../utils/share.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const id = ref(null);
 const data = ref(null);
@@ -154,7 +157,7 @@ async function load() {
 }
 function openTeam(t) { uni.navigateTo({ url: '/packageTeam/pages/detail/main?id=' + t.id }); }
 function openUser(uid) {
-  if (Number(uid) === Number(auth.user?.id)) return uni.switchTab({ url: '/pages/me/main' });
+  if (Number(uid) === Number(auth.user?.id)) return uni.navigateTo({ url: '/pages/profile/main' });
   uni.navigateTo({ url: '/packageShare/pages/user/main?id=' + uid });
 }
 async function addFriend() {
@@ -275,4 +278,43 @@ onShareTimeline(() => {
 .bar-in { height: 100%; background: #2563eb; border-radius: 8rpx; transition: width 0.3s; }
 .bar-in.green { background: #10b981; }
 .pl-meta { font-size: 22rpx; color: #94a3b8; margin-top: 10rpx; }
+
+/* v3 public profile */
+.profile { align-items: flex-start; gap: 14rpx; padding: 18rpx; }
+.avatar-img, .avatar { width: 82rpx; height: 82rpx; flex: 0 0 82rpx; }
+.avatar { background: #172033; font-size: 32rpx; }
+.p-main { gap: 3rpx; }
+.p-kicker { color: #244f9e; font-size: 17rpx; font-weight: 700; }
+.p-name { color: #172033; font-size: 29rpx; }
+.p-sub { color: #8a94a3; font-size: 18rpx; }
+.friend-actions { gap: 7rpx; }
+.friend-actions .mini-btn { margin: 0; }
+.comment-form { gap: 12rpx; padding: 16rpx; }
+.comment-input {
+  min-height: 120rpx;
+  padding: 14rpx;
+  border-color: #e2e7ee;
+  border-radius: 10rpx;
+  background: #f6f8fb;
+  font-size: 21rpx;
+}
+.submit-btn { width: 148rpx; height: 62rpx; min-height: 62rpx; font-size: 20rpx; }
+.muted-tip { color: #687386; font-size: 20rpx; }
+.comment-item { gap: 11rpx; padding: 15rpx 16rpx; }
+.comment-avatar { width: 52rpx; height: 52rpx; }
+.no-avatar { background: #172033; font-size: 20rpx; }
+.comment-name { color: #303a4b; font-size: 21rpx; }
+.comment-content { margin-top: 6rpx; color: #4f5a6c; font-size: 21rpx; }
+.delete-btn { margin: 0; }
+.team { padding: 16rpx; }
+.t-name { color: #172033; font-size: 24rpx; }
+.t-line { color: #687386; font-size: 19rpx; }
+.plan { padding: 16rpx; }
+.pl-name { color: #172033; font-size: 23rpx; }
+.pl-level { color: #8a94a3; font-size: 19rpx; }
+.pl-num { color: #244f9e; font-size: 20rpx; }
+.bar { height: 9rpx; margin-top: 11rpx; }
+.bar-in { background: #2e63c8; }
+.bar-in.green { background: #16836b; }
+.pl-meta { margin-top: 7rpx; color: #8a94a3; font-size: 18rpx; }
 </style>

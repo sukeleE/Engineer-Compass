@@ -179,7 +179,7 @@ r.get('/posts', optionalAuth, (req, res) => {
   const params = [...(tag ? [tag] : []), ...(scope ? [me] : [])];
   const total = db.prepare(`SELECT COUNT(*) AS n FROM share_post p WHERE 1=1 ${where}`).get(...params).n;
   const rows = db.prepare(
-    `SELECT p.id, p.title, p.content, p.attachments, p.gitee_repo, p.slug, p.is_public, p.create_time, p.update_time,
+    `SELECT p.id, p.title, substr(p.content, 1, 1200) AS content, p.is_public, p.create_time,
             u.id AS author_id, u.username, u.nickname, u.avatar,
             (SELECT COUNT(*) FROM share_like l WHERE l.post_id = p.id) AS like_count,
             (SELECT COUNT(*) FROM share_fav f WHERE f.post_id = p.id) AS fav_count,

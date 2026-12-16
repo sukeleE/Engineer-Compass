@@ -7,10 +7,14 @@
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin",
     "dev:h5": "uni",
-    "build:h5": "uni build"
+    "build:h5": "uni build",
+    "dev:app": "uni -p app",
+    "build:app": "uni build -p app",
+    "perf:mobile": "node scripts/verify-mobile-api-performance.mjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "vue3",
+    "@dcloudio/uni-app-plus": "^3.0.0-alpha-5030820261124002",
     "@dcloudio/uni-components": "vue3",
     "@dcloudio/uni-h5": "vue3",
     "@dcloudio/uni-mp-weixin": "vue3",

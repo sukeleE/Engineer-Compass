@@ -1,23 +1,32 @@
 <template>
   <view class="page-wrap">
-    <view class="card">
+    <view class="page-head">
+      <text class="eyebrow">资源分享</text>
+      <text class="page-title">{{ editId ? '编辑分享内容' : '发布开源内容' }}</text>
+      <text class="page-desc">整理项目说明、教程或备赛经验，并选择可见范围。</text>
+    </view>
+
+    <view class="card form-card">
+      <SectionHeading title="基础信息" note="标题和正文会显示在分享详情中" />
       <input v-model="form.title" class="title-input" maxlength="60" placeholder="标题（必填，≤60 字）" />
       <textarea v-model="form.content" class="content-area" maxlength="8000" placeholder="分享内容、经验、教程或项目说明（支持简单 Markdown）" />
+      <SectionHeading title="标签" note="最多 5 个，用逗号或空格分隔" />
       <view class="f-label">标签（最多 5 个，用逗号或空格分隔）</view>
       <input v-model="tagText" class="line-input" placeholder="例如：单片机, 电赛, 开源" />
       <view v-if="tags.length" class="tag-row">
         <text v-for="t in tags" :key="t" class="tag tag-blue">#{{ t }}</text>
       </view>
 
-      <view class="f-label">图片附件（最多 6 张，单张 ≤7MB）</view>
+      <SectionHeading title="图片附件" note="最多 6 张，单张不超过 7 MB" />
       <view class="att-grid">
         <view v-for="(a, i) in images" :key="i" class="att-cell">
           <image :src="inlineImageUrl(a)" class="att-img" mode="aspectFill" @click="previewAttachment(a)" />
           <view class="att-del" @click="removeImage(i)">×</view>
         </view>
-        <view v-if="images.length < 6" class="att-add" @click="addImage">＋</view>
+        <button v-if="images.length < 6" class="att-add" @click="addImage">添加图片</button>
       </view>
 
+      <SectionHeading title="可见范围" note="开源内容可被其他人浏览和分享" />
       <view class="switch-row">
         <view>
           <text class="sw-title">公开开源</text>
@@ -38,6 +47,7 @@ import { api } from '../../../utils/api.js';
 import { toast } from '../../../utils/guard.js';
 import { chooseImageAsBase64 } from '../../../utils/fileBase64.js';
 import { previewAttachment, inlineImageUrl } from '../../../utils/preview.js';
+import SectionHeading from '../../../components/SectionHeading.vue';
 
 const form = reactive({ title: '', content: '', is_public: 1 });
 const tagText = ref('');
@@ -67,7 +77,12 @@ async function addImage() {
   try {
     const a = await chooseImageAsBase64(7);
     images.value.push(a);
-  } catch (e) { /* 用户取消或超限已提示 */ }
+  } catch (error) {
+    const message = String(error?.message || '');
+    if (!/cancel|取消/i.test(message) && !/too large/i.test(message)) {
+      toast(message || '图片读取失败，请重新选择');
+    }
+  }
 }
 function removeImage(i) { images.value.splice(i, 1); }
 function onPublic(e) { form.is_public = e.detail.value ? 1 : 0; }
@@ -115,4 +130,72 @@ async function submit() {
 .switch-row { display: flex; justify-content: space-between; align-items: center; margin: 26rpx 0; }
 .sw-title { font-size: 28rpx; font-weight: 700; color: #1e293b; display: block; }
 .sw-desc { font-size: 22rpx; color: #94a3b8; }
+
+/* v3 publish form */
+.page-head { padding: 10rpx 2rpx 18rpx; }
+.eyebrow { display: block; color: #244f9e; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 38rpx; font-weight: 800; line-height: 1.28; }
+.page-desc { display: block; margin-top: 9rpx; color: #687386; font-size: 21rpx; line-height: 1.6; }
+.form-card { padding: 20rpx; }
+.title-input {
+  height: 78rpx;
+  box-sizing: border-box;
+  padding: 0 17rpx;
+  border-color: #e2e7ee;
+  border-radius: 10rpx;
+  background: #f6f8fb;
+  color: #172033;
+  font-size: 25rpx;
+  font-weight: 650;
+}
+.content-area {
+  min-height: 280rpx;
+  margin-top: 10rpx;
+  padding: 16rpx 17rpx;
+  border-color: #e2e7ee;
+  border-radius: 10rpx;
+  background: #f6f8fb;
+  color: #303a4b;
+  font-size: 22rpx;
+  line-height: 1.65;
+}
+.f-label { display: none; }
+.line-input {
+  height: 76rpx;
+  box-sizing: border-box;
+  padding: 0 17rpx;
+  border-color: #e2e7ee;
+  border-radius: 10rpx;
+  background: #f6f8fb;
+  color: #172033;
+  font-size: 22rpx;
+}
+.tag-row { gap: 7rpx; margin-top: 9rpx; }
+.att-grid { gap: 10rpx; }
+.att-cell { width: 150rpx; height: 150rpx; }
+.att-img { width: 150rpx; height: 150rpx; border-radius: 10rpx; }
+.att-del {
+  top: -8rpx;
+  right: -8rpx;
+  width: 36rpx;
+  height: 36rpx;
+  font-size: 24rpx;
+}
+.att-add {
+  width: 150rpx;
+  height: 150rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  border: 1rpx dashed #cfd7e4;
+  border-radius: 10rpx;
+  background: #f8fafc;
+  color: #687386;
+  font-size: 20rpx;
+  line-height: 1.4;
+}
+.att-add::after { border: 0; }
+.switch-row { margin: 10rpx 0 18rpx; padding: 14rpx 0; border-top: 1rpx solid #edf0f4; }
+.sw-title { color: #303a4b; font-size: 23rpx; }
+.sw-desc { color: #8a94a3; font-size: 19rpx; }
+.form-card > .btn { min-height: 76rpx; height: 76rpx; }
 </style>

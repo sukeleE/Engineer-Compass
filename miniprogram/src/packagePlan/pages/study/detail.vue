@@ -1,20 +1,26 @@
 <template>
   <view class="page-wrap" v-if="data">
     <view class="card head">
-      <view class="topic">{{ data.topic }}</view>
+      <view class="head-top">
+        <view class="topic-copy">
+          <text class="eyebrow">学习计划</text>
+          <text class="topic">{{ data.topic }}</text>
+        </view>
+        <StatusPill :label="`${percent}%`" :tone="percent >= 100 ? 'green' : 'orange'" />
+      </view>
       <view class="sub">
         <text v-if="data.level" class="tag tag-blue">{{ data.level }}</text>
         <text v-if="data.hours" class="text-small text-muted">每周 {{ data.hours }} 小时</text>
       </view>
       <view v-if="plan.summary" class="summary">{{ plan.summary }}</view>
-      <view v-if="data.note" class="note-tip">⚠️ {{ data.note }}</view>
+      <view v-if="data.note" class="note-tip">{{ data.note }}</view>
       <view class="progress-row">
         <view class="progress-track"><view class="progress-fill" :style="{ width: percent + '%' }"></view></view>
-        <text class="pct">{{ percent }}%</text>
+        <text class="pct">{{ doneCount }}/{{ totalCount }}</text>
       </view>
     </view>
 
-    <view class="section-title">阶段任务（{{ doneCount }}/{{ totalCount }}）</view>
+    <SectionHeading title="阶段任务" :note="`${doneCount}/${totalCount} 已完成`" tone="orange" />
     <view v-for="(ph, pi) in plan.phases" :key="pi" class="card phase">
       <view class="phase-head">
         <text class="phase-name">{{ ph.phase }}</text>
@@ -27,16 +33,17 @@
       <view v-if="ph.check_standard" class="std">达标：{{ ph.check_standard }}</view>
     </view>
 
-    <view class="section-title">推荐学习资源（平台搜索）</view>
-    <view class="card res-card">
+    <SectionHeading title="推荐学习资源" note="按平台检索主题关键词" tone="green" />
+    <view v-if="data.resources && data.resources.length" class="card res-card">
       <view v-for="(r, i) in data.resources || []" :key="i" class="res-item" @click="openLink(r.url)">
         <text class="res-platform tag tag-blue">{{ r.platform }}</text>
         <text class="res-title ellipsis">{{ r.title }}</text>
         <text class="res-kind">{{ r.kind === 'topic' ? '主题' : '关键词' }}</text>
       </view>
     </view>
+    <EmptyState v-else text="暂无推荐学习资源" />
 
-    <button class="btn btn-danger btn-block" @click="remove">删除学习计划</button>
+    <button class="btn btn-danger btn-block delete-plan" @click="remove">删除学习计划</button>
   </view>
   <view v-else class="empty"><view class="empty-text">加载中…</view></view>
 </template>
@@ -47,6 +54,9 @@ import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { openExternal } from '../../../utils/preview.js';
+import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const id = ref(null);
 const data = ref(null);
@@ -117,4 +127,32 @@ onLoad((o) => { id.value = Number(o.id); load(); });
 .res-platform { flex-shrink: 0; }
 .res-title { flex: 1; font-size: 26rpx; color: #334155; }
 .res-kind { font-size: 21rpx; color: #94a3b8; flex-shrink: 0; }
+
+/* v3 study plan detail */
+.head { padding: 20rpx; }
+.head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14rpx; }
+.topic-copy { min-width: 0; flex: 1; }
+.eyebrow { display: block; color: #9d551c; font-size: 18rpx; font-weight: 700; }
+.head .topic { margin-top: 4rpx; color: #172033; font-size: 29rpx; line-height: 1.4; }
+.sub { gap: 10rpx; margin-top: 9rpx; }
+.summary { margin-top: 11rpx; color: #4f5a6c; font-size: 21rpx; line-height: 1.65; }
+.note-tip { margin-top: 10rpx; padding: 10rpx 13rpx; border-radius: 8rpx; background: #fff8ec; color: #8a5b0a; font-size: 19rpx; }
+.progress-row { gap: 10rpx; margin-top: 14rpx; }
+.progress-track { height: 9rpx; background: #edf0f4; }
+.progress-fill { background: #d9772e; }
+.pct { color: #9d551c; font-size: 19rpx; }
+.phase { padding: 17rpx 18rpx; }
+.phase-head { align-items: flex-start; gap: 10rpx; }
+.phase-name { color: #303a4b; font-size: 24rpx; }
+.phase-date { color: #8a94a3; font-size: 18rpx; }
+.task { gap: 10rpx; padding: 9rpx 0; }
+.checkbox { width: 34rpx; height: 34rpx; border-radius: 8rpx; font-size: 21rpx; line-height: 32rpx; }
+.checkbox.checked { background: #16836b; border-color: #16836b; }
+.task-text { color: #4f5a6c; font-size: 21rpx; }
+.std { margin-top: 7rpx; padding: 9rpx 12rpx; border-radius: 8rpx; background: #e8f4f0; color: #126b58; font-size: 19rpx; }
+.res-card { padding: 6rpx 16rpx; }
+.res-item { gap: 10rpx; padding: 14rpx 0; border-color: #edf0f4; }
+.res-title { color: #303a4b; font-size: 21rpx; }
+.res-kind { color: #8a94a3; font-size: 18rpx; }
+.delete-plan { margin-top: 16rpx; min-height: 70rpx; height: 70rpx; }
 </style>

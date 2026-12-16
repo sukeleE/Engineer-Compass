@@ -1,5 +1,6 @@
 <template>
-  <view class="page-wrap" v-if="data">
+  <view class="page-wrap team-level-page" v-if="data">
+    <TeamContextBar :team-id="id" :detail="data" :module-label="modeLabel" />
     <Tabs v-model="tab" :tabs="[{ key: 'tasks', label: '协作任务', badge: data.tasks.length }, { key: 'plans', label: '备赛计划', badge: plans.length }]" />
 
     <!-- 协作任务 -->
@@ -29,8 +30,7 @@
     <!-- 备赛计划 -->
     <block v-else>
       <view v-if="AI_UI_ENABLED && canEditPlan" class="plan-actions">
-        <button class="btn btn-primary plan-btn" @click="openPlanMenu">✨ AI 编写计划</button>
-        <button class="btn btn-ghost plan-btn" @click="aiGrouping">AI 智能分组</button>
+        <button class="btn btn-primary plan-btn" @click="openPlanMenu">AI 编写小组计划</button>
       </view>
       <EmptyState v-if="!plans.length" icon="🗺️" text="暂无备赛计划" />
       <view v-for="p in plans" :key="p.id" class="card plan-card">
@@ -55,7 +55,7 @@
               </view>
             </view>
             <view v-if="task.mode === 'multi' && !task.done" class="mini-btn" @click.stop="completeOnce(p, pi, ti)">+1</view>
-            <view v-if="AI_UI_ENABLED" class="mini-btn ai-entry" @click.stop="openAiAssist(p, pi, ti, task)">✨ AI</view>
+            <view v-if="AI_UI_ENABLED" class="mini-btn ai-entry" @click.stop="openAiAssist(p, pi, ti, task)">AI</view>
             <view v-if="canEditPlan" class="mini-btn" @click.stop="openSplit(p, pi, ti)">拆分</view>
           </view>
         </view>
@@ -86,7 +86,7 @@
       <view class="modal" @click.stop>
         <view class="modal-title">拆分子任务</view>
         <view class="modal-desc text-muted">每行一个子任务，提交后原位替换当前任务（继承部门）</view>
-        <button v-if="AI_UI_ENABLED" class="btn btn-ghost btn-sm ai-split-btn" :disabled="aiAssistBusy" @click="aiAssist">{{ aiAssistBusy ? 'AI 拆解中…' : '✨ AI 智能拆解' }}</button>
+        <button v-if="AI_UI_ENABLED" class="btn btn-ghost btn-sm ai-split-btn" :disabled="aiAssistBusy" @click="aiAssist">{{ aiAssistBusy ? 'AI 拆解中…' : 'AI 智能拆解' }}</button>
         <textarea v-model="splitText" class="modal-textarea tall" :placeholder="splitPlaceholder" />
         <view class="modal-actions">
           <button class="btn btn-ghost modal-btn" @click="splitOpen = false">取消</button>
@@ -98,7 +98,7 @@
     <!-- AI 任务协助弹窗 -->
     <view v-if="AI_UI_ENABLED && aiOpen" class="modal-mask" @click="aiOpen = false">
       <view class="modal modal-lg ai-modal" @click.stop>
-        <view class="modal-title">✨ AI 任务协助</view>
+        <view class="modal-title">AI 任务协助</view>
         <view class="ai-task-text">{{ aiCtx && aiCtx.task ? aiCtx.task.text : '' }}</view>
         <scroll-view scroll-y class="ai-result-scroll">
           <view v-if="aiPanelBusy" class="ai-loading">
@@ -153,24 +153,6 @@
       </view>
     </view>
 
-    <!-- AI 分组建议弹窗 -->
-    <view v-if="AI_UI_ENABLED && groupOpen" class="modal-mask" @click="groupOpen = false">
-      <view class="modal modal-lg" @click.stop>
-        <view class="modal-title">AI 智能分组建议</view>
-        <scroll-view scroll-y class="group-list">
-          <view v-if="!groupRows.length" class="text-muted empty-tip">{{ groupMsg || '暂无建议' }}</view>
-          <view v-for="(g, i) in groupRows" :key="i" class="group-row">
-            <view class="group-main">
-              <text class="group-name">{{ groupName(g) }}</text>
-              <text class="text-small text-muted">{{ g.current_role || '无角色' }} → {{ g.suggest_role }}</text>
-            </view>
-            <view class="mini-btn" @click="applyGrouping(g)">应用</view>
-          </view>
-        </scroll-view>
-        <button class="btn btn-ghost btn-block" @click="groupOpen = false">关闭</button>
-      </view>
-    </view>
-
     <CompetitionPicker
       v-if="AI_UI_ENABLED"
       :visible="planPickerOpen"
@@ -183,7 +165,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { AI_UI_ENABLED } from '../../../utils/features.js';
@@ -191,6 +173,7 @@ import { confirm, toast } from '../../../utils/guard.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import CompetitionPicker from '../../../components/CompetitionPicker.vue';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 import { displayName, teamDisplayName } from '../../utils/displayName.js';
 
 const id = ref(null);
@@ -205,11 +188,10 @@ const splitPlaceholder = '子任务 1\n子任务 2\n子任务 3';
 
 const STATUS_FLOW = ['todo', 'doing', 'done'];
 const canEditPlan = computed(() => data.value?.me.is_owner || data.value?.perms.team);
-const canMember = computed(() => data.value?.me.is_owner || data.value?.perms.member);
+const modeLabel = computed(() => (tab.value === 'plans' ? '备赛计划' : '协作任务'));
 const memberNames = computed(() => (data.value?.members || []).map((m) => displayName(m)));
 function memberName(uid) { const m = (data.value?.members || []).find((x) => x.id === uid); return m ? displayName(m) : ''; }
 function assigneeName(task) { return teamDisplayName(task, data.value?.members || [], 'assignee_name'); }
-function groupName(g) { return teamDisplayName(g, data.value?.members || []); }
 function statusLabel(s) { return { todo: '待办', doing: '进行中', done: '已完成' }[s] || s; }
 function statusCls(s) { return { todo: 'tag-gray', doing: 'tag-amber', done: 'tag-green' }[s] || 'tag-gray'; }
 
@@ -432,32 +414,13 @@ async function applyAiSplit() {
   }
 }
 
-// ---------- AI 智能分组 ----------
-const groupOpen = ref(false);
-const groupRows = ref([]);
-const groupMsg = ref('');
-async function aiGrouping() {
-  if (!AI_UI_ENABLED) return;
-  if (!canMember.value) return;
-  uni.showLoading({ title: 'AI 分析中…', mask: true });
-  try {
-    const r = await api.teamAiGrouping(id.value, {});
-    uni.hideLoading();
-    groupRows.value = r.assignments || [];
-    groupMsg.value = r.message || '';
-    groupOpen.value = true;
-  } catch (e) { uni.hideLoading(); }
-}
-async function applyGrouping(g) {
-  await api.teamMemberRole(id.value, { user_id: g.user_id, role_id: g.suggest_role_id });
-  toast('已应用「' + g.suggest_role + '」', 'success');
-  groupRows.value = groupRows.value.filter((x) => x.user_id !== g.user_id);
-  load();
-}
-
 onLoad((o) => {
   id.value = Number(o.id);
   if (o.tab === 'plans') tab.value = 'plans';
+  uni.setNavigationBarTitle({ title: tab.value === 'plans' ? '备赛计划' : '协作任务' });
+});
+watch(tab, (next) => {
+  uni.setNavigationBarTitle({ title: next === 'plans' ? '备赛计划' : '协作任务' });
 });
 onShow(() => { if (id.value) load(); });
 </script>
@@ -465,11 +428,11 @@ onShow(() => { if (id.value) load(); });
 <style lang="scss" scoped>
 .task-card { padding: 24rpx 28rpx; }
 .t-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }
-.t-title { font-size: 29rpx; font-weight: 700; color: #1e293b; flex: 1; }
+.t-title { font-size: 27rpx; font-weight: 800; color: #172033; flex: 1; }
 .t-desc { font-size: 25rpx; color: #64748b; margin-top: 10rpx; }
 .t-meta { display: flex; gap: 20rpx; font-size: 23rpx; color: #94a3b8; margin-top: 12rpx; }
-.progress-line { height: 10rpx; background: #f1f5f9; border-radius: 5rpx; overflow: hidden; margin-top: 14rpx; }
-.progress-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #60a5fa); }
+.progress-line { height: 8rpx; background: #edf0f4; border-radius: 4rpx; overflow: hidden; margin-top: 14rpx; }
+.progress-fill { height: 100%; background: #16836b; }
 .t-actions { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 16rpx; }
 .mini-btn { background: #eff6ff; color: #2563eb; font-size: 24rpx; border-radius: 26rpx; padding: 10rpx 28rpx; }
 .mini-btn.danger { background: #fee2e2; color: #ef4444; }
@@ -478,13 +441,13 @@ onShow(() => { if (id.value) load(); });
 .plan-btn { flex: 1; height: 80rpx; font-size: 27rpx; }
 .plan-card { padding: 24rpx 28rpx; }
 .plan-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; margin-bottom: 14rpx; }
-.plan-title { font-size: 29rpx; font-weight: 700; color: #1e293b; flex: 1; }
+.plan-title { font-size: 27rpx; font-weight: 800; color: #172033; flex: 1; }
 .plan-head-actions { display: flex; gap: 18rpx; flex-shrink: 0; }
-.link-btn { font-size: 24rpx; color: #2563eb; }
-.link-btn.danger { color: #ef4444; }
+.link-btn { font-size: 22rpx; color: #2e63c8; font-weight: 650; }
+.link-btn.danger { color: #a33a35; }
 .phase { padding: 14rpx 0; border-top: 1rpx solid #f8fafc; }
 .phase-name { font-size: 27rpx; font-weight: 700; color: #334155; margin-bottom: 8rpx; }
-.phase-std { font-size: 23rpx; color: #b45309; background: #fef3c7; border-radius: 10rpx; padding: 8rpx 16rpx; margin-bottom: 10rpx; }
+.phase-std { font-size: 21rpx; color: #9d551c; background: #fff1e4; border-radius: 8rpx; padding: 8rpx 12rpx; margin-bottom: 10rpx; }
 .plan-task { display: flex; align-items: flex-start; gap: 14rpx; padding: 12rpx 0; }
 .checkbox { width: 38rpx; height: 38rpx; border: 2rpx solid #cbd5e1; border-radius: 10rpx; flex-shrink: 0; text-align: center; line-height: 36rpx; color: #fff; font-size: 26rpx; }
 .checkbox.checked { background: #16a34a; border-color: #16a34a; }
@@ -599,9 +562,4 @@ onShow(() => { if (id.value) load(); });
   color: #2563eb;
   font-size: 21rpx;
 }
-.group-list { max-height: 60vh; margin-bottom: 16rpx; }
-.group-row { display: flex; align-items: center; gap: 16rpx; padding: 20rpx 8rpx; border-bottom: 1rpx solid #f1f5f9; }
-.group-main { flex: 1; display: flex; flex-direction: column; gap: 6rpx; }
-.group-name { font-size: 27rpx; font-weight: 700; color: #1e293b; }
-.empty-tip { padding: 30rpx; text-align: center; }
 </style>

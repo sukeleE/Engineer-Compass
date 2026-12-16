@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import ToolDock from './components/ToolDock.vue';
+import AppDownloadPromo from './components/AppDownloadPromo.vue';
 import ImageViewer from './components/ImageViewer.vue';
 import RealNameDialog from './components/account/RealNameDialog.vue';
 import ThemeDialog from './components/ThemeDialog.vue';
@@ -16,6 +17,16 @@ const route = useRoute();
 const bare = computed(() => !!route.meta.bare);
 // 登录页只留品牌头：底部 Tab / 工具栏 / 导航都不出现（这些入口本身也要求登录）
 const isLogin = computed(() => route.name === 'login');
+
+const APP_PROMO_HIDE_KEY = 'ec_app_promo_hidden_session';
+const appPromoHidden = ref(false);
+function hideAppPromo() {
+  appPromoHidden.value = true;
+  try { sessionStorage.setItem(APP_PROMO_HIDE_KEY, '1'); } catch { /* 存储不可用时仅本次页面隐藏 */ }
+}
+onMounted(() => {
+  try { appPromoHidden.value = sessionStorage.getItem(APP_PROMO_HIDE_KEY) === '1'; } catch { /* ignore */ }
+});
 
 // 移动端「更多」面板：底部主导航之外的次级入口
 const moreOpen = ref(false);
@@ -150,6 +161,12 @@ const themeDlg = ref(false);
         </router-link>
       </div>
     </header>
+    <AppDownloadPromo
+      v-if="!bare && !appPromoHidden"
+      compact
+      dismissible
+      @close="hideAppPromo"
+    />
     <router-view />
     <!-- 全局备案页脚（ICP + 公安联网备案；bare 全屏预览页隐藏，其余页面含登录页均展示） -->
     <footer v-if="!bare" class="site-footer">

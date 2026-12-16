@@ -5,7 +5,10 @@
         <text class="rh-name">{{ groupName || '群聊' }}</text>
         <text class="rh-count" v-if="detail">{{ detail.member_count }} 人 · {{ detail.visibility === 'private' ? '私有群' : '公开群' }}</text>
       </view>
-      <text class="rh-arrow">群信息 ›</text>
+      <view class="rh-arrow">
+        <text>群信息</text>
+        <text class="app-chevron right sm"></text>
+      </view>
     </view>
 
     <scroll-view class="msg-list" scroll-y :scroll-into-view="anchor" :scroll-with-animation="true" refresher-enabled @refresherrefresh="loadEarlier">
@@ -171,7 +174,7 @@ onUnload(stopPoll);
 .rh-main { display: flex; flex-direction: column; gap: 4rpx; }
 .rh-name { font-size: 30rpx; font-weight: 800; color: #1e293b; }
 .rh-count { font-size: 22rpx; color: #94a3b8; }
-.rh-arrow { font-size: 24rpx; color: #2563eb; }
+.rh-arrow { display: inline-flex; align-items: center; gap: 5rpx; font-size: 24rpx; color: #2563eb; }
 .msg-list { flex: 1; height: 0; padding: 24rpx; box-sizing: border-box; }
 .msg-row { display: flex; gap: 16rpx; margin-bottom: 28rpx; }
 .msg-row.mine { flex-direction: row-reverse; }

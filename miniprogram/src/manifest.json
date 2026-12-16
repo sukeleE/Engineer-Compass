@@ -1,37 +1,87 @@
 {
-  "name": "工科竞赛助手",
-  "appid": "wxbc15a611e158f1e3",
-  "description": "Engineer-Compass 工科竞赛导航：竞赛、备赛、小组协作、资源分享与运营管理",
-  "versionName": "1.0.0",
-  "versionCode": "100",
-  "transformPx": false,
-  "app-plus": {
-    "usingComponents": true,
-    "nvueStyleCompiler": "uni-app",
-    "compilerVersion": 3
-  },
-  "mp-weixin": {
-    "appid": "wxbc15a611e158f1e3",
-    "setting": {
-      "urlCheck": false,
-      "es6": true,
-      "minified": true,
-      "debug": false,
-      "postcss": true,
-      "ignoreDevUnusedFiles": false,
-      "ignoreUploadUnusedFiles": true
+    "name" : "工科竞赛助手",
+    "appid" : "__UNI__33256C0",
+    "description" : "Engineer-Compass 工科竞赛导航：竞赛、备赛、小组协作、资源分享与运营管理",
+    "versionName" : "1.7.5",
+    "versionCode" : "175",
+    "transformPx" : false,
+    "app-plus" : {
+        "usingComponents" : true,
+        "nvueStyleCompiler" : "uni-app",
+        "compilerVersion" : 3,
+        "screenOrientation" : [ "portrait-primary" ],
+        "statusbar" : {
+            "immersed" : true,
+            "background" : "#f4f6f9",
+            "style" : "dark"
+        },
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "waiting" : true,
+            "autoclose" : true,
+            "delay" : 0
+        },
+        "distribute" : {
+            "android" : {
+                "packagename" : "xyz.gkjsdh.compass",
+                "minSdkVersion" : 23,
+                "targetSdkVersion" : 35,
+                "permissions" : [
+                    "<uses-permission android:name=\"android.permission.INTERNET\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.CAMERA\"/>",
+                    "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\"/>",
+                    "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\"/>",
+                    "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>",
+                    "<uses-permission android:name=\"android.permission.VIBRATE\"/>",
+                    "<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>",
+                    "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\"/>"
+                ]
+            },
+            "icons" : {
+                "android" : {
+                    "mdpi" : "src/static/app-icons/icon-48.png",
+                    "hdpi" : "src/static/app-icons/icon-72.png",
+                    "xhdpi" : "src/static/app-icons/icon-96.png",
+                    "xxhdpi" : "src/static/app-icons/icon-144.png",
+                    "xxxhdpi" : "src/static/app-icons/icon-192.png"
+                },
+                "ios" : {
+                    "appstore" : "src/static/app-icons/icon-1024.png"
+                }
+            },
+            "ios" : {
+                "dSYMs" : false,
+                "privacyDescription" : {
+                    "NSCameraUsageDescription" : "用于扫码使用资源、拍摄归还照片和上传图片附件。",
+                    "NSPhotoLibraryUsageDescription" : "用于选择头像、分享图片、物料图片和资源使用照片。",
+                    "NSPhotoLibraryAddUsageDescription" : "用于保存资源二维码或图片到系统相册。"
+                }
+            }
+        }
     },
-    "usingComponents": true,
-    "lazyCodeLoading": "requiredComponents",
-    "optimization": {
-      "subPackages": true
-    }
-  },
-  "h5": {
-    "title": "工科竞赛助手",
-    "router": {
-      "mode": "hash"
-    }
-  },
-  "vueVersion": "3"
+    "mp-weixin" : {
+        "appid" : "wxbc15a611e158f1e3",
+        "setting" : {
+            "urlCheck" : false,
+            "es6" : true,
+            "minified" : true,
+            "debug" : false,
+            "postcss" : true,
+            "ignoreDevUnusedFiles" : false,
+            "ignoreUploadUnusedFiles" : true
+        },
+        "usingComponents" : true,
+        "lazyCodeLoading" : "requiredComponents",
+        "optimization" : {
+            "subPackages" : true
+        }
+    },
+    "h5" : {
+        "title" : "工科竞赛助手",
+        "router" : {
+            "mode" : "hash"
+        }
+    },
+    "vueVersion" : "3"
 }

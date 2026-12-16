@@ -1,0 +1,217 @@
+/* 团队二级、三级页面统一视觉层：高优先级覆盖旧页面中的零散尺寸。 */
+.team-level-page[class] {
+  padding: 20rpx 28rpx calc(72rpx + env(safe-area-inset-bottom));
+  background: #f4f6f9;
+}
+
+.team-level-page[class] .card {
+  box-sizing: border-box;
+  margin-bottom: 14rpx;
+  padding: 20rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 14rpx;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.team-level-page[class] .btn {
+  min-height: 68rpx;
+  height: 68rpx;
+  padding: 0 20rpx;
+  border-radius: 11rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.team-level-page[class] .btn-block {
+  width: 100%;
+  margin: 0 0 14rpx;
+}
+
+.team-level-page[class] .report-entry-btn {
+  width: 100%;
+  height: 68rpx;
+  margin: 0 0 14rpx;
+  border: 0;
+  border-radius: 11rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.team-level-page[class] .btn-primary {
+  background: #172033;
+  color: #ffffff;
+}
+
+.team-level-page[class] .btn-ghost {
+  background: #edf2ff;
+  color: #244f9e;
+}
+
+.team-level-page[class] .btn-outline {
+  border-color: #d7dfeb;
+  background: #ffffff;
+  color: #435065;
+}
+
+.team-level-page[class] .mini-btn {
+  display: inline-flex;
+  min-height: 54rpx;
+  height: 54rpx;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 15rpx;
+  border: 1rpx solid #d7dfeb;
+  border-radius: 9rpx;
+  background: #ffffff;
+  color: #435065;
+  font-size: 18rpx;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.team-level-page[class] .mini-btn.danger {
+  border-color: #efd4d1;
+  background: #fdf6f5;
+  color: #a33a35;
+}
+
+.team-level-page[class] .mini-btn.success {
+  border-color: #c9e2d9;
+  background: #f3faf7;
+  color: #16836b;
+}
+
+.team-level-page[class] .mini-btn.ghost {
+  background: #f6f8fa;
+  color: #586376;
+}
+
+.team-level-page[class] .tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34rpx;
+  padding: 3rpx 8rpx;
+  border-radius: 6rpx;
+  font-size: 16rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.team-level-page[class] .tag-green {
+  background: #e8f4f0;
+  color: #126b58;
+}
+
+.team-level-page[class] .tag-blue {
+  background: #eaf0ff;
+  color: #244f9e;
+}
+
+.team-level-page[class] .tag-amber {
+  background: #fff1e4;
+  color: #9d551c;
+}
+
+.team-level-page[class] .tag-red {
+  background: #fdecea;
+  color: #a33a35;
+}
+
+.team-level-page[class] .tag-gray {
+  background: #eef1f5;
+  color: #687386;
+}
+
+.team-level-page[class] .tag-purple {
+  background: #f1edfb;
+  color: #6d4ca5;
+}
+
+.team-level-page[class] .section-title {
+  display: flex;
+  align-items: center;
+  min-height: 48rpx;
+  margin: 26rpx 2rpx 12rpx;
+  color: #172033;
+  font-size: 27rpx;
+  font-weight: 780;
+}
+
+.team-level-page[class] .section-title::before {
+  width: 7rpx;
+  height: 26rpx;
+  margin-right: 10rpx;
+  border-radius: 4rpx;
+  background: #172033;
+}
+
+.team-level-page[class] .modal-mask {
+  background: rgba(17, 24, 39, 0.5);
+}
+
+.team-level-page[class] .modal {
+  width: calc(100vw - 56rpx);
+  max-width: 680rpx;
+  max-height: 86vh;
+  box-sizing: border-box;
+  padding: 24rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 18rpx;
+  background: #ffffff;
+}
+
+.team-level-page[class] .modal-title {
+  color: #172033;
+  font-size: 27rpx;
+  font-weight: 780;
+  line-height: 1.4;
+}
+
+.team-level-page[class] .modal-input,
+.team-level-page[class] .modal-textarea,
+.team-level-page[class] .picker-like {
+  box-sizing: border-box;
+  border: 1rpx solid #dfe4eb;
+  border-radius: 10rpx;
+  background: #f8fafc;
+  color: #172033;
+  font-size: 21rpx;
+}
+
+.team-level-page[class] .modal-input,
+.team-level-page[class] .picker-like {
+  min-height: 74rpx;
+}
+
+.team-level-page[class] .modal-actions {
+  gap: 10rpx;
+  margin-top: 18rpx;
+}
+
+.team-level-page[class] .modal-btn {
+  height: 68rpx;
+  border-radius: 10rpx;
+  font-size: 20rpx;
+}
+
+.team-level-page[class] .empty {
+  padding: 58rpx 24rpx;
+  color: #8a94a3;
+  text-align: center;
+}
+
+.team-level-page[class] .empty .empty-icon {
+  display: none;
+}
+
+.team-level-page[class] .empty .empty-text {
+  margin: 0;
+  font-size: 20rpx;
+  line-height: 1.5;
+}

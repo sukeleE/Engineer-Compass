@@ -1,111 +1,427 @@
 <template>
-  <view class="page-wrap">
-    <view class="top-ops">
-      <button class="btn btn-ghost half" @click="goMine">📋 我的预约</button>
-      <button class="btn btn-primary half" @click="openCreate">＋ 新建预约项目</button>
-    </view>
-    <view v-if="canLab" class="lab-entry" @click="goRecords">🗂️ 借用记录管理（跨项目登记 / Excel 导出）›</view>
-
-    <EmptyState v-if="!list.length" icon="🏢" text="暂无预约项目，创建后可登记场地/物品资源" />
-
-    <view v-for="p in list" :key="p.id" class="card project" @click="openDetail(p)">
-      <view class="p-head">
-        <text class="p-name ellipsis">{{ p.name }}</text>
-        <text class="tag" :class="p.status === 'open' ? 'tag-green' : 'tag-gray'">{{ p.status === 'open' ? '开放中' : '已关闭' }}</text>
+  <view class="v2-page booking-projects-page">
+    <button class="booking-scan-hero" @click="scanResource">
+      <view class="booking-scan-icon">
+        <image src="/static/icons/modules/scan.png" mode="aspectFit" />
       </view>
-      <view v-if="p.description" class="p-desc ellipsis-2">{{ p.description }}</view>
-      <view class="p-stats">
-        <text>📦 {{ p.resource_count }} 个资源</text>
-        <text v-if="p.canManage" class="pend">待审 {{ p.pending_count }}</text>
-        <text>我的预约 {{ p.my_booking_count }}</text>
+      <view class="booking-scan-copy">
+        <view class="booking-scan-title">扫码使用资源</view>
+        <view class="booking-scan-text">扫描设备或场地二维码，直接进入预约与临时使用</view>
       </view>
-      <view class="p-creator">负责人：{{ managerText(p) }}</view>
+      <text class="booking-scan-arrow app-chevron right"></text>
+    </button>
+
+    <view class="booking-actions">
+      <button class="booking-action" @click="goMine">
+        <text class="booking-action-title">我的预约</text>
+        <text class="booking-action-note">查看进行中记录</text>
+      </button>
+      <button class="booking-action primary" @click="openCreate">
+        <text class="booking-action-title">新建项目</text>
+        <text class="booking-action-note">登记新的场地或物品</text>
+      </button>
     </view>
 
-    <view v-if="createOpen" class="modal-mask" @click="createOpen = false">
-      <view class="modal" @click.stop>
-        <view class="modal-title">新建预约项目</view>
-        <input v-model="form.name" class="modal-input" maxlength="40" placeholder="项目名称（必填）" />
-        <textarea v-model="form.description" class="modal-textarea" maxlength="500" placeholder="项目说明（选填）" />
-        <view class="f-label">默认审批模式</view>
-        <picker :range="modeLabels" :value="modeIndex" @change="onMode">
-          <view class="modal-input picker-like">{{ modeLabels[modeIndex] }}</view>
-        </picker>
-        <view class="modal-actions">
-          <button class="btn btn-ghost modal-btn" @click="createOpen = false">取消</button>
-          <button class="btn btn-primary modal-btn" @click="submitCreate">创建</button>
+    <button v-if="canLab" class="booking-records" @click="goRecords">
+      <view>
+        <view class="booking-records-title">借用记录管理</view>
+        <view class="booking-records-note">跨项目登记与导出</view>
+      </view>
+      <text class="app-chevron right"></text>
+    </button>
+
+    <view class="v2-section">
+      <SectionHeading title="预约项目" :note="`${list.length} 个可见项目`" tone="green" />
+
+      <view v-if="loading && !list.length" class="v2-empty">
+        <text class="v2-empty-title">正在读取预约项目</text>
+        <text class="v2-empty-copy">同步场地、设备和物品信息。</text>
+      </view>
+
+      <view v-else-if="loadError" class="v2-empty" @click="load">
+        <text class="v2-empty-title">项目加载失败</text>
+        <text class="v2-empty-copy">{{ loadError }} · 点击重试</text>
+      </view>
+
+      <view v-else-if="!list.length" class="v2-empty">
+        <text class="v2-empty-title">暂无预约项目</text>
+        <text class="v2-empty-copy">创建项目后可以登记场地、设备与物品资源。</text>
+      </view>
+
+      <view v-else class="booking-project-list">
+        <button
+          v-for="project in list"
+          :key="project.id"
+          class="booking-project"
+          @click="openDetail(project)"
+        >
+          <view class="booking-project-head">
+            <view class="booking-project-name">{{ project.name }}</view>
+            <StatusPill
+              :label="project.status === 'open' ? '开放中' : '已关闭'"
+              :tone="project.status === 'open' ? 'green' : 'neutral'"
+            />
+          </view>
+          <view v-if="project.description" class="booking-project-desc">{{ project.description }}</view>
+          <view class="booking-project-metrics">
+            <text>{{ project.resource_count }} 个资源</text>
+            <text v-if="project.canManage" class="pending">待审 {{ project.pending_count }}</text>
+            <text>我的预约 {{ project.my_booking_count }}</text>
+          </view>
+          <view class="booking-project-foot">
+            <text>负责人：{{ managerText(project) }}</text>
+            <view class="booking-project-go">
+              <text>进入</text>
+              <text class="app-chevron right sm"></text>
+            </view>
+          </view>
+        </button>
+      </view>
+    </view>
+
+    <view v-if="createOpen" class="v2-sheet-mask" @click="createOpen = false">
+      <view class="v2-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <view class="v2-sheet-title">新建预约项目</view>
+            <view class="booking-sheet-note">先创建项目，再添加场地和设备资源。</view>
+          </view>
+          <button class="v2-sheet-close" @click="createOpen = false">×</button>
         </view>
+        <text class="v2-form-label">项目名称</text>
+        <input v-model="form.name" class="v2-input" maxlength="40" placeholder="例如：机器人实验室设备预约" />
+        <text class="v2-form-label">项目说明</text>
+        <textarea
+          v-model="form.description"
+          class="booking-textarea"
+          maxlength="500"
+          placeholder="说明可预约的场地、设备和规则"
+        />
+        <text class="v2-form-label">默认审批模式</text>
+        <picker :range="modeLabels" :value="modeIndex" @change="onMode">
+          <view class="v2-picker-value">{{ modeLabels[modeIndex] }}</view>
+        </picker>
+        <button class="v2-button v2-button-primary v2-button-block booking-sheet-submit" @click="submitCreate">
+          创建预约项目
+        </button>
       </view>
     </view>
   </view>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 import { api } from '../../../utils/api.js';
-import { toast, ensureLogin } from '../../../utils/guard.js';
+import { ensureLogin, toast } from '../../../utils/guard.js';
+import { openResourceScanner } from '../../../utils/resourceScan.js';
 import { canAdmin } from '../../utils/adminPerms.js';
 import auth from '../../../utils/auth.js';
-import EmptyState from '../../../components/EmptyState.vue';
 
 const canLab = computed(() => canAdmin('lab', auth.user));
-
 const list = ref([]);
+const loading = ref(false);
+const loadError = ref('');
 const createOpen = ref(false);
 const form = reactive({ name: '', description: '', default_approve_mode: 'approval' });
 const modeLabels = ['审批制（提交后负责人审批）', '先到先得（提交即确认）'];
 const modeIndex = ref(0);
 
 async function load() {
-  const r = await api.bookingProjects();
-  list.value = r.projects || [];
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const result = await api.bookingProjects();
+    list.value = result.projects || [];
+  } catch (error) {
+    loadError.value = error.message || '请稍后重试';
+  } finally {
+    loading.value = false;
+  }
 }
-function managerText(p) {
-  const ms = p.managers;
-  if (!Array.isArray(ms) || !ms.length) return p.creator_name || '—';
-  return ms.length === 1 ? ms[0].name : ms[0].name + ' 等 ' + ms.length + ' 人';
+
+function managerText(project) {
+  const managers = project.managers;
+  if (!Array.isArray(managers) || !managers.length) return project.creator_name || '未设置';
+  return managers.length === 1 ? managers[0].name : `${managers[0].name} 等 ${managers.length} 人`;
 }
-function openDetail(p) { uni.navigateTo({ url: '/packageOps/pages/booking/detail?id=' + p.id }); }
-function goMine() { uni.navigateTo({ url: '/packageOps/pages/booking/mine' }); }
-function goRecords() { uni.navigateTo({ url: '/packageOps/pages/booking/records' }); }
+
+function scanResource() {
+  openResourceScanner('booking-projects');
+}
+
+function openDetail(project) {
+  uni.navigateTo({ url: `/packageOps/pages/booking/detail?id=${project.id}` });
+}
+
+function goMine() {
+  uni.navigateTo({ url: '/packageOps/pages/booking/mine' });
+}
+
+function goRecords() {
+  uni.navigateTo({ url: '/packageOps/pages/booking/records' });
+}
+
 function openCreate() {
   if (!ensureLogin('登录后才能创建预约项目')) return;
-  form.name = ''; form.description = ''; form.default_approve_mode = 'approval'; modeIndex.value = 0;
+  form.name = '';
+  form.description = '';
+  form.default_approve_mode = 'approval';
+  modeIndex.value = 0;
   createOpen.value = true;
 }
-function onMode(e) {
-  modeIndex.value = Number(e.detail.value);
+
+function onMode(event) {
+  modeIndex.value = Number(event.detail.value);
   form.default_approve_mode = modeIndex.value === 0 ? 'approval' : 'first_come';
 }
+
 async function submitCreate() {
   if (!form.name.trim()) return toast('请填写项目名称');
-  await api.bookingProjectCreate({ name: form.name.trim(), description: form.description.trim(), default_approve_mode: form.default_approve_mode });
+  await api.bookingProjectCreate({
+    name: form.name.trim(),
+    description: form.description.trim(),
+    default_approve_mode: form.default_approve_mode,
+  });
   createOpen.value = false;
   toast('项目已创建', 'success');
-  load();
+  await load();
 }
 
 onShow(load);
 </script>
 
 <style lang="scss" scoped>
-.top-ops { display: flex; gap: 16rpx; margin-bottom: 18rpx; }
-.lab-entry { background: #eff6ff; color: #2563eb; border-radius: 14rpx; padding: 20rpx 24rpx; font-size: 25rpx; margin-bottom: 18rpx; }
-.half { flex: 1; height: 80rpx; font-size: 27rpx; }
-.project .p-head { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }
-.p-name { font-size: 30rpx; font-weight: 800; color: #1e293b; flex: 1; }
-.p-desc { font-size: 25rpx; color: #64748b; margin-top: 10rpx; line-height: 1.6; }
-.p-stats { display: flex; gap: 24rpx; font-size: 23rpx; color: #64748b; margin-top: 14rpx; }
-.p-stats .pend { color: #b45309; font-weight: 700; }
-.p-creator { font-size: 22rpx; color: #94a3b8; margin-top: 8rpx; }
-.modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 48rpx; }
-.modal { width: 100%; background: #fff; border-radius: 24rpx; padding: 32rpx; }
-.modal-title { font-size: 32rpx; font-weight: 800; text-align: center; margin-bottom: 20rpx; }
-.modal-input { background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 20rpx 22rpx; font-size: 27rpx; margin-bottom: 16rpx; }
-.picker-like { color: #334155; }
-.modal-textarea { width: 100%; box-sizing: border-box; background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 20rpx 22rpx; font-size: 27rpx; min-height: 150rpx; margin-bottom: 8rpx; }
-.f-label { font-size: 24rpx; color: #64748b; margin: 8rpx 4rpx 10rpx; }
-.modal-actions { display: flex; gap: 18rpx; margin-top: 14rpx; }
-.modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
+.booking-projects-page {
+  padding-top: 18rpx;
+}
+
+.booking-scan-hero {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin: 0;
+  padding: 24rpx;
+  border-radius: 16rpx;
+  background: #126b58;
+  color: #ffffff;
+  text-align: left;
+}
+
+.booking-scan-hero::after {
+  border: 0;
+}
+
+.booking-scan-icon {
+  width: 66rpx;
+  height: 66rpx;
+  flex: 0 0 66rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14rpx;
+  background: #ffffff;
+}
+
+.booking-scan-icon image {
+  width: 40rpx;
+  height: 40rpx;
+}
+
+.booking-scan-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.booking-scan-title {
+  font-size: 29rpx;
+  font-weight: 800;
+}
+
+.booking-scan-text {
+  margin-top: 6rpx;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.booking-scan-arrow {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 34rpx;
+}
+
+.booking-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14rpx;
+  margin-top: 14rpx;
+}
+
+.booking-action {
+  min-height: 98rpx;
+  margin: 0;
+  padding: 15rpx 18rpx;
+  border-radius: 14rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e7ee;
+  text-align: left;
+}
+
+.booking-action::after {
+  border: 0;
+}
+
+.booking-action.primary {
+  background: #edf2ff;
+  border-color: #cdd9f2;
+}
+
+.booking-action-title {
+  display: block;
+  color: #172033;
+  font-size: 24rpx;
+  font-weight: 750;
+}
+
+.booking-action-note {
+  display: block;
+  margin-top: 5rpx;
+  color: #687386;
+  font-size: 19rpx;
+}
+
+.booking-records {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 14rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 14rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e7ee;
+  text-align: left;
+}
+
+.booking-records::after {
+  border: 0;
+}
+
+.booking-records-title {
+  color: #172033;
+  font-size: 23rpx;
+  font-weight: 750;
+}
+
+.booking-records-note {
+  margin-top: 4rpx;
+  color: #687386;
+  font-size: 19rpx;
+}
+
+.booking-project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.booking-project {
+  width: 100%;
+  margin: 0;
+  padding: 22rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e7ee;
+  text-align: left;
+}
+
+.booking-project::after {
+  border: 0;
+}
+
+.booking-project-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.booking-project-name {
+  min-width: 0;
+  flex: 1;
+  color: #172033;
+  font-size: 28rpx;
+  font-weight: 800;
+}
+
+.booking-project-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 9rpx;
+  color: #687386;
+  font-size: 21rpx;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.booking-project-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 18rpx;
+  margin-top: 13rpx;
+  color: #687386;
+  font-size: 20rpx;
+}
+
+.booking-project-metrics .pending {
+  color: #b56622;
+  font-weight: 700;
+}
+
+.booking-project-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #edf0f4;
+  color: #8a94a3;
+  font-size: 19rpx;
+}
+
+.booking-project-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 5rpx;
+}
+
+.booking-sheet-note {
+  margin-top: 5rpx;
+  color: #687386;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.booking-textarea {
+  width: 100%;
+  min-height: 142rpx;
+  box-sizing: border-box;
+  padding: 18rpx;
+  border-radius: 12rpx;
+  background: #f6f8fb;
+  border: 1rpx solid #e2e7ee;
+  color: #172033;
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.booking-sheet-submit {
+  margin-top: 22rpx;
+}
 </style>

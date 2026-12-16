@@ -70,9 +70,9 @@ export function request(path, options) {
             confirmText: '去实名',
             success: function (m) {
               if (!m.confirm) return;
-              // 标志位：我的页 onShow 检测到后自动拉起实名弹窗（switchTab 不支持传参）
+              // 标志位：旧版账号页 onShow 检测到后自动拉起实名弹窗
               uni.setStorageSync('ec_pending_realname', 1);
-              uni.switchTab({ url: '/pages/me/main' });
+              uni.navigateTo({ url: '/pages/me/main' });
             },
           });
         } else if (showError) {
@@ -95,9 +95,18 @@ export function request(path, options) {
 
 // 登录后统一回跳：tab 页用 switchTab，普通页 navigateBack/redirectTo
 export function navigateAfterLogin(redirect) {
-  const tabRoutes = ['/pages/timeline/main', '/pages/schedule/main', '/pages/team/main', '/pages/resource/main', '/pages/me/main'];
-  if (redirect && tabRoutes.indexOf(redirect) >= 0) return uni.switchTab({ url: redirect });
+  const tabRoutes = [
+    '/pages/home/main',
+    '/pages/discover/main',
+    '/pages/plans/main',
+    '/pages/collaboration/main',
+    '/pages/services/main',
+  ];
+  if (redirect) {
+    if (tabRoutes.indexOf(redirect) >= 0) return uni.switchTab({ url: redirect });
+    return uni.redirectTo({ url: redirect });
+  }
   const pages = getCurrentPages();
   if (pages.length > 1) return uni.navigateBack();
-  return uni.switchTab({ url: '/pages/timeline/main' });
+  return uni.switchTab({ url: '/pages/home/main' });
 }

@@ -1,10 +1,16 @@
 <template>
-  <view class="page-wrap">
-    <Tabs :tabs="tabs" :model-value="tab" @update:model-value="switchTab" />
+  <view class="page-wrap team-level-page">
+    <TeamContextBar :team-id="id" :detail="detail" :module-label="teamModeLabel" />
+    <view v-if="!accessChecked" class="mode-loading">正在校验访问权限…</view>
+    <view v-if="accessChecked && isManageConsole" class="manage-console-head">
+      <text class="manage-console-kicker">负责人控制台</text>
+      <text class="manage-console-title">管理打卡任务、查看提交并完成评分</text>
+    </view>
+    <Tabs v-if="accessChecked" :tabs="visibleTabs" :model-value="tab" @update:model-value="switchTab" />
 
     <!-- ============ 待办 ============ -->
-    <view v-if="tab === 'due'">
-      <view class="sub-tip" @click="enableRemind">🔔 开启微信打卡提醒，截止前主动通知你</view>
+    <view v-if="accessChecked && !isManageConsole && tab === 'due'">
+      <view class="sub-tip" @click="enableRemind">开启微信打卡提醒，截止前主动通知你</view>
       <EmptyState v-if="!dues.length" icon="✅" text="当前没有待办打卡任务" />
       <view v-for="d in visibleDues" :key="d.schedule.id + '-' + d.period_key" class="card due-card">
         <view class="due-head">
@@ -28,8 +34,43 @@
       <view v-if="hiddenDueCount" class="more-tip" @click="showMoreDue">还有 {{ hiddenDueCount }} 项待办，点击或继续下滑显示</view>
     </view>
 
+    <!-- ============ 我的记录 ============ -->
+    <view v-else-if="accessChecked && !isManageConsole && tab === 'history'">
+      <view class="history-summary">
+        <view>
+          <text class="history-summary-label">我的打卡记录</text>
+          <text class="history-summary-value">{{ historyTotal }} 份</text>
+        </view>
+        <text class="history-summary-note">仅显示本人提交</text>
+      </view>
+      <view v-if="historyLoading && !historyLogs.length" class="mode-loading">正在读取记录…</view>
+      <EmptyState v-else-if="!historyLogs.length" icon="📝" text="还没有提交过打卡" />
+      <view v-for="l in historyLogs" :key="l.id" class="card history-card" @click="openLog(l.id)">
+        <view class="history-card-head">
+          <text class="history-card-title ellipsis">{{ l.schedule_title || '周期打卡' }}</text>
+          <text class="tag" :class="l.is_late ? 'tag-amber' : 'tag-green'">{{ l.is_late ? '迟交' : '按时' }}</text>
+        </view>
+        <view class="history-card-meta">周期 {{ l.period_key }} · 提交于 {{ l.create_time }}</view>
+        <view class="history-card-content ellipsis-2">{{ stripHtml(l.content) || '以附件形式提交了打卡' }}</view>
+        <view class="history-card-tags">
+          <text v-if="l.self_progress !== null && l.self_progress !== undefined" class="tag tag-blue">进度 {{ l.self_progress }}%</text>
+          <text v-if="l.self_rating" class="tag tag-purple">自评 {{ l.self_rating }} 星</text>
+          <text v-if="l.score" class="tag tag-amber">组长评分 {{ l.score }} 星</text>
+          <text v-if="l.featured" class="tag tag-amber">精选</text>
+          <text v-if="l.attachments && l.attachments.length" class="tag tag-gray">附件 {{ l.attachments.length }}</text>
+        </view>
+        <view class="history-card-foot">
+          <text v-if="l.review" class="history-review">{{ l.review }}</text>
+          <text class="history-open">查看完整汇报</text>
+        </view>
+      </view>
+      <button v-if="historyHasMore" class="btn btn-ghost btn-block history-more" :disabled="historyLoading" @click="loadHistory(false)">
+        {{ historyLoading ? '加载中…' : '加载更多' }}
+      </button>
+    </view>
+
     <!-- ============ 任务 ============ -->
-    <view v-else-if="tab === 'sched'">
+    <view v-else-if="accessChecked && isManageConsole && tab === 'sched'">
       <button v-if="canTask" class="btn btn-primary btn-block" @click="openSchedCreate">＋ 新建打卡任务</button>
       <EmptyState v-if="!schedules.length" icon="🗂" text="还没有打卡任务，负责人可创建" />
       <view v-if="schedules.length" class="list-window-tip">
@@ -57,15 +98,21 @@
     </view>
 
     <!-- ============ 看板 ============ -->
-    <view v-else-if="tab === 'board'">
+    <view v-else-if="accessChecked && isManageConsole && tab === 'board'">
       <view v-if="!schedules.length" class="empty"><view class="empty-text">暂无打卡任务</view></view>
       <template v-else>
         <view class="filter-row">
           <picker :range="schedNames" @change="onBoardSched">
-            <view class="filter-pick">任务：{{ boardSchedName }} ▾</view>
+            <view class="filter-pick">
+              <text>任务：{{ boardSchedName }}</text>
+              <text class="app-chevron down sm"></text>
+            </view>
           </picker>
           <picker :range="roleNames" @change="onBoardRole">
-            <view class="filter-pick">角色：{{ roleNames[boardRoleIdx] }} ▾</view>
+            <view class="filter-pick">
+              <text>角色：{{ roleNames[boardRoleIdx] }}</text>
+              <text class="app-chevron down sm"></text>
+            </view>
           </picker>
         </view>
         <view v-if="board" class="card board-summary">
@@ -111,14 +158,17 @@
     </view>
 
     <!-- ============ 排行 / 优秀墙 ============ -->
-    <view v-else>
+    <view v-else-if="accessChecked && isManageConsole && tab === 'rank'">
       <view class="filter-row">
         <view class="seg">
           <view class="seg-item" :class="{ on: rankRange === 'month' }" @click="setRange('month')">本月</view>
           <view class="seg-item" :class="{ on: rankRange === 'all' }" @click="setRange('all')">全部</view>
         </view>
         <picker :range="rankSchedNames" @change="onRankSched">
-          <view class="filter-pick">{{ rankSchedNames[rankSchedIdx] }} ▾</view>
+          <view class="filter-pick">
+            <text>{{ rankSchedNames[rankSchedIdx] }}</text>
+            <text class="app-chevron down sm"></text>
+          </view>
         </picker>
       </view>
 
@@ -164,13 +214,13 @@
       </view>
       <template v-if="featuredGroups.pastPeriods.length">
         <view class="ft-past-head" @click="pastFtOpen = !pastFtOpen">
-          <text class="ft-arrow" :class="{ open: pastFtOpen }">▸</text>
+          <text class="ft-arrow app-chevron" :class="pastFtOpen ? 'down' : 'right'"></text>
           <text class="ft-past-title">往期优秀汇报（{{ featuredGroups.pastPeriods.length }} 期 · {{ featuredPastCount }} 份）</text>
           <text class="ft-past-hint">{{ pastFtOpen ? '收起' : '展开' }}</text>
         </view>
         <view v-if="pastFtOpen">
           <view v-for="pp in featuredGroups.pastPeriods" :key="pp.key" class="ft-past-period">
-            <view class="ft-period">📅 {{ pp.label }}（{{ pp.items.length }} 份）</view>
+            <view class="ft-period">{{ pp.label }}（{{ pp.items.length }} 份）</view>
             <view v-for="r in pp.items" :key="r.id" class="card ft-card" @click="openLog(r.id)">
           <view class="ft-head">
             <text class="ft-name">{{ logAuthorName(r) }}</text>
@@ -213,7 +263,7 @@
           <image v-for="e in subImageEntries" :key="e.idx" :src="e.att.temp" class="thumb" mode="aspectFill" @click="previewImg(e.att.temp)" />
         </view>
         <view v-for="e in subFileEntries" :key="'f' + e.idx" class="sub-file">
-          <text class="sub-file-icon">📄</text>
+          <text class="sub-file-icon">FILE</text>
           <text class="sub-file-name" @click="openSubFile(e.att)">{{ e.att.name || '附件' }}</text>
         </view>
         <view class="modal-actions">
@@ -327,7 +377,7 @@
             </view>
           </view>
 
-          <template v-if="canTask">
+          <template v-if="isManageConsole && canTask">
             <view class="form-label" style="margin-top: 20rpx">组长评分</view>
             <view class="stars">
               <text v-for="n in 5" :key="n" class="star big" :class="{ on: n <= rvScore }" @click="rvScore = rvScore === n ? 0 : n">★</text>
@@ -366,25 +416,37 @@ import { chooseImageAsBase64, isImage } from '../../../utils/fileBase64.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import AttachmentList from '../../../components/AttachmentList.vue';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 import { previewAttachment } from '../../../utils/preview.js';
 import { displayName, teamDisplayName } from '../../utils/displayName.js';
 import { readCache, writeCache } from '../../utils/swrCache.js';
 
 const WD = ['一', '二', '三', '四', '五', '六', '日'];
-const tabs = [
-  { key: 'due', label: '待办' },
-  { key: 'sched', label: '任务' },
-  { key: 'board', label: '看板' },
-  { key: 'rank', label: '排行' },
+const personalTabs = [
+  { key: 'due', label: '我的待办' },
+  { key: 'history', label: '已交记录' },
+];
+const manageTabs = [
+  { key: 'sched', label: '任务规则' },
+  { key: 'board', label: '打卡看板' },
+  { key: 'rank', label: '排行与精选' },
 ];
 
 const id = ref(null);
 const tab = ref('due');
+const accessChecked = ref(false);
+const isManageConsole = ref(false);
+let requestedManageMode = false;
+let requestedManageTab = 'sched';
 const detail = ref(null);
 const dues = ref([]);
 const schedules = ref([]);
 const leaderboard = ref([]);
 const featuredList = ref([]);
+const historyLogs = ref([]);
+const historyTotal = ref(0);
+const historyHasMore = ref(false);
+const historyLoading = ref(false);
 const scheduleTotal = ref(0);
 const schedulesComplete = ref(false);
 const scheduleLoadingMore = ref(false);
@@ -400,7 +462,9 @@ const hiddenDueCount = computed(() => Math.max(0, dues.value.length - visibleDue
 const hasMoreSchedules = computed(() =>
   schedVisible.value < schedules.value.length || !schedulesComplete.value);
 
-const canTask = computed(() => !!(detail.value && (detail.value.me.is_owner || detail.value.perms.task)));
+const visibleTabs = computed(() => (isManageConsole.value ? manageTabs : personalTabs));
+const teamModeLabel = computed(() => (isManageConsole.value ? '打卡管理' : '我的打卡'));
+const canTask = computed(() => !!(detail.value && (detail.value.me?.is_owner || detail.value.perms?.task)));
 
 const CACHE_PREFIX = 'checkin:';
 let scheduleSeq = 0;
@@ -432,6 +496,7 @@ function freqText(s) {
 }
 function statusText(d) {
   if (d.log) return d.late ? '已补交' : '已提交';
+  if (d.status === 'due') return '待提交';
   if (d.status === 'waiting') return '待提交';
   if (d.status === 'late_window' || d.overdue) return '可补交';
   if (d.status === 'missed') return '已缺卡';
@@ -439,7 +504,7 @@ function statusText(d) {
 }
 function statusCls(status) {
   if (status === 'submitted') return 'tag-green';
-  if (status === 'waiting') return 'tag-blue';
+  if (status === 'due' || status === 'waiting') return 'tag-blue';
   if (status === 'late_window') return 'tag-amber';
   return 'tag-red';
 }
@@ -486,7 +551,10 @@ async function loadSchedules() {
   scheduleTotal.value = Number(r.total ?? schedules.value.length);
   schedulesComplete.value = !r.has_more;
   schedVisible.value = 8;
-  if (!boardSchedId.value && schedules.value.length) boardSchedId.value = schedules.value[0].id;
+  if (schedules.value.length && !schedules.value.some((s) => s.id === boardSchedId.value)) {
+    boardSchedId.value = schedules.value[0].id;
+    board.value = null;
+  }
   writeCache(cacheKey('schedules'), { schedules: schedules.value, total: scheduleTotal.value });
   if (r.has_more) loadRemainingSchedules(seq, Number(r.offset || 0) + schedules.value.length);
 }
@@ -514,26 +582,104 @@ async function loadRemainingSchedules(seq, startOffset) {
     if (scheduleLoadingSeq === seq) scheduleLoadingMore.value = false;
   }
 }
-async function loadAll({ force = false } = {}) {
-  if (!id.value || loadingAll) return loadingAll;
-  if (!force && Date.now() - lastLoadedAt < 15000) return;
-  lastLoadedAt = Date.now();
-  // 小组详情、待办、任务同时请求；任一失败都不阻塞其他区域先显示。
-  loadingAll = Promise.allSettled([loadBase(), loadDues(), loadSchedules()]);
+async function loadHistory(reset = false) {
+  if (!id.value || historyLoading.value) return;
+  if (!reset && !historyHasMore.value) return;
+  historyLoading.value = true;
   try {
-    await loadingAll;
+    const offset = reset ? 0 : historyLogs.value.length;
+    const r = await api.checkinMyHistory(id.value, { limit: 30, offset });
+    const rows = Array.isArray(r.logs) ? r.logs : [];
+    if (reset) {
+      historyLogs.value = rows;
+    } else {
+      const seen = new Set(historyLogs.value.map((item) => item.id));
+      historyLogs.value = historyLogs.value.concat(rows.filter((item) => !seen.has(item.id)));
+    }
+    historyTotal.value = Number(r.total ?? historyLogs.value.length);
+    historyHasMore.value = !!r.has_more && historyLogs.value.length < historyTotal.value;
   } finally {
-    loadingAll = null;
+    historyLoading.value = false;
   }
 }
 
-function switchTab(k) {
-  tab.value = k;
-  if (k === 'board' && boardSchedId.value && !board.value) loadBoard();
-  if (k === 'rank' && !leaderboard.value.length) {
-    restoreRankCache();
-    loadRank();
+async function refreshManageTab(key, force = false) {
+  if (key === 'board') {
+    if (boardSchedId.value && (force || !board.value)) await loadBoard();
+  } else if (key === 'rank') {
+    if (force || !leaderboard.value.length) {
+      if (!force) restoreRankCache();
+      await loadRank();
+    }
   }
+}
+
+async function initialize() {
+  if (!id.value || loadingAll) return loadingAll;
+  loadingAll = (async () => {
+    try {
+      await loadBase();
+    } catch (e) {
+      accessChecked.value = true;
+      return;
+    }
+    if (requestedManageMode) {
+      if (canTask.value) {
+        isManageConsole.value = true;
+        tab.value = manageTabs.some((item) => item.key === requestedManageTab) ? requestedManageTab : 'sched';
+        uni.setNavigationBarTitle({ title: '打卡管理' });
+      } else {
+        isManageConsole.value = false;
+        tab.value = 'due';
+        uni.setNavigationBarTitle({ title: '我的打卡' });
+        toast('暂无打卡管理权限');
+      }
+    } else {
+      isManageConsole.value = false;
+      tab.value = personalTabs.some((item) => item.key === requestedManageTab) ? requestedManageTab : 'due';
+      uni.setNavigationBarTitle({ title: '我的打卡' });
+    }
+    accessChecked.value = true;
+    if (isManageConsole.value) {
+      await loadSchedules();
+      await refreshManageTab(tab.value, true);
+    } else {
+      await Promise.allSettled([
+        loadDues(),
+        tab.value === 'history' ? loadHistory(true) : Promise.resolve(),
+      ]);
+    }
+    lastLoadedAt = Date.now();
+  })().finally(() => {
+    loadingAll = null;
+  });
+  return loadingAll;
+}
+
+async function refreshCurrent() {
+  if (!id.value || !accessChecked.value) return;
+  if (isManageConsole.value) {
+    await Promise.allSettled([loadBase(), loadSchedules()]);
+    await refreshManageTab(tab.value, true);
+  } else {
+    await Promise.allSettled([
+      loadBase(),
+      loadDues(),
+      tab.value === 'history' ? loadHistory(true) : Promise.resolve(),
+    ]);
+  }
+  lastLoadedAt = Date.now();
+}
+
+function switchTab(k) {
+  if (!visibleTabs.value.some((item) => item.key === k)) return;
+  tab.value = k;
+  if (!isManageConsole.value) {
+    if (k === 'history' && !historyLogs.value.length) loadHistory(true);
+    return;
+  }
+  if (k === 'board') refreshManageTab(k);
+  if (k === 'rank') refreshManageTab(k);
 }
 function showMoreDue() {
   dueVisible.value = Math.min(dues.value.length, dueVisible.value + 8);
@@ -551,10 +697,15 @@ function showMoreRank() {
   rankVisible.value = Math.min(leaderboard.value.length, rankVisible.value + 10);
 }
 onReachBottom(() => {
-  if (tab.value === 'due') showMoreDue();
-  else if (tab.value === 'sched') showMoreSchedules();
+  if (!accessChecked.value) return;
+  if (!isManageConsole.value) {
+    if (tab.value === 'due') showMoreDue();
+    else if (tab.value === 'history') loadHistory(false);
+    return;
+  }
+  if (tab.value === 'sched') showMoreSchedules();
   else if (tab.value === 'board') showMoreBoard();
-  else showMoreRank();
+  else if (tab.value === 'rank') showMoreRank();
 });
 
 // ---------- 打卡提交 ----------
@@ -930,11 +1081,13 @@ watch(() => featuredGroups.value.currentKey, () => { pastFtOpen.value = false; }
 
 onLoad((o) => {
   id.value = Number(o.id);
+  requestedManageMode = o.mode === 'manage';
+  requestedManageTab = String(o.tab || (requestedManageMode ? 'sched' : 'due'));
   restoreCheckinCache();
-  loadAll();
+  initialize();
 });
 onShow(() => {
-  if (id.value && detail.value && Date.now() - lastLoadedAt >= 15000) loadAll();
+  if (id.value && accessChecked.value && Date.now() - lastLoadedAt >= 15000) refreshCurrent();
 });
 
 function enableRemind() {
@@ -943,8 +1096,53 @@ function enableRemind() {
 </script>
 
 <style lang="scss" scoped>
+.mode-loading { padding: 54rpx 24rpx; color: #7b8492; font-size: 21rpx; text-align: center; }
+.manage-console-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  margin: 4rpx 0 14rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 12rpx;
+  background: #172033;
+  color: #ffffff;
+}
+.manage-console-kicker { color: rgba(255, 255, 255, .56); font-size: 17rpx; }
+.manage-console-title { font-size: 25rpx; font-weight: 750; }
+.history-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 14rpx;
+  padding: 20rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 14rpx;
+  background: #ffffff;
+}
+.history-summary-label { display: block; color: #7b8492; font-size: 18rpx; }
+.history-summary-value { display: block; margin-top: 4rpx; color: #172033; font-size: 30rpx; font-weight: 800; }
+.history-summary-note { color: #7b8492; font-size: 18rpx; }
+.history-card { padding: 20rpx; }
+.history-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.history-card-title { min-width: 0; flex: 1; color: #172033; font-size: 25rpx; font-weight: 750; }
+.history-card-meta { margin-top: 7rpx; color: #7b8492; font-size: 18rpx; line-height: 1.45; }
+.history-card-content { margin-top: 12rpx; color: #435065; font-size: 21rpx; line-height: 1.6; }
+.history-card-tags { display: flex; flex-wrap: wrap; gap: 7rpx; margin-top: 12rpx; }
+.history-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #edf0f4;
+}
+.history-review { min-width: 0; flex: 1; overflow: hidden; color: #687386; font-size: 18rpx; text-overflow: ellipsis; white-space: nowrap; }
+.history-open { flex: 0 0 auto; color: #244f9e; font-size: 19rpx; font-weight: 700; }
+.history-more { margin-top: 8rpx; }
 .filter-row { display: flex; gap: 14rpx; margin-bottom: 18rpx; }
-.filter-pick { background: #fff; border: 1rpx solid #e2e8f0; border-radius: 12rpx; padding: 16rpx 22rpx; font-size: 25rpx; color: #334155; }
+.filter-pick { display: inline-flex; align-items: center; gap: 7rpx; background: #fff; border: 1rpx solid #e2e8f0; border-radius: 12rpx; padding: 16rpx 22rpx; font-size: 25rpx; color: #334155; }
 .list-window-tip { color: #94a3b8; font-size: 22rpx; padding: 4rpx 0 14rpx; }
 .more-tip {
   color: #64748b; background: #f8fafc; border: 1rpx dashed #cbd5e1;
@@ -1022,8 +1220,7 @@ function enableRemind() {
 .ft-content { font-size: 26rpx; color: #475569; margin-top: 12rpx; line-height: 1.6; white-space: pre-wrap; }
 .ft-meta { font-size: 21rpx; color: #94a3b8; margin-top: 10rpx; }
 .ft-past-head { display: flex; align-items: center; gap: 10rpx; background: #eff6ff; border: 1rpx solid #dbeafe; border-radius: 14rpx; padding: 16rpx 22rpx; margin-top: 18rpx; }
-.ft-arrow { font-size: 26rpx; color: #64748b; transition: transform .2s; }
-.ft-arrow.open { transform: rotate(90deg); }
+.ft-arrow { color: #64748b; }
 .ft-past-title { font-size: 27rpx; font-weight: 700; color: #1e293b; }
 .ft-past-hint { margin-left: auto; font-size: 23rpx; color: #64748b; }
 .ft-past-period { margin-top: 18rpx; }

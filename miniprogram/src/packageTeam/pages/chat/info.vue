@@ -1,8 +1,8 @@
 <template>
-  <view class="page" v-if="detail">
+  <view class="page-wrap team-level-page" v-if="detail">
     <view class="card">
       <view class="line"><text class="lbl">群名称</text><text class="val">{{ detail.name }}</text></view>
-      <view class="line"><text class="lbl">群类型</text><text class="val">{{ detail.visibility === 'private' ? '🔒 私有群（仅群成员可见内容）' : '👥 公开群（全组可自由加入）' }}</text></view>
+      <view class="line"><text class="lbl">群类型</text><text class="val">{{ detail.visibility === 'private' ? '私有群（仅群成员可见内容）' : '公开群（全组可自由加入）' }}</text></view>
       <view class="line"><text class="lbl">群主</text><text class="val">{{ ownerName }}</text></view>
       <view class="line"><text class="lbl">成员数</text><text class="val">{{ detail.member_count }} 人</text></view>
     </view>

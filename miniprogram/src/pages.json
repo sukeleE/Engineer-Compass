@@ -1,10 +1,19 @@
 {
   "pages": [
+    { "path": "pages/home/main", "style": { "navigationBarTitleText": "首页", "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/discover/main", "style": { "navigationBarTitleText": "竞赛", "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/plans/main", "style": { "navigationBarTitleText": "计划", "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/collaboration/main", "style": { "navigationBarTitleText": "协作", "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/services/main", "style": { "navigationBarTitleText": "服务", "navigationStyle": "custom" } },
+    { "path": "pages/profile/main", "style": { "navigationBarTitleText": "我的", "navigationStyle": "custom" } },
+    { "path": "pages/competition-detail/main", "style": { "navigationBarTitleText": "竞赛详情" } },
+    { "path": "pages/plan-create/main", "style": { "navigationBarTitleText": "制定备赛计划" } },
+    { "path": "pages/privacy-consent/main", "style": { "navigationBarTitleText": "隐私与使用说明" } },
     { "path": "pages/timeline/main", "style": { "navigationBarTitleText": "工科竞赛助手", "enablePullDownRefresh": true } },
     { "path": "pages/schedule/main", "style": { "navigationBarTitleText": "我的备赛日程", "enablePullDownRefresh": true } },
     { "path": "pages/team/main", "style": { "navigationBarTitleText": "项目小组", "enablePullDownRefresh": true } },
     { "path": "pages/resource/main", "style": { "navigationBarTitleText": "资源中心" } },
-    { "path": "pages/me/main", "style": { "navigationBarTitleText": "我的" } },
+    { "path": "pages/me/main", "style": { "navigationBarTitleText": "账号设置" } },
     { "path": "pages/login/main", "style": { "navigationBarTitleText": "登录 / 绑定账号" } }
   ],
   "subPackages": [
@@ -19,7 +28,7 @@
     {
       "root": "packagePlan",
       "pages": [
-        { "path": "pages/study/list", "style": { "navigationBarTitleText": "学习日程" } },
+        { "path": "pages/study/list", "style": { "navigationBarTitleText": "学习计划" } },
         { "path": "pages/study/detail", "style": { "navigationBarTitleText": "学习计划详情" } },
         { "path": "pages/study/write", "style": { "navigationBarTitleText": "编写学习计划" } },
         { "path": "pages/study/create", "style": { "navigationBarTitleText": "学习计划编写" } },
@@ -34,17 +43,18 @@
       "root": "packageTeam",
       "pages": [
         { "path": "pages/create/main", "style": { "navigationBarTitleText": "创建小组" } },
+        { "path": "pages/settings/main", "style": { "navigationBarTitleText": "团队设置" } },
         { "path": "pages/detail/main", "style": { "navigationBarTitleText": "小组详情" } },
         { "path": "pages/members/main", "style": { "navigationBarTitleText": "成员与角色" } },
         { "path": "pages/tasks/main", "style": { "navigationBarTitleText": "小组任务" } },
-        { "path": "pages/progress/main", "style": { "navigationBarTitleText": "进度汇报" } },
-        { "path": "pages/progress/edit", "style": { "navigationBarTitleText": "编辑进度汇报" } },
+        { "path": "pages/progress/main", "style": { "navigationBarTitleText": "周报" } },
+        { "path": "pages/progress/edit", "style": { "navigationBarTitleText": "编辑周报" } },
         { "path": "pages/chat/list", "style": { "navigationBarTitleText": "群聊" } },
         { "path": "pages/chat/room", "style": { "navigationBarTitleText": "群聊" } },
         { "path": "pages/chat/info", "style": { "navigationBarTitleText": "群信息" } },
         { "path": "pages/files/main", "style": { "navigationBarTitleText": "小组文件" } },
-        { "path": "pages/devices/main", "style": { "navigationBarTitleText": "设备与预约" } },
-        { "path": "pages/attendance/main", "style": { "navigationBarTitleText": "考勤打卡" } },
+        { "path": "pages/devices/main", "style": { "navigationBarTitleText": "设备预约" } },
+        { "path": "pages/attendance/main", "style": { "navigationBarTitleText": "考勤" } },
         { "path": "pages/checkin/main", "style": { "navigationBarTitleText": "周期打卡" } }
       ]
     },
@@ -63,7 +73,7 @@
         { "path": "pages/posts/main", "style": { "navigationBarTitleText": "资源分享", "enablePullDownRefresh": true } },
         { "path": "pages/post/detail", "style": { "navigationBarTitleText": "帖子详情" } },
         { "path": "pages/post/publish", "style": { "navigationBarTitleText": "发布分享" } },
-        { "path": "pages/honor/main", "style": { "navigationBarTitleText": "荣誉墙", "enablePullDownRefresh": true } },
+        { "path": "pages/honor/main", "style": { "navigationBarTitleText": "荣誉档案", "enablePullDownRefresh": true } },
         { "path": "pages/library/main", "style": { "navigationBarTitleText": "个人资源库" } },
         { "path": "pages/user/main", "style": { "navigationBarTitleText": "用户主页" } }
       ]
@@ -99,23 +109,48 @@
     }
   ],
   "globalStyle": {
-    "navigationBarTextStyle": "white",
+    "navigationBarTextStyle": "black",
     "navigationBarTitleText": "工科竞赛助手",
-    "navigationBarBackgroundColor": "#2563eb",
-    "backgroundColor": "#f8fafc",
+    "navigationBarBackgroundColor": "#f4f6f9",
+    "backgroundColor": "#f4f6f9",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
-    "color": "#64748b",
-    "selectedColor": "#2563eb",
+    "color": "#687386",
+    "selectedColor": "#2e63c8",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/timeline/main", "text": "竞赛" },
-      { "pagePath": "pages/schedule/main", "text": "日程" },
-      { "pagePath": "pages/team/main", "text": "小组" },
-      { "pagePath": "pages/resource/main", "text": "资源" },
-      { "pagePath": "pages/me/main", "text": "我的" }
+      {
+        "pagePath": "pages/home/main",
+        "text": "首页",
+        "iconPath": "static/icons/tabbar/home.png",
+        "selectedIconPath": "static/icons/tabbar/home-active.png"
+      },
+      {
+        "pagePath": "pages/discover/main",
+        "text": "竞赛",
+        "iconPath": "static/icons/tabbar/competition.png",
+        "selectedIconPath": "static/icons/tabbar/competition-active.png"
+      },
+      {
+        "pagePath": "pages/plans/main",
+        "text": "计划",
+        "iconPath": "static/icons/tabbar/plan.png",
+        "selectedIconPath": "static/icons/tabbar/plan-active.png"
+      },
+      {
+        "pagePath": "pages/collaboration/main",
+        "text": "协作",
+        "iconPath": "static/icons/tabbar/collaboration.png",
+        "selectedIconPath": "static/icons/tabbar/collaboration-active.png"
+      },
+      {
+        "pagePath": "pages/services/main",
+        "text": "服务",
+        "iconPath": "static/icons/tabbar/services.png",
+        "selectedIconPath": "static/icons/tabbar/services-active.png"
+      }
     ]
   }
 }

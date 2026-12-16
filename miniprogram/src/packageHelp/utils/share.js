@@ -13,7 +13,7 @@ export function enableShareMenu(withTimeline = true) {
 export function shareContent({ title, path, imageUrl } = {}) {
   return {
     title: title ? `${title}｜${APP_NAME}` : APP_SHARE_TITLE,
-    path: path || '/pages/timeline/main',
+    path: path || '/pages/home/main',
     ...(imageUrl ? { imageUrl } : {}),
   };
 }

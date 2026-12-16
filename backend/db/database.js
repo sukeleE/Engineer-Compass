@@ -56,6 +56,42 @@ migCol('attendance_policy', 'makeup_minutes', 'ALTER TABLE attendance_policy ADD
 migCol('team_message', 'attachments', "ALTER TABLE team_message ADD COLUMN attachments TEXT DEFAULT '[]'");
 migCol('team_message', 'chat_group_id', 'ALTER TABLE team_message ADD COLUMN chat_group_id INTEGER'); // 群聊归属（多群聊功能）
 db.exec("CREATE INDEX IF NOT EXISTS idx_message_group ON team_message(chat_group_id, id);"); // 旧库补列后再建索引
+db.exec(`CREATE TABLE IF NOT EXISTS team_department (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  leader_user_id INTEGER REFERENCES user(id) ON DELETE SET NULL,
+  color TEXT NOT NULL DEFAULT '#285fc7',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(team_id, name)
+)`);
+migCol('team_member', 'department_id', 'ALTER TABLE team_member ADD COLUMN department_id INTEGER REFERENCES team_department(id) ON DELETE SET NULL');
+migCol('team_task', 'department_id', 'ALTER TABLE team_task ADD COLUMN department_id INTEGER REFERENCES team_department(id) ON DELETE SET NULL');
+db.exec('CREATE INDEX IF NOT EXISTS idx_team_department_team ON team_department(team_id, sort_order, id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_team_member_department ON team_member(department_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_team_task_department ON team_task(department_id)');
+
+// 轻量回填：把常见“xx组”角色映射成部门，但保留原角色和权限不变。
+const DEPT_COLORS = ['#285fc7', '#16836b', '#d57a16', '#c84b45', '#5b6f91', '#7c5bb3'];
+for (const team of db.prepare('SELECT id FROM team').all()) {
+  const deptRoles = db.prepare(
+    "SELECT id, name FROM team_role WHERE team_id = ? AND name <> '组员' AND (name LIKE '%组' OR name IN ('项目管理','机械','电控','视觉','算法','运营','硬件','软件')) ORDER BY level DESC, id"
+  ).all(team.id);
+  deptRoles.forEach((role, index) => {
+    db.prepare(
+      'INSERT OR IGNORE INTO team_department (team_id, name, color, sort_order) VALUES (?,?,?,?)'
+    ).run(team.id, role.name, DEPT_COLORS[index % DEPT_COLORS.length], index);
+    const dept = db.prepare('SELECT id FROM team_department WHERE team_id = ? AND name = ?').get(team.id, role.name);
+    if (dept) {
+      db.prepare(
+        `UPDATE team_member SET department_id = ?
+         WHERE team_id = ? AND department_id IS NULL
+           AND user_id IN (SELECT user_id FROM team_member_role WHERE team_id = ? AND role_id = ?)`
+      ).run(dept.id, team.id, team.id, role.id);
+    }
+  });
+}
 migCol('user_study', 'user_id', 'ALTER TABLE user_study ADD COLUMN user_id INTEGER');
 migCol('user', 'email', 'ALTER TABLE user ADD COLUMN email TEXT'); // SQLite 不支持 ADD COLUMN UNIQUE，唯一性用索引保证
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_user_email ON user(email)');
@@ -100,6 +136,56 @@ migCol('user', 'real_name', "ALTER TABLE user ADD COLUMN real_name TEXT NOT NULL
 migCol('honor', 'prize_rank', "ALTER TABLE honor ADD COLUMN prize_rank TEXT DEFAULT ''");              // 荣誉墙：奖等（特等/一/二/三等奖…）
 migCol('honor', 'comp_id', 'ALTER TABLE honor ADD COLUMN comp_id INTEGER');                            // 荣誉墙：赛项→competition.id（无外键，同 team_plan）
 migCol('honor', 'event_name', "ALTER TABLE honor ADD COLUMN event_name TEXT DEFAULT ''");              // 荣誉墙：赛项名快照（库选/手填统一展示）
+const honorHadShowOnWall = db.prepare('PRAGMA table_info(honor)').all().some((c) => c.name === 'show_on_wall');
+migCol('honor', 'competition_year', "ALTER TABLE honor ADD COLUMN competition_year TEXT DEFAULT ''");
+migCol('honor', 'award_category', "ALTER TABLE honor ADD COLUMN award_category TEXT DEFAULT '个人'");
+migCol('honor', 'project_name', "ALTER TABLE honor ADD COLUMN project_name TEXT DEFAULT ''");
+migCol('honor', 'issuing_org', "ALTER TABLE honor ADD COLUMN issuing_org TEXT DEFAULT ''");
+migCol('honor', 'certificate_no', "ALTER TABLE honor ADD COLUMN certificate_no TEXT DEFAULT ''");
+migCol('honor', 'team_id', 'ALTER TABLE honor ADD COLUMN team_id INTEGER');
+migCol('honor', 'team_name', "ALTER TABLE honor ADD COLUMN team_name TEXT DEFAULT ''");
+migCol('honor', 'show_on_wall', 'ALTER TABLE honor ADD COLUMN show_on_wall INTEGER DEFAULT 1');
+migCol('honor', 'verification_status', "ALTER TABLE honor ADD COLUMN verification_status TEXT DEFAULT 'verified'");
+migCol('honor', 'created_by', 'ALTER TABLE honor ADD COLUMN created_by INTEGER');
+if (!honorHadShowOnWall) {
+  db.exec('UPDATE honor SET show_on_wall = is_active');
+}
+db.exec(`UPDATE honor
+  SET created_by = COALESCE(created_by, admin_id),
+      competition_year = CASE
+        WHEN COALESCE(competition_year, '') = '' AND award_date GLOB '[0-9][0-9][0-9][0-9]*'
+          THEN substr(award_date, 1, 4)
+        ELSE COALESCE(competition_year, '')
+      END,
+      verification_status = COALESCE(NULLIF(verification_status, ''), 'verified')`);
+db.exec(`CREATE TABLE IF NOT EXISTS honor_member (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  honor_id INTEGER NOT NULL REFERENCES honor(id) ON DELETE CASCADE,
+  user_id INTEGER,
+  name TEXT NOT NULL,
+  member_role TEXT DEFAULT '成员',
+  sort_order INTEGER DEFAULT 0,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS honor_file (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  honor_id INTEGER NOT NULL REFERENCES honor(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'certificate',
+  orig_name TEXT NOT NULL DEFAULT '',
+  store_name TEXT NOT NULL,
+  mime TEXT NOT NULL DEFAULT '',
+  size INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_honor_member_h ON honor_member(honor_id, sort_order, id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_honor_member_name ON honor_member(name)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_honor_file_h ON honor_file(honor_id, sort_order, id)');
+db.exec(`INSERT INTO honor_member (honor_id, name, member_role, sort_order)
+  SELECT h.id, trim(h.winner), '获奖者', 0
+  FROM honor h
+  WHERE trim(COALESCE(h.winner, '')) <> ''
+    AND NOT EXISTS (SELECT 1 FROM honor_member m WHERE m.honor_id = h.id)`);
 migCol('user', 'student_no', "ALTER TABLE user ADD COLUMN student_no TEXT NOT NULL DEFAULT ''");       // 学号（实验室借用登记）
 migCol('booking_resource', 'image', "ALTER TABLE booking_resource ADD COLUMN image TEXT DEFAULT ''");   // 物品图片 dataURL
 migCol('booking_resource', 'damaged_qty', 'ALTER TABLE booking_resource ADD COLUMN damaged_qty INTEGER NOT NULL DEFAULT 0'); // 物品损坏数

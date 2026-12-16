@@ -12,6 +12,7 @@ const r = Router();
 r.use(authRequired); // 以下接口全部需要登录
 
 const DEFAULT_MEMBER_PERMS = ['progress', 'message', 'file_upload']; // 默认"组员"角色
+const DEPT_COLORS = ['#285fc7', '#16836b', '#d57a16', '#c84b45', '#5b6f91', '#7c5bb3'];
 
 // 某成员的角色名数组（桥表，level 降序）
 const roleNamesOf = (teamId, userId) => db.prepare(
@@ -29,6 +30,34 @@ const roleMapOf = (teamId) => {
   const m = {};
   for (const rr of rows) (m[rr.user_id] ||= []).push(rr);
   return m;
+};
+
+const departmentRowsOf = (teamId) => db.prepare(
+  `SELECT d.*,
+          COALESCE(NULLIF(u.real_name, ''), u.nickname, u.username, '') AS leader_name,
+          (SELECT COUNT(*) FROM team_member tm WHERE tm.department_id = d.id) AS member_count,
+          (SELECT COUNT(*) FROM team_task tt WHERE tt.department_id = d.id AND tt.status <> 'done') AS open_task_count
+   FROM team_department d
+   LEFT JOIN user u ON u.id = d.leader_user_id
+   WHERE d.team_id = ?
+   ORDER BY d.sort_order, d.id`
+).all(teamId);
+
+const normalizeDeptColor = (value) => {
+  const color = String(value || '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#285fc7';
+};
+
+const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const phaseEndDate = (dateText) => {
+  const matches = String(dateText || '').match(/\d{4}-\d{1,2}-\d{1,2}/g) || [];
+  if (matches.length < 2) return null;
+  const [year, month, day] = matches[1].split('-');
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 };
 
 // POST /api/team — 创建小组（组长=创建者，自动建默认"组员"角色）
@@ -133,6 +162,12 @@ r.post('/', async (req, res) => {
       template = true;
     }
   }
+
+  aiDepts.forEach((dept, index) => {
+    db.prepare(
+      'INSERT OR IGNORE INTO team_department (team_id, name, color, sort_order) VALUES (?,?,?,?)'
+    ).run(teamId, dept.name, DEPT_COLORS[index % DEPT_COLORS.length], index);
+  });
 
   const roles = [
     { id: db.prepare('SELECT id FROM team_role WHERE team_id = ? AND name = ?').get(teamId, '组员').id, name: '组员', level: 0, permissions: DEFAULT_MEMBER_PERMS },
@@ -243,6 +278,297 @@ r.get('/my-tasks', (req, res) => {
 });
 
 // GET /api/team/:id — 组详情（成员+角色+统计）
+// GET /api/team/:id/departments — 部门与负责人
+r.get('/:id/departments', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  if (!ctx || !ctx.member) return res.status(403).json({ error: '不是小组成员' });
+  res.json(departmentRowsOf(ctx.team.id));
+});
+
+// POST /api/team/:id/department — 新建部门
+r.post('/:id/department', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  const deny = requirePerm(ctx, res, 'team');
+  if (deny) return deny;
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: '部门名称必填' });
+  if (name.length > 20) return res.status(400).json({ error: '部门名称不能超过 20 字' });
+  const dup = db.prepare('SELECT id FROM team_department WHERE team_id = ? AND name = ?').get(ctx.team.id, name);
+  if (dup) return res.status(409).json({ error: '部门名称已存在' });
+  const leaderId = Number(req.body?.leader_user_id) || null;
+  if (leaderId && !db.prepare('SELECT 1 FROM team_member WHERE team_id = ? AND user_id = ?').get(ctx.team.id, leaderId)) {
+    return res.status(400).json({ error: '部门负责人必须是当前小组成员' });
+  }
+  const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS n FROM team_department WHERE team_id = ?').get(ctx.team.id).n;
+  const result = db.prepare(
+    'INSERT INTO team_department (team_id, name, leader_user_id, color, sort_order) VALUES (?,?,?,?,?)'
+  ).run(ctx.team.id, name, leaderId, normalizeDeptColor(req.body?.color), maxOrder + 1);
+  res.status(201).json({ id: result.lastInsertRowid, name, leader_user_id: leaderId });
+});
+
+// PUT /api/team/:id/department/:did — 编辑部门
+r.put('/:id/department/:did', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  const deny = requirePerm(ctx, res, 'team');
+  if (deny) return deny;
+  const did = Number(req.params.did);
+  const current = db.prepare('SELECT * FROM team_department WHERE id = ? AND team_id = ?').get(did, ctx.team.id);
+  if (!current) return res.status(404).json({ error: '部门不存在' });
+  const name = req.body?.name !== undefined ? String(req.body.name).trim() : current.name;
+  if (!name) return res.status(400).json({ error: '部门名称不能为空' });
+  const leaderId = req.body?.leader_user_id !== undefined ? (Number(req.body.leader_user_id) || null) : current.leader_user_id;
+  if (leaderId && !db.prepare('SELECT 1 FROM team_member WHERE team_id = ? AND user_id = ?').get(ctx.team.id, leaderId)) {
+    return res.status(400).json({ error: '部门负责人必须是当前小组成员' });
+  }
+  db.prepare(
+    'UPDATE team_department SET name = ?, leader_user_id = ?, color = ?, sort_order = ? WHERE id = ? AND team_id = ?'
+  ).run(
+    name,
+    leaderId,
+    req.body?.color !== undefined ? normalizeDeptColor(req.body.color) : current.color,
+    req.body?.sort_order !== undefined ? Number(req.body.sort_order) || 0 : current.sort_order,
+    did,
+    ctx.team.id
+  );
+  res.json({ id: did, message: '部门已更新' });
+});
+
+// DELETE /api/team/:id/department/:did — 非空部门必须先迁移
+r.delete('/:id/department/:did', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  const deny = requirePerm(ctx, res, 'team');
+  if (deny) return deny;
+  const did = Number(req.params.did);
+  const dept = db.prepare('SELECT * FROM team_department WHERE id = ? AND team_id = ?').get(did, ctx.team.id);
+  if (!dept) return res.status(404).json({ error: '部门不存在' });
+  const members = db.prepare('SELECT COUNT(*) AS n FROM team_member WHERE department_id = ? AND team_id = ?').get(did, ctx.team.id).n;
+  const tasks = db.prepare('SELECT COUNT(*) AS n FROM team_task WHERE department_id = ? AND team_id = ?').get(did, ctx.team.id).n;
+  if (members || tasks) {
+    return res.status(409).json({
+      error: '部门仍有成员或任务，请先迁移后再删除',
+      member_count: members,
+      task_count: tasks,
+    });
+  }
+  db.prepare('DELETE FROM team_department WHERE id = ? AND team_id = ?').run(did, ctx.team.id);
+  res.json({ message: '部门已删除' });
+});
+
+// POST /api/team/:id/member/department — 设置成员主部门
+r.post('/:id/member/department', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  const deny = requirePerm(ctx, res, 'team');
+  if (deny) return deny;
+  const userId = Number(req.body?.user_id);
+  const departmentId = Number(req.body?.department_id) || null;
+  const member = db.prepare('SELECT * FROM team_member WHERE team_id = ? AND user_id = ?').get(ctx.team.id, userId);
+  if (!member) return res.status(404).json({ error: '成员不存在' });
+  if (departmentId && !db.prepare('SELECT 1 FROM team_department WHERE id = ? AND team_id = ?').get(departmentId, ctx.team.id)) {
+    return res.status(400).json({ error: '部门不存在' });
+  }
+  db.prepare('UPDATE team_member SET department_id = ? WHERE team_id = ? AND user_id = ?')
+    .run(departmentId, ctx.team.id, userId);
+  res.json({ message: '成员部门已更新' });
+});
+
+// GET /api/team/:id/members — 大团队成员目录，支持搜索、部门筛选和分页
+r.get('/:id/members', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  if (!ctx || !ctx.member) return res.status(403).json({ error: '不是小组成员' });
+  const q = String(req.query.q || '').trim();
+  const departmentId = Number(req.query.department_id) || null;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.max(1, Math.min(50, Number(req.query.page_size) || 15));
+  const roleMap = roleMapOf(ctx.team.id);
+  const all = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar, tm.join_time,
+            tm.department_id, d.name AS department_name
+     FROM team_member tm
+     JOIN user u ON u.id = tm.user_id
+     LEFT JOIN team_department d ON d.id = tm.department_id
+     WHERE tm.team_id = ?
+     ORDER BY tm.join_time`
+  ).all(ctx.team.id).map((m) => {
+    const rs = roleMap[m.id] || [];
+    return {
+      ...m,
+      role_ids: rs.map((x) => x.role_id),
+      role_names: rs.map((x) => x.role_name),
+      is_owner: m.id === ctx.team.owner_id,
+      is_me: m.id === req.user.id,
+    };
+  }).filter((m) => {
+    if (departmentId && m.department_id !== departmentId) return false;
+    if (!q) return true;
+    return `${m.nickname || ''} ${m.username || ''} ${m.real_name || ''} ${m.department_name || ''} ${(m.role_names || []).join(' ')}`
+      .toLowerCase().includes(q.toLowerCase());
+  });
+  const start = (page - 1) * pageSize;
+  res.json({
+    total: all.length,
+    page,
+    page_size: pageSize,
+    items: all.slice(start, start + pageSize),
+  });
+});
+
+// GET /api/team/:id/workbench — 协作首页聚合数据
+r.get('/:id/workbench', (req, res) => {
+  const ctx = teamCtx(Number(req.params.id), req.user.id);
+  if (!ctx || !ctx.member) return res.status(403).json({ error: '不是小组成员' });
+  const today = todayKey();
+  const departments = departmentRowsOf(ctx.team.id);
+  const departmentByName = new Map(departments.map((d) => [d.name, d]));
+  const roleMap = roleMapOf(ctx.team.id);
+  const members = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar, tm.join_time,
+            tm.department_id, d.name AS department_name
+     FROM team_member tm
+     JOIN user u ON u.id = tm.user_id
+     LEFT JOIN team_department d ON d.id = tm.department_id
+     WHERE tm.team_id = ? ORDER BY tm.join_time`
+  ).all(ctx.team.id).map((m) => {
+    const rs = roleMap[m.id] || [];
+    return {
+      ...m,
+      role_ids: rs.map((x) => x.role_id),
+      role_names: rs.map((x) => x.role_name),
+      is_owner: m.id === ctx.team.owner_id,
+      is_me: m.id === req.user.id,
+    };
+  });
+  const myMember = members.find((m) => m.id === req.user.id);
+  const latestPlan = db.prepare(
+    'SELECT * FROM team_plan WHERE team_id = ? ORDER BY update_time DESC, id DESC LIMIT 1'
+  ).get(ctx.team.id);
+  let plan = null;
+  try { plan = latestPlan ? JSON.parse(latestPlan.plan_json || '{}') : null; } catch { plan = null; }
+  const planTasks = [];
+  (plan?.phases || []).forEach((phase, phaseIndex) => {
+    (phase.tasks || []).forEach((task, taskIndex) => {
+      const dept = departmentByName.get(task.dept || '');
+      const end = phaseEndDate(phase.date);
+      planTasks.push({
+        id: `plan:${latestPlan.id}:${phaseIndex}:${taskIndex}`,
+        source: 'plan',
+        plan_id: latestPlan.id,
+        phase,
+        phase_index: phaseIndex,
+        task_index: taskIndex,
+        title: task.text,
+        done: !!task.done,
+        done_at: task.done_at || null,
+        department_name: task.dept || '通用',
+        department_id: dept?.id || null,
+        assignee_id: null,
+        assignee_name: task.dept && task.dept !== '通用' ? `${task.dept}负责人` : '全队',
+        deadline: end,
+        status: task.done ? 'done' : (end && end < today ? 'overdue' : 'todo'),
+        blocked: false,
+      });
+    });
+  });
+  const standaloneTasks = db.prepare(
+    `SELECT t.*, u.nickname AS assignee_name, d.name AS department_name
+     FROM team_task t LEFT JOIN user u ON u.id = t.assignee_id
+     LEFT JOIN team_department d ON d.id = t.department_id
+     WHERE t.team_id = ? ORDER BY t.deadline, t.id`
+  ).all(ctx.team.id).map((task) => ({
+    ...task,
+    id: `task:${task.id}`,
+    source: 'task',
+    title: task.title,
+    department_name: task.department_name || '未分部门',
+    status: task.status === 'done' ? 'done' : (task.status === 'blocked' ? 'blocked' : (task.deadline && task.deadline < today ? 'overdue' : task.status || 'todo')),
+    blocked: task.status === 'blocked',
+  }));
+  const tasks = [...planTasks, ...standaloneTasks];
+  const myTasks = tasks.filter((task) => {
+    if (task.source === 'task') return task.assignee_id === req.user.id && task.status !== 'done';
+    return task.status !== 'done' && (
+      task.department_name === '通用'
+      || (myMember?.department_name && task.department_name === myMember.department_name)
+      || ctx.isOwner
+    );
+  });
+  const openTasks = tasks.filter((task) => task.status !== 'done');
+  const activeCheckins = db.prepare(
+    `SELECT COUNT(*) AS n FROM checkin_schedule
+     WHERE team_id = ? AND active = 1
+       AND (start_date IS NULL OR start_date <= ?)
+       AND (end_date IS NULL OR end_date >= ?)`
+  ).get(ctx.team.id, today, today).n;
+  const todayReports = db.prepare(
+    `SELECT COUNT(DISTINCT user_id) AS n FROM progress_log
+     WHERE team_id = ? AND (period_key = ? OR substr(create_time, 1, 10) = ?)`
+  ).get(ctx.team.id, today, today).n;
+  const activity = db.prepare(
+    `SELECT p.id, p.content, p.create_time, COALESCE(NULLIF(u.real_name, ''), u.nickname, u.username, '') AS user_name
+     FROM progress_log p JOIN user u ON u.id = p.user_id
+     WHERE p.team_id = ? ORDER BY p.create_time DESC, p.id DESC LIMIT 5`
+  ).all(ctx.team.id).map((row) => ({
+    ...row,
+    summary: String(row.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120),
+  }));
+  const milestonePhase = (plan?.phases || []).find((phase) => (phase.tasks || []).some((task) => !task.done));
+  const milestoneTasks = (milestonePhase?.tasks || []).filter((task) => !task.done).length;
+  const memberLoad = members.map((member) => {
+    const assigned = standaloneTasks.filter((task) => task.assignee_id === member.id && task.status !== 'done').length;
+    const deptTasks = planTasks.filter((task) => task.status !== 'done' && task.department_name === member.department_name).length;
+    return {
+      user_id: member.id,
+      task_count: assigned + (member.department_name ? deptTasks : 0),
+    };
+  });
+  res.json({
+    team: { ...ctx.team, member_count: members.length, department_count: departments.length },
+    me: {
+      user_id: req.user.id,
+      is_owner: ctx.isOwner,
+      department_id: myMember?.department_id || null,
+      department_name: myMember?.department_name || null,
+      role_names: myMember?.role_names || [],
+    },
+    perms: {
+      team: ctx.isOwner || hasPerm(ctx, 'team'),
+      member: ctx.isOwner || hasPerm(ctx, 'member'),
+      role: ctx.isOwner || hasPerm(ctx, 'role'),
+      task: ctx.isOwner || hasPerm(ctx, 'task'),
+      progress: ctx.isOwner || hasPerm(ctx, 'progress'),
+      checkin: ctx.isOwner || hasPerm(ctx, 'task'),
+      attendance: ctx.isOwner || hasPerm(ctx, 'attendance'),
+      message: ctx.isOwner || hasPerm(ctx, 'message'),
+      file_upload: ctx.isOwner || hasPerm(ctx, 'file_upload'),
+      device: ctx.isOwner || hasPerm(ctx, 'device'),
+    },
+    stats: {
+      plan_total: planTasks.length,
+      plan_done: planTasks.filter((task) => task.status === 'done').length,
+      open_tasks: openTasks.length,
+      my_open_tasks: myTasks.length,
+      overdue_tasks: openTasks.filter((task) => task.status === 'overdue').length,
+      blocked_tasks: openTasks.filter((task) => task.blocked).length,
+      checkin_required: activeCheckins ? members.length : 0,
+      checkin_done: activeCheckins ? todayReports : 0,
+      reports_required: members.length,
+      reports_submitted: todayReports,
+    },
+    pending_tasks: myTasks.slice(0, 8),
+    tasks,
+    members: members.map((member) => ({
+      ...member,
+      load: memberLoad.find((row) => row.user_id === member.id)?.task_count || 0,
+    })),
+    departments,
+    milestone: milestonePhase ? {
+      phase: milestonePhase.phase || '当前阶段',
+      date: milestonePhase.date || '',
+      remaining: milestoneTasks,
+    } : null,
+    activity,
+  });
+});
+
 r.get('/:id', (req, res) => {
   const ctx = teamCtx(Number(req.params.id), req.user.id);
   if (!ctx) return res.status(404).json({ error: '小组不存在' });
@@ -250,8 +576,10 @@ r.get('/:id', (req, res) => {
 
   const roleMap = roleMapOf(ctx.team.id);
   const members = db.prepare(
-    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar, tm.join_time
+    `SELECT u.id, u.username, u.nickname, u.real_name, u.avatar, tm.join_time,
+            tm.department_id, d.name AS department_name
      FROM team_member tm JOIN user u ON u.id = tm.user_id
+     LEFT JOIN team_department d ON d.id = tm.department_id
      WHERE tm.team_id = ? ORDER BY tm.join_time`
   ).all(ctx.team.id).map((m) => {
     const rs = roleMap[m.id] || [];
@@ -291,7 +619,7 @@ r.get('/:id', (req, res) => {
       attendance: hasPerm(ctx, 'attendance'),
       member: hasPerm(ctx, 'member'), role: hasPerm(ctx, 'role'), team: hasPerm(ctx, 'team'),
     },
-    members, roles, tasks, devices,
+    members, roles, tasks, devices, departments: departmentRowsOf(ctx.team.id),
   });
 });
 

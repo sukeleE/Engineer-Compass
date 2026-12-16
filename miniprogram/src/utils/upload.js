@@ -1,5 +1,6 @@
 // 文件上传：统一走 multipart（wx.uploadFile），对齐后端既有 multer 接口；P1 暂未使用，先备好地基
 import { API_BASE } from '../env.js';
+import { chooseImageFiles } from './imagePicker.js';
 
 const TOKEN_KEY = 'ec_token';
 
@@ -37,17 +38,8 @@ export function uploadFile(path, filePath, options) {
 
 // 选择并压缩图片（拍照/相册），返回临时文件路径
 export function chooseImage(compressed) {
-  const sizeType = compressed === false ? ['original'] : ['compressed'];
-  return new Promise((resolve, reject) => {
-    uni.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sourceType: ['album', 'camera'],
-      sizeType: sizeType,
-      success: function (r) { resolve(r.tempFiles[0].tempFilePath); },
-      fail: function (e) { reject(e); },
-    });
-  });
+  return chooseImageFiles({ count: 1, compressed: compressed !== false })
+    .then((files) => files[0].path);
 }
 // 选择发票素材：图片（拍照/相册）或聊天文件中的 PDF；返回 { filePath, name }
 export function chooseInvoiceFile() {

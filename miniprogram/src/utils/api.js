@@ -85,6 +85,15 @@ export const api = {
   teamMyTasks: () => request('/team/my-tasks'),
   teamUserSearch: (q, teamId) => request('/team/users/search' + qs({ q, team_id: teamId })),
   teamDetail: (id) => request('/team/' + id),
+  teamWorkbench: (id) => request('/team/' + id + '/workbench'),
+  teamDepartments: (id) => request('/team/' + id + '/departments'),
+  teamDepartmentSave: (id, card) => request('/team/' + id + '/department' + (card?.id ? '/' + card.id : ''), {
+    method: card?.id ? 'PUT' : 'POST',
+    data: card,
+  }),
+  teamDepartmentDelete: (id, did) => request('/team/' + id + '/department/' + did, { method: 'DELETE' }),
+  teamMemberDepartment: (id, card) => request('/team/' + id + '/member/department', { method: 'POST', data: card }),
+  teamMembers: (id, p) => request('/team/' + id + '/members' + qs(p)),
   teamUpdate: (id, card) => request('/team/' + id, { method: 'PUT', data: card }),
   teamInvite: (id) => request('/team/' + id + '/invite'),
   teamDelete: (id) => request('/team/' + id, { method: 'DELETE' }),
@@ -150,8 +159,15 @@ export const api = {
   checkinScheduleDelete: (id, sid) => request('/team/' + id + '/checkin/schedules/' + sid, { method: 'DELETE' }),
   checkinSubmit: (id, card) => request('/team/' + id + '/checkin/submit', { method: 'POST', data: card }),
   checkinMy: (id) => request('/team/' + id + '/checkin/my'),
+  checkinMyHistory: (id, p) => request('/team/' + id + '/checkin/history' + qs(p)),
   checkinBoard: (id, sid, p) => request('/team/' + id + '/checkin/schedules/' + sid + '/board' + qs(p)),
-  checkinLogsByIds: (id, ids) => request('/team/' + id + '/checkin/logs/by-ids' + qs({ ids: ids.join(',') })),
+  checkinLogsByIds: async (id, ids) => {
+    const rows = await request('/team/' + id + '/checkin/logs/by-ids' + qs({ ids: ids.join(',') }));
+    if (Array.isArray(rows)) return rows;
+    if (Array.isArray(rows?.logs)) return rows.logs;
+    if (Array.isArray(rows?.items)) return rows.items;
+    return [];
+  },
   checkinReview: (id, lid, card) => request('/team/' + id + '/checkin/logs/' + lid + '/review', { method: 'POST', data: card }),
   checkinLeaderboard: (id, p) => request('/team/' + id + '/checkin/leaderboard' + qs(p)),
   checkinFeatured: (id, p) => request('/team/' + id + '/checkin/featured' + qs(p)),
@@ -176,6 +192,7 @@ export const api = {
   attendanceMakeupCheckout: (id, mid) => request('/team/' + id + '/attendance/makeup/' + mid + '/checkout', { method: 'POST' }),
 
   // ============ 通知 / 好友 / 私信 ============
+  realtimeTicket: () => request('/realtime/ticket', { showError: false, timeout: 10000 }),
   notifications: (p) => request('/notifications' + qs(p)),
   unreadCount: () => request('/notifications/unread-count'),
   personalNotices: () => request('/notifications/personal'),
@@ -227,6 +244,16 @@ export const api = {
   // ============ 荣誉墙（公开只读 + 管理端） ============
   honors: (p) => request('/honor' + qs(p)),
   honorTags: () => request('/honor/tags'),
+  honorArchive: (p) => request('/honor/archive' + qs(p)),
+  honorArchiveCreate: (card) => request('/honor/archive', { method: 'POST', data: card }),
+  honorArchiveUpdate: (id, card) => request('/honor/archive/' + id, { method: 'PUT', data: card }),
+  honorArchiveDelete: (id) => request('/honor/archive/' + id, { method: 'DELETE' }),
+  honorArchiveUpload: (id, filePath, kind) => uploadFile('/honor/archive/' + id + '/file', filePath, {
+    name: 'file', formData: { kind: kind || 'certificate' },
+  }),
+  honorArchiveFileDelete: (id, fid) => request('/honor/archive/' + id + '/file/' + fid, { method: 'DELETE' }),
+  honorArchiveExportXlsxUrl: (ids) => '/api/honor/archive/export.xlsx?ids=' + encodeURIComponent((ids || []).join(',')),
+  honorArchiveExportZipUrl: (ids) => '/api/honor/archive/export.zip?ids=' + encodeURIComponent((ids || []).join(',')),
 
   // ============ 报销 ============
   expenseList: (p) => request('/expense' + qs(p)),

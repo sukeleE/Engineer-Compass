@@ -190,7 +190,13 @@ export const api = {
   teamCheckinBoard: (id, sid, roleId) =>
     req(`/team/${id}/checkin/schedules/${sid}/board${roleId || roleId === 0 ? `?role_id=${roleId}` : ''}`),
   // 看板成员详情：按 log id 批量取完整汇报（正文/附件/评论）
-  teamCheckinLogsByIds: (id, ids) => req(`/team/${id}/checkin/logs/by-ids?ids=${(ids || []).join(',')}`),
+  teamCheckinLogsByIds: async (id, ids) => {
+    const rows = await req(`/team/${id}/checkin/logs/by-ids?ids=${(ids || []).join(',')}`);
+    if (Array.isArray(rows)) return rows;
+    if (Array.isArray(rows?.logs)) return rows.logs;
+    if (Array.isArray(rows?.items)) return rows.items;
+    return [];
+  },
   // 看板导出 ZIP：按当前角色筛选同口径打包，token 只进请求头
   teamCheckinExportZip: async (id, sid, roleId) => {
     const token = localStorage.getItem('ec_token');

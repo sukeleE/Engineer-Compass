@@ -2,11 +2,12 @@
   <view class="page-wrap">
     <EmptyState v-if="!allowed" icon="🔒" text="需要「借用记录」管理权限才能查看" />
     <template v-else>
+      <SectionHeading title="借用记录" note="筛选、查看与导出资源使用记录" tone="green" />
       <view class="card filter-card">
         <view class="seg">
           <view class="seg-item" :class="{ on: filter.kind === '' }" @click="setKind('')">全部</view>
-          <view class="seg-item" :class="{ on: filter.kind === 'device' }" @click="setKind('device')">📦 设备</view>
-          <view class="seg-item" :class="{ on: filter.kind === 'room' }" @click="setKind('room')">🏫 教室</view>
+          <view class="seg-item" :class="{ on: filter.kind === 'device' }" @click="setKind('device')">设备</view>
+          <view class="seg-item" :class="{ on: filter.kind === 'room' }" @click="setKind('room')">教室</view>
         </view>
         <view class="filter-row">
           <picker :range="statusLabels" :value="statusIndex" @change="onStatus">
@@ -26,7 +27,7 @@
           <view class="mini-btn ghost" @click="resetDate">清除</view>
         </view>
         <view class="filter-row">
-          <button class="btn btn-primary half" :disabled="exporting" @click="doExport">{{ exporting ? '导出中…' : '⬇ 导出 Excel' }}</button>
+          <button class="btn btn-primary half" :disabled="exporting" @click="doExport">{{ exporting ? '导出中…' : '导出 Excel' }}</button>
           <button class="btn btn-ghost half" @click="load">刷新</button>
         </view>
       </view>
@@ -58,8 +59,8 @@
           <view class="rec-line">登记于：{{ b.start_time }}</view>
           <view v-if="b.return_time" class="rec-line return-time">归还于：{{ b.return_time }}</view>
           <view v-if="b.purpose" class="rec-line remark">备注：{{ b.purpose }}</view>
-          <view v-if="b.has_image && !b.item_thumb" class="rec-line photo-link" @click="viewImage(b)">📷 查看现场照片</view>
-          <view v-if="b.has_return_image && !b.return_thumb" class="rec-line photo-link" @click="viewImage(b, 'return')">📷 查看归还照片</view>
+          <view v-if="b.has_image && !b.item_thumb" class="rec-line photo-link" @click="viewImage(b)">查看现场照片</view>
+          <view v-if="b.has_return_image && !b.return_thumb" class="rec-line photo-link" @click="viewImage(b, 'return')">查看归还照片</view>
         </view>
       </view>
     </template>
@@ -76,6 +77,7 @@ import { downloadAndOpen } from '../../utils/download.js';
 import { canAdmin } from '../../utils/adminPerms.js';
 import auth from '../../../utils/auth.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
 
 const allowed = computed(() => canAdmin('lab', auth.user));
 const records = ref([]);
@@ -166,9 +168,9 @@ onShow(load);
 
 <style lang="scss" scoped>
 .filter-card { padding: 24rpx; }
-.seg { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
-.seg-item { flex: 1; text-align: center; background: #f1f5f9; color: #64748b; border-radius: 26rpx; padding: 14rpx 0; font-size: 25rpx; }
-.seg-item.on { background: #eff6ff; color: #2563eb; font-weight: 700; }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6rpx; padding: 6rpx; margin-bottom: 16rpx; border-radius: 12rpx; background: #e8ecf2; }
+.seg-item { text-align: center; background: transparent; color: #5f6a7b; border-radius: 9rpx; padding: 13rpx 0; font-size: 22rpx; }
+.seg-item.on { background: #ffffff; color: #172033; font-weight: 750; box-shadow: 0 2rpx 8rpx rgba(23, 32, 51, 0.07); }
 .filter-row { display: flex; gap: 12rpx; align-items: center; margin-bottom: 14rpx; }
 .pick { background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 12rpx; padding: 14rpx 20rpx; font-size: 25rpx; color: #334155; min-width: 180rpx; }
 .q-input { flex: 1; background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 12rpx; padding: 14rpx 20rpx; font-size: 25rpx; }

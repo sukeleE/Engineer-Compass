@@ -4,21 +4,31 @@
       <view class="head-top">
         <view class="head-main">
           <text class="project-name">{{ data.project.name }}</text>
-          <text class="tag" :class="isOpen ? 'tag-green' : 'tag-gray'">{{ isOpen ? '收集中' : '已截止' }}</text>
+          <StatusPill
+            :label="isOpen ? '收集中' : '已截止'"
+            :tone="isOpen ? 'green' : 'neutral'"
+            dot
+          />
         </view>
-        <text class="role-badge">{{ roleText }}</text>
+        <StatusPill :label="roleText" tone="blue" />
       </view>
       <text v-if="data.project.event" class="project-event">竞赛：{{ data.project.event }}</text>
       <text class="project-meta">邀请码 {{ projectCode }} · {{ data.teams.length }} 队 · {{ data.members.length }} 人 · {{ data.rows.length }} 条记录</text>
 
-      <view class="total-card">
-        <text class="total-label">费用总计</text>
-        <text class="total-num">¥{{ money(grandTotal) }}</text>
+      <view class="total-panel">
+        <view>
+          <text class="total-label">费用总计</text>
+          <text class="total-num">¥{{ money(grandTotal) }}</text>
+        </view>
+        <view class="total-metrics">
+          <text>{{ data.rows.length }} 条记录</text>
+          <text>{{ data.members.length }} 名成员</text>
+        </view>
       </view>
 
       <view class="head-actions">
-        <button class="mini-action primary" open-type="share">分享项目</button>
-        <button class="mini-action" @click="copyInvite">复制邀请码</button>
+        <button class="btn btn-primary btn-sm" open-type="share">分享项目</button>
+        <button class="btn btn-ghost btn-sm" @click="copyInvite">复制邀请码</button>
       </view>
     </view>
 
@@ -40,12 +50,12 @@
           <text class="identity-text">已认领（{{ teamLabel(teamNameOf(myMember.team_id)) }}）· 本人合计 ¥{{ money(myTotal) }}</text>
         </view>
         <text class="identity-sub">你只能新增、修改、删除自己名下的记录；队友、跨队和项目级他人记录均为只读。</text>
-        <button class="mini-action danger" @click="releaseClaim">放弃认领 / 换名</button>
+        <button class="mini-btn danger" @click="releaseClaim">放弃认领 / 换名</button>
       </template>
       <template v-else>
         <text class="claim-title">认领姓名后即可填报</text>
         <text class="identity-sub">当前为只读访客。认领名单中的姓名后，只能维护自己名下的记录。</text>
-        <button class="mini-action primary claim-open" @click="claimOpen = true">认领我的姓名</button>
+        <button class="btn btn-primary btn-sm claim-open" @click="claimOpen = true">认领我的姓名</button>
         <text v-if="!data.members.length" class="empty-tip">负责人尚未添加成员名单，当前可只读查看项目。</text>
       </template>
     </view>
@@ -75,33 +85,48 @@
             <text class="pane-sub">不属任何队伍，可勾选跨队成员；零散票据也只在这里录入。</text>
           </view>
           <view class="pane-actions">
-            <button v-if="isOwner && projPayRows.length" class="mini-action" @click="exportZip(0)">附件 ZIP</button>
-            <button v-if="canAddProj" class="mini-action primary" @click="openCreate(0, '')">＋ 添加</button>
+            <button v-if="isOwner && projPayRows.length" class="mini-btn" @click="exportZip(0)">导出附件</button>
+            <button v-if="canAddProj" class="mini-btn" @click="openCreate(0, '')">新增记录</button>
           </view>
         </view>
 
         <view v-if="projPayRows.length">
           <view v-for="c in projectVisibleCategories" :key="'p' + c.key" class="category-card">
-            <view class="category-head">
-              <text class="category-name">{{ c.num }} {{ c.name || c.zh }}</text>
-              <text v-if="projCategoryRows(c.key).length" class="category-sum">¥{{ money(projCategoryTotal(c.key)) }}</text>
-              <text v-if="canAddProj" class="category-add" @click="openCreate(0, c.key)">＋</text>
+            <view class="category-head" @click="toggleCategory('proj', c.key)">
+              <view class="category-main">
+                <view
+                  class="category-toggle app-chevron"
+                  :class="isCategoryCollapsed('proj', c.key) ? 'right' : 'down'"
+                ></view>
+                <text class="category-name">{{ c.num }} {{ c.name || c.zh }}</text>
+                <text class="category-count">{{ projCategoryRows(c.key).length }} 条</text>
+              </view>
+              <view class="category-side">
+                <text class="category-sum">¥{{ money(projCategoryTotal(c.key)) }}</text>
+                <text
+                  class="category-material"
+                  :class="categoryMaterialState(c, projCategoryRows(c.key)).tone"
+                >{{ categoryMaterialState(c, projCategoryRows(c.key)).label }}</text>
+                <button v-if="canAddProj" class="category-add" @click.stop="openCreate(0, c.key)">＋</button>
+              </view>
             </view>
-            <ExpenseRowCard
-              v-for="r in projCategoryRows(c.key)"
-              :key="r.id"
-              :row="r"
-              :code="projectCode"
-              :category="categoryOf(r.category)"
-              :editable="canEditProjRow(r)"
-              @edit="openEdit"
-              @changed="load"
-              @edit-prefill="openPrefill"
-              @claim-lost="onClaimLost"
-            />
+            <view v-if="!isCategoryCollapsed('proj', c.key)" class="category-body">
+              <ExpenseRowCard
+                v-for="r in projCategoryRows(c.key)"
+                :key="r.id"
+                :row="r"
+                :code="projectCode"
+                :category="categoryOf(r.category)"
+                :editable="canEditProjRow(r)"
+                @edit="openEdit"
+                @changed="load"
+                @edit-prefill="openPrefill"
+                @claim-lost="onClaimLost"
+              />
+            </view>
           </view>
         </view>
-        <EmptyState v-else icon="💰" text="还没有项目级记录" />
+        <EmptyState v-else text="还没有项目级记录" />
       </view>
 
       <view v-else-if="activeTeam" class="card pane-card">
@@ -111,43 +136,57 @@
             <text class="pane-sub">名单 {{ membersOf(activeTeam.id).length }} 人 · 已认领 {{ claimedCount(activeTeam.id) }} 人</text>
           </view>
           <view class="pane-actions">
-            <button v-if="isOwner && teamRows(activeTeam.id).length" class="mini-action" @click="exportZip(activeTeam.id)">附件 ZIP</button>
-            <button v-if="canAddTeam(activeTeam)" class="mini-action primary" @click="openCreate(activeTeam.id, '')">＋ 添加</button>
+            <button v-if="isOwner && teamRows(activeTeam.id).length" class="mini-btn" @click="exportZip(activeTeam.id)">导出附件</button>
+            <button v-if="canAddTeam(activeTeam)" class="mini-btn" @click="openCreate(activeTeam.id, '')">新增记录</button>
           </view>
         </view>
 
         <view v-if="teamRows(activeTeam.id).length" class="team-category-list">
         <view v-for="c in activeTeamCategories" :key="c.key" class="category-card">
-          <view class="category-head">
-            <text class="category-name">{{ c.num }} {{ c.name || c.zh }}</text>
-            <text v-if="teamCategoryRows(activeTeam.id, c.key).length" class="category-sum">
-              ¥{{ money(teamCategoryTotal(activeTeam.id, c.key)) }}
-            </text>
-            <text v-if="canAddTeam(activeTeam)" class="category-add" @click="openCreate(activeTeam.id, c.key)">＋</text>
+          <view class="category-head" @click="toggleCategory(activeTeam.id, c.key)">
+            <view class="category-main">
+              <view
+                class="category-toggle app-chevron"
+                :class="isCategoryCollapsed(activeTeam.id, c.key) ? 'right' : 'down'"
+              ></view>
+              <text class="category-name">{{ c.num }} {{ c.name || c.zh }}</text>
+              <text class="category-count">{{ teamCategoryRows(activeTeam.id, c.key).length }} 条</text>
+            </view>
+            <view class="category-side">
+              <text class="category-sum">¥{{ money(teamCategoryTotal(activeTeam.id, c.key)) }}</text>
+              <text
+                class="category-material"
+                :class="categoryMaterialState(c, teamCategoryRows(activeTeam.id, c.key)).tone"
+              >{{ categoryMaterialState(c, teamCategoryRows(activeTeam.id, c.key)).label }}</text>
+              <button v-if="canAddTeam(activeTeam)" class="category-add" @click.stop="openCreate(activeTeam.id, c.key)">＋</button>
+            </view>
           </view>
-          <ExpenseRowCard
-            v-for="r in teamCategoryRows(activeTeam.id, c.key)"
-            :key="r.id"
-            :row="r"
-            :code="projectCode"
-            :category="categoryOf(r.category)"
-            :editable="canEditRow(r)"
-            @edit="openEdit"
-            @changed="load"
-            @edit-prefill="openPrefill"
-            @claim-lost="onClaimLost"
-          />
+          <view v-if="!isCategoryCollapsed(activeTeam.id, c.key)" class="category-body">
+            <ExpenseRowCard
+              v-for="r in teamCategoryRows(activeTeam.id, c.key)"
+              :key="r.id"
+              :row="r"
+              :code="projectCode"
+              :category="categoryOf(r.category)"
+              :editable="canEditRow(r)"
+              @edit="openEdit"
+              @changed="load"
+              @edit-prefill="openPrefill"
+              @claim-lost="onClaimLost"
+            />
+          </view>
         </view>
         </view>
-        <EmptyState v-else compact icon="·" text="暂无费用记录，点击右上角添加到当前队伍" />
+        <EmptyState v-else compact text="暂无费用记录，可从上方新增到当前队伍。" />
       </view>
 
       <view v-else class="card">
-        <EmptyState icon="🧾" text="当前没有可查看的费用区块，负责人添加队伍后即可查看。" />
+        <EmptyState text="当前没有可查看的费用区块，负责人添加队伍后即可查看。" />
       </view>
     </block>
 
     <block v-else-if="tab === 'stats'">
+      <SectionHeading title="费用概览" :note="`${data.rows.length} 条记录 · ${projectCategories.length} 个类别`" />
       <view class="stat-grid summary-stats">
         <view class="stat-item">
           <text class="stat-name">费用总计</text>
@@ -162,7 +201,7 @@
       </view>
 
       <view class="card">
-        <view class="section-title inner">按队伍汇总</view>
+        <SectionHeading title="按队伍汇总" note="统一支付单独统计" />
         <view v-for="team in teamSummary" :key="team.id" class="stat-row">
           <text class="ellipsis">{{ teamLabel(team.name) }}</text>
           <text>{{ team.members }} 人 · {{ team.rows }} 条 · ¥{{ money(team.total) }}</text>
@@ -174,10 +213,10 @@
       </view>
 
       <view v-if="isOwner" class="card">
-        <view class="section-title inner">导出与归档</view>
+        <SectionHeading title="导出与归档" note="用于结算、留档与附件移交" />
         <view class="manage-actions">
-          <button class="mini-action" @click="exportExcel">导出 Excel</button>
-          <button class="mini-action" @click="exportZip(0)">全项目附件 ZIP</button>
+          <button class="mini-btn" @click="exportExcel">导出 Excel</button>
+          <button class="mini-btn" @click="exportZip(0)">全项目附件 ZIP</button>
         </view>
       </view>
     </block>
@@ -186,7 +225,7 @@
       <view v-if="isOwner" class="card manage-card">
         <view class="manage-head">
           <text class="pane-title">项目设置</text>
-          <text class="tag" :class="isOpen ? 'tag-green' : 'tag-gray'">{{ isOpen ? '收集中' : '已截止' }}</text>
+          <StatusPill :label="isOpen ? '收集中' : '已截止'" :tone="isOpen ? 'green' : 'neutral'" />
         </view>
         <view class="setting-block">
           <view class="template-head">
@@ -201,7 +240,7 @@
           <view v-else class="template-tags">
             <text v-for="c in projectCategories" :key="c.key" class="tag tag-blue">{{ c.num }} {{ c.name || c.zh }}</text>
           </view>
-          <button v-if="canEditTemplate" class="mini-action primary template-save"
+          <button v-if="canEditTemplate" class="btn btn-primary btn-sm template-save"
             :loading="savingTemplate" @click="saveTemplate">保存报销模板</button>
         </view>
         <view class="switch-row">
@@ -212,10 +251,10 @@
           <switch :checked="data.project.allow_member_teams" color="#2563eb" @change="onAllowMemberTeams" />
         </view>
         <view class="manage-actions">
-          <button class="mini-action primary" @click="openTeamCreate">＋ 新建队伍</button>
-          <button class="mini-action" @click="copyInvite">复制邀请码</button>
-          <button class="mini-action" @click="toggleStatus">{{ isOpen ? '截止填报' : '重新开放' }}</button>
-          <button v-if="data.me.isPrimary" class="mini-action danger" @click="deleteProject">删除项目</button>
+          <button class="mini-btn" @click="openTeamCreate">新建队伍</button>
+          <button class="mini-btn" @click="copyInvite">复制邀请码</button>
+          <button class="mini-btn" @click="toggleStatus">{{ isOpen ? '截止填报' : '重新开放' }}</button>
+          <button v-if="data.me.isPrimary" class="mini-btn danger" @click="deleteProject">删除项目</button>
         </view>
       </view>
       <view v-if="data.me.isPrimary" class="card">
@@ -244,50 +283,99 @@
           </view>
         </view>
       </view>
-      <EmptyState v-if="!isOwner" icon="⚙️" text="仅项目负责人可修改设置" />
+      <EmptyState v-if="!isOwner" text="仅项目负责人可修改设置" />
     </block>
 
     <block v-else>
       <view class="card roster-head">
-        <view>
-          <text class="pane-title">队伍与名单</text>
-          <text class="pane-sub">负责人可创建小队；开启自建权限后，组员也能创建小队并成为队长。</text>
+        <view class="roster-heading">
+          <view class="roster-mark">队</view>
+          <view class="roster-copy">
+            <text class="pane-title">队伍与名单</text>
+            <text class="roster-summary">{{ data.teams.length }} 支队伍 · {{ data.members.length }} 名成员</text>
+          </view>
         </view>
-        <button v-if="auth.token && !isOwner && data.project.allow_member_teams" class="mini-action primary" @click="openSelfTeamCreate">＋ 自建小队</button>
-        <button v-else-if="isOwner" class="mini-action primary" @click="openTeamCreate">＋ 新建队伍</button>
+        <button v-if="auth.token && !isOwner && data.project.allow_member_teams" class="roster-create" @click="openSelfTeamCreate">
+          <text class="roster-create-plus">＋</text>
+          <text>自建小队</text>
+        </button>
+        <button v-else-if="isOwner" class="roster-create" @click="openTeamCreate">
+          <text class="roster-create-plus">＋</text>
+          <text>新建队伍</text>
+        </button>
+        <text v-if="isOwner" class="roster-help">负责人可修改队伍；开启自建权限后，组员也能创建自己的小队。</text>
       </view>
 
       <view v-for="t in data.teams" :key="t.id" class="card team-card">
         <view class="team-head">
-          <view>
-            <text class="team-name">{{ teamLabel(t.name) }}</text>
-            <text class="team-sub">队长 {{ t.leader_name || '未记录' }} · {{ membersOf(t.id).length }} 人 · 已认领 {{ claimedCount(t.id) }} · 记录 {{ teamRows(t.id).length }}</text>
+          <view class="team-heading">
+            <view class="team-avatar">{{ teamLabel(t.name).slice(0, 1) }}</view>
+            <view class="team-copy">
+              <text class="team-name">{{ teamLabel(t.name) }}</text>
+              <text class="team-sub">队长 {{ t.leader_name || '未记录' }}</text>
+            </view>
           </view>
           <view v-if="isOwner" class="team-actions">
-            <text class="text-action" @click="openTeamRename(t)">改名</text>
-            <text class="text-action danger" @click="deleteTeam(t)">删除</text>
+            <button class="team-action" @click="openTeamRename(t)">改名</button>
+            <button class="team-action danger" @click="deleteTeam(t)">删除</button>
           </view>
         </view>
 
-        <view class="chip-wrap member-wrap">
-          <view v-for="m in membersOf(t.id)" :key="m.id" class="member-chip" :class="{ claimed: m.claimed }" @click="openMemberMenu(m)">
-            <view class="status-dot" :class="{ ok: m.claimed }" />
-            <text>{{ m.name }}</text>
-            <text v-if="m.isOwner" class="badge owner">负责人</text>
-            <text v-else-if="m.me" class="badge me">我</text>
-            <text v-else-if="m.claimed" class="badge">已认领</text>
-            <text v-if="memberMoney(m) > 0" class="badge amount">¥{{ money(memberMoney(m)) }}</text>
+        <view class="team-summary">
+          <view class="team-stat">
+            <text class="team-stat-value">{{ membersOf(t.id).length }}</text>
+            <text class="team-stat-label">成员</text>
           </view>
-          <text v-if="!membersOf(t.id).length" class="empty-tip">名单为空，请先添加队员姓名。</text>
+          <view class="team-stat">
+            <text class="team-stat-value" :class="{ warn: claimedCount(t.id) < membersOf(t.id).length }">{{ claimedCount(t.id) }}</text>
+            <text class="team-stat-label">已认领</text>
+          </view>
+          <view class="team-stat">
+            <text class="team-stat-value">{{ teamRows(t.id).length }}</text>
+            <text class="team-stat-label">费用记录</text>
+          </view>
         </view>
 
-        <view class="team-foot">
-          <button v-if="t.canAddMember" class="mini-action" @click="openMemberCreate(t)">＋ 添加成员</button>
-          <button v-if="isOwner && teamRows(t.id).length" class="mini-action" @click="exportZip(t.id)">附件 ZIP</button>
+        <view class="member-list">
+          <button v-for="m in membersOf(t.id)" :key="m.id" class="member-row" @click="openMemberMenu(m)">
+            <view class="member-avatar">{{ (m.name || '成员').slice(0, 1) }}</view>
+            <view class="member-main">
+              <view class="member-name-row">
+                <text class="member-name">{{ m.name }}</text>
+                <text v-if="m.isOwner" class="badge owner">负责人</text>
+                <text v-else-if="m.me" class="badge me">我</text>
+                <text v-else-if="m.claimed" class="badge claimed">已认领</text>
+                <text v-else class="badge pending">待认领</text>
+              </view>
+              <text class="member-meta">{{ m.isOwner ? '队伍负责人' : m.me ? '我的队员身份' : m.claimed ? '已绑定账号' : '尚未认领，点击可处理' }}</text>
+            </view>
+            <view class="member-tail">
+              <text v-if="memberMoney(m) > 0" class="member-amount">¥{{ money(memberMoney(m)) }}</text>
+              <text class="member-chevron app-chevron right"></text>
+            </view>
+          </button>
+          <view v-if="!membersOf(t.id).length" class="member-empty">
+            <view class="member-empty-mark">人</view>
+            <view>
+              <text class="member-empty-title">名单还是空的</text>
+              <text class="member-empty-copy">添加队员姓名后，成员才能认领并填报费用。</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="t.canAddMember || (isOwner && teamRows(t.id).length)" class="team-foot">
+          <button v-if="t.canAddMember" class="team-foot-button primary" @click="openMemberCreate(t)">
+            <text class="team-foot-plus">＋</text>
+            <text>添加成员</text>
+          </button>
+          <button v-if="isOwner && teamRows(t.id).length" class="team-foot-button" @click="exportZip(t.id)">
+            <text class="team-foot-mark">ZIP</text>
+            <text>打包附件</text>
+          </button>
         </view>
       </view>
 
-      <EmptyState v-if="!data.teams.length" icon="👥" text="还没有队伍" btnText="新建队伍" @action="openTeamCreate" />
+      <EmptyState v-if="!data.teams.length" text="还没有队伍" btnText="新建队伍" @action="openTeamCreate" />
     </block>
 
     <text v-if="loading" class="loading-more">正在更新…</text>
@@ -355,10 +443,12 @@ import auth from '../../../utils/auth.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { downloadAndOpen } from '../../utils/download.js';
 import {
-  CATEGORIES, buildExpenseTemplate, expenseTemplateForm, expenseTemplateIssue, moneyForCategory,
+  CATEGORIES, buildExpenseTemplate, expenseTemplateForm, expenseTemplateIssue, moneyForCategory, slotsForCategory,
 } from '../../utils/expenseMeta.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 import ExpenseRowCard from './components/ExpenseRowCard.vue';
 import ExpenseRowForm from './components/ExpenseRowForm.vue';
 import ExpenseTemplateEditor from './components/ExpenseTemplateEditor.vue';
@@ -366,6 +456,26 @@ import ExpenseTemplateEditor from './components/ExpenseTemplateEditor.vue';
 const projectCategories = computed(() => data.value?.categories?.length ? data.value.categories : CATEGORIES);
 const categoryOf = (key) => projectCategories.value.find((category) => category.key === key) || null;
 const amountOfRow = (row) => moneyForCategory(categoryOf(row?.category), row?.data);
+const categoryKey = (scope, key) => `${scope}:${key}`;
+const isCategoryCollapsed = (scope, key) => collapsedCategoryKeys.value.includes(categoryKey(scope, key));
+function toggleCategory(scope, key) {
+  const target = categoryKey(scope, key);
+  const list = collapsedCategoryKeys.value;
+  collapsedCategoryKeys.value = list.includes(target)
+    ? list.filter((item) => item !== target)
+    : [...list, target];
+}
+function categoryMaterialState(category, rows) {
+  const slots = slotsForCategory(category);
+  if (!slots.length || !rows.length) return { label: '无需附件', tone: 'neutral' };
+  const missing = rows.reduce((sum, row) => {
+    const filled = new Set((row.atts || []).map((att) => att.slot));
+    return sum + slots.filter((slot) => !filled.has(slot.key)).length;
+  }, 0);
+  return missing
+    ? { label: `缺 ${missing} 项`, tone: 'warn' }
+    : { label: '材料齐全', tone: 'ok' };
+}
 const TEAM_CATEGORIES = computed(() => projectCategories.value.filter((c) => c.key !== 'misc'));
 const id = ref(null);
 const code = ref('');
@@ -394,6 +504,7 @@ const managerHits = ref([]);
 const templatePreset = ref('full');
 const customTemplateCategories = ref([]);
 const savingTemplate = ref(false);
+const collapsedCategoryKeys = ref([]);
 
 const projectCode = computed(() => data.value?.project?.code || code.value);
 const role = computed(() => data.value?.me?.role || 'guest');
@@ -481,7 +592,7 @@ const projCategoryTotal = (cat) => categoryTotal(0, cat);
 const teamCategoryTotal = (tid, cat) => categoryTotal(tid, cat);
 const memberMoney = (m) => (data.value?.rows || [])
   .filter((r) => String(r.owner_name) === String(m.name))
-  .reduce((s, r) => s + rowMoney(r.category, r.data), 0);
+  .reduce((s, r) => s + amountOfRow(r), 0);
 
 const canAddTeam = (team) => isOwner.value || (isMember.value && isOpen.value && Number(myMember.value?.team_id) === Number(team.id));
 const canEditRow = (row) => row.team_id != null &&
@@ -508,6 +619,7 @@ async function load() {
     data.value = res;
     code.value = res.project.code;
     rememberProject(res.project.name);
+    uni.setNavigationBarTitle({ title: res.project.name || '报销项目' });
     if (res.me.role === 'guest' && api.expenseClaimTok(code.value)) {
       api.expenseClearClaim(code.value);
       toast('身份已失效，请重新认领');
@@ -945,4 +1057,562 @@ onShareAppMessage(() => ({
 .modal-actions { display: flex; gap: 18rpx; margin-top: 24rpx; }
 .modal-btn { flex: 1; height: 80rpx; font-size: 27rpx; }
 .retry { margin-top: 20rpx; padding: 0 36rpx; }
+
+/* v3 expense detail */
+.project-head { padding: 22rpx; }
+.head-top { align-items: flex-start; }
+.head-main { gap: 10rpx; }
+.project-name { color: #172033; font-size: 31rpx; }
+.project-event, .project-meta { margin-top: 7rpx; color: #687386; font-size: 20rpx; }
+.total-panel {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 18rpx;
+  padding: 20rpx;
+  border: 1rpx solid #dfe4eb;
+  border-radius: 14rpx;
+  background: #172033;
+}
+.total-label { display: block; color: rgba(255, 255, 255, 0.64); font-size: 20rpx; }
+.total-num { display: block; margin-top: 4rpx; color: #ffffff; font-size: 46rpx; font-weight: 800; line-height: 1.15; letter-spacing: 0; }
+.total-metrics { display: flex; flex-direction: column; align-items: flex-end; gap: 4rpx; color: rgba(255, 255, 255, 0.62); font-size: 18rpx; }
+.head-actions { margin-top: 14rpx; }
+.head-actions .btn { width: 100%; height: 68rpx; min-height: 68rpx; }
+.identity-card { border-color: #e2e7ee; background: #ffffff; }
+.identity-strong { color: #172033; font-size: 26rpx; }
+.identity-text, .identity-sub { color: #687386; font-size: 21rpx; }
+.claim-title { color: #172033; font-size: 27rpx; }
+.claim-open { min-height: 72rpx; height: 72rpx; }
+.subject-tabs { margin: 14rpx -28rpx 8rpx; }
+.subject-inner { gap: 10rpx; padding: 3rpx 28rpx 10rpx; }
+.subject-tab { min-width: 190rpx; padding: 13rpx 16rpx; border-color: #e2e7ee; border-radius: 12rpx; font-size: 22rpx; }
+.subject-tab.on { border-color: #91ade8; background: #eaf0ff; color: #1f4eaa; }
+.subject-count { margin-top: 2rpx; font-size: 18rpx; }
+.pane-head { gap: 14rpx; }
+.pane-title { color: #172033; font-size: 28rpx; }
+.pane-sub { color: #687386; font-size: 20rpx; }
+.pane-actions { gap: 8rpx; }
+.project-pane { border-color: #e2e7ee; }
+.category-card { margin-top: 12rpx; padding: 14rpx; border-color: #e2e7ee; border-radius: 13rpx; background: #f8fafc; }
+.category-name { color: #303a4b; font-size: 24rpx; }
+.category-sum { color: #172033; font-size: 21rpx; }
+.category-add {
+  width: auto;
+  height: 54rpx;
+  min-height: 54rpx;
+  margin: 0;
+  padding: 0 15rpx;
+  border: 1rpx solid #d7dfeb;
+  border-radius: 9rpx;
+  background: #ffffff;
+  color: #244f9e;
+  font-size: 20rpx;
+  font-weight: 650;
+  line-height: 54rpx;
+}
+.category-add::after { border: 0; }
+.summary-stats { gap: 10rpx; margin-top: 0; }
+.stat-item { padding: 14rpx; border: 1rpx solid #e2e7ee; background: #ffffff; }
+.stat-name { color: #687386; font-size: 18rpx; }
+.stat-value { color: #172033; font-size: 25rpx; }
+.stat-count { color: #8a94a3; font-size: 18rpx; }
+.manage-card { border-color: #e2e7ee; }
+.setting-block, .switch-row { border-color: #edf0f4; }
+.template-save { min-height: 68rpx; height: 68rpx; }
+.manage-actions { gap: 9rpx; }
+.manage-actions .mini-btn { width: 100%; }
+.roster-head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14rpx;
+  padding: 22rpx;
+}
+.roster-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 14rpx;
+}
+.roster-mark {
+  display: flex;
+  width: 56rpx;
+  height: 56rpx;
+  flex: 0 0 56rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14rpx;
+  background: #eaf0ff;
+  color: #244f9e;
+  font-size: 21rpx;
+  font-weight: 750;
+}
+.roster-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.roster-summary {
+  color: #687386;
+  font-size: 19rpx;
+  line-height: 1.45;
+}
+.roster-create {
+  display: inline-flex;
+  min-height: 60rpx;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5rpx;
+  margin: 0;
+  padding: 0 16rpx;
+  border: 0;
+  border-radius: 11rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.roster-create::after,
+.team-action::after,
+.member-row::after,
+.team-foot-button::after {
+  border: 0;
+}
+.roster-create-plus {
+  font-size: 25rpx;
+  font-weight: 500;
+}
+.roster-help {
+  width: 100%;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #edf0f4;
+  color: #7b8492;
+  font-size: 18rpx;
+  line-height: 1.55;
+}
+.team-card .team-head {
+  align-items: center;
+}
+.team-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 12rpx;
+}
+.team-avatar {
+  display: flex;
+  width: 52rpx;
+  height: 52rpx;
+  flex: 0 0 52rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 750;
+}
+.team-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.team-name {
+  overflow: hidden;
+  color: #172033;
+  font-size: 27rpx;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-sub {
+  overflow: hidden;
+  color: #687386;
+  font-size: 18rpx;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-actions {
+  align-items: center;
+  gap: 8rpx;
+}
+.team-action {
+  display: inline-flex;
+  min-width: 64rpx;
+  height: 50rpx;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 12rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 9rpx;
+  background: #f8fafc;
+  color: #4f5a6c;
+  font-size: 18rpx;
+  font-weight: 650;
+  line-height: 1;
+}
+.team-action.danger {
+  border-color: #f0d8d5;
+  background: #fdf6f5;
+  color: #a33a35;
+}
+.team-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  margin-top: 16rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 12rpx;
+  background: #f8fafc;
+}
+.team-stat {
+  min-width: 0;
+  padding: 12rpx 8rpx;
+  border-left: 1rpx solid #e8ecf1;
+  text-align: center;
+}
+.team-stat:first-child {
+  border-left: 0;
+}
+.team-stat-value,
+.team-stat-label {
+  display: block;
+}
+.team-stat-value {
+  color: #172033;
+  font-size: 25rpx;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.team-stat-value.warn {
+  color: #b46b16;
+}
+.team-stat-label {
+  margin-top: 3rpx;
+  color: #7b8492;
+  font-size: 17rpx;
+}
+.member-list {
+  overflow: hidden;
+  margin-top: 14rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 12rpx;
+  background: #ffffff;
+}
+.member-row {
+  display: flex;
+  width: 100%;
+  min-height: 78rpx;
+  align-items: center;
+  gap: 12rpx;
+  margin: 0;
+  padding: 12rpx 14rpx;
+  border: 0;
+  border-top: 1rpx solid #edf0f4;
+  background: #ffffff;
+  line-height: 1.3;
+  text-align: left;
+}
+.member-row:first-child {
+  border-top: 0;
+}
+.member-avatar {
+  display: flex;
+  width: 46rpx;
+  height: 46rpx;
+  flex: 0 0 46rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #eaf0ff;
+  color: #244f9e;
+  font-size: 18rpx;
+  font-weight: 750;
+}
+.member-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3rpx;
+}
+.member-name-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6rpx;
+}
+.member-name {
+  overflow: hidden;
+  color: #283347;
+  font-size: 21rpx;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-meta {
+  color: #7b8492;
+  font-size: 17rpx;
+}
+.member-tail {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7rpx;
+}
+.member-amount {
+  color: #b46b16;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.member-chevron {
+  color: #a3abb7;
+  font-size: 27rpx;
+  line-height: 1;
+}
+.badge.claimed {
+  background: #e8f4f0;
+  color: #126b58;
+}
+.badge.pending {
+  background: #fff1e4;
+  color: #9d551c;
+}
+.member-empty {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 18rpx 14rpx;
+}
+.member-empty-mark {
+  display: flex;
+  width: 46rpx;
+  height: 46rpx;
+  flex: 0 0 46rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #f1f4f7;
+  color: #7b8492;
+  font-size: 18rpx;
+  font-weight: 700;
+}
+.member-empty-title,
+.member-empty-copy {
+  display: block;
+}
+.member-empty-title {
+  color: #4f5a6c;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.member-empty-copy {
+  margin-top: 3rpx;
+  color: #8a94a3;
+  font-size: 17rpx;
+  line-height: 1.45;
+}
+.team-foot {
+  display: flex;
+  gap: 9rpx;
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #edf0f4;
+}
+.team-foot-button {
+  display: flex;
+  min-width: 0;
+  height: 62rpx;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  border: 1rpx solid #dce1e8;
+  border-radius: 10rpx;
+  background: #ffffff;
+  color: #435065;
+  font-size: 19rpx;
+  font-weight: 680;
+  line-height: 1;
+}
+.team-foot-button.primary {
+  border-color: #172033;
+  background: #172033;
+  color: #ffffff;
+}
+.team-foot-plus {
+  font-size: 23rpx;
+  font-weight: 500;
+}
+.team-foot-mark {
+  padding: 3rpx 5rpx;
+  border-radius: 4rpx;
+  background: #eef1f5;
+  color: #687386;
+  font-size: 13rpx;
+  font-weight: 750;
+}
+.subject-tabs {
+  margin: 12rpx -28rpx 6rpx;
+  background: transparent;
+}
+.subject-inner {
+  gap: 8rpx;
+  padding: 2rpx 28rpx 9rpx;
+}
+.subject-tab {
+  display: inline-flex;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 14rpx;
+  border-color: transparent;
+  border-radius: 10rpx;
+  background: #eef1f5;
+  color: #5f6a7d;
+  font-size: 20rpx;
+  line-height: 1.35;
+}
+.subject-tab.on {
+  border-color: #172033;
+  background: #172033;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 3rpx 10rpx rgba(23, 32, 51, 0.12);
+}
+.subject-count {
+  margin-top: 0;
+  color: #7b8492;
+  font-size: 16rpx;
+}
+.subject-tab.on .subject-count {
+  color: rgba(255, 255, 255, 0.62);
+}
+.pane-actions .mini-btn {
+  min-height: 58rpx;
+  height: 58rpx;
+  line-height: 1.35;
+}
+.team-category-list {
+  margin-top: 14rpx;
+}
+.category-card,
+.category-card:first-child {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.category-card + .category-card {
+  border-top: 1rpx solid #e5e9ef;
+}
+.category-head {
+  display: flex;
+  min-height: 76rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  padding: 12rpx 1rpx;
+}
+.category-main,
+.category-side {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8rpx;
+}
+.category-main {
+  flex: 1;
+}
+.category-side {
+  flex: 0 0 auto;
+}
+.category-toggle {
+  flex: 0 0 auto;
+  color: #8a94a3;
+  font-size: 24rpx;
+  line-height: 1;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.category-name {
+  overflow: hidden;
+  min-width: 0;
+  color: #303a4b;
+  font-size: 22rpx;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.category-count {
+  flex: 0 0 auto;
+  color: #8a94a3;
+  font-size: 16rpx;
+}
+.category-sum {
+  color: #172033;
+  font-size: 20rpx;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.category-material {
+  padding: 3rpx 7rpx;
+  border-radius: 5rpx;
+  font-size: 14rpx;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.category-material.ok {
+  background: #e8f4f0;
+  color: #126b58;
+}
+.category-material.warn {
+  background: #fff1e4;
+  color: #9d551c;
+}
+.category-material.neutral {
+  background: #eef1f5;
+  color: #687386;
+}
+.category-add {
+  display: flex;
+  width: 50rpx;
+  height: 50rpx;
+  min-height: 50rpx;
+  flex: 0 0 50rpx;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 1;
+}
+.category-body {
+  padding: 0 0 12rpx;
+}
+.badge { font-size: 17rpx; }
+.claim-modal { border-radius: 18rpx; }
+.claim-dialog-tip { color: #687386; font-size: 20rpx; }
+.claim-chip { border-radius: 9rpx; font-size: 20rpx; }
+.modal { border: 1rpx solid #e2e7ee; border-radius: 18rpx; }
+.modal-title { text-align: left; font-size: 28rpx; }
 </style>

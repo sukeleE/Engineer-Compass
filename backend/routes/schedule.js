@@ -77,6 +77,7 @@ export function normalizePlan(plan) {
         const task = {
           text: o.text ?? o.任务名称 ?? String(o), done: !!o.done, done_at: o.done_at || null,
           dept: o.dept ?? o.部门, done_by: o.done_by,
+          date: o.date || null, time: o.time || null, duration: Number(o.duration) || 0,
           stars: sanitizeStars(o.stars), links: sanitizeLinks(o.links),
           mode: o.mode === 'multi' ? 'multi' : 'once',
           target: sanitizeTarget(o.target),

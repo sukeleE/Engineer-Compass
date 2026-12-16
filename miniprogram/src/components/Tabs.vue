@@ -22,34 +22,34 @@ defineEmits(['update:modelValue']);
 </script>
 
 <style lang="scss" scoped>
-.tabs { white-space: nowrap; background: #fff; border-bottom: 1rpx solid #e2e8f0; position: sticky; top: 0; z-index: 10; }
+.tabs { white-space: nowrap; background: #ffffff; border-bottom: 1rpx solid #e2e7ee; position: sticky; top: 0; z-index: 10; }
 .tab {
   display: inline-flex;
   align-items: center;
   gap: 8rpx;
-  padding: 0 30rpx;
-  height: 88rpx;
-  font-size: 27rpx;
-  color: #64748b;
+  padding: 0 24rpx;
+  height: 78rpx;
+  font-size: 24rpx;
+  color: #687386;
   position: relative;
 }
-.tab.active { color: #2563eb; font-weight: 700; }
+.tab.active { color: #2e63c8; font-weight: 750; }
 .tab.active::after {
   content: '';
   position: absolute;
-  left: 30rpx;
-  right: 30rpx;
+  left: 24rpx;
+  right: 24rpx;
   bottom: 0;
-  height: 6rpx;
-  border-radius: 3rpx;
-  background: #2563eb;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: #2e63c8;
 }
 .tab-badge {
-  background: #ef4444;
+  background: #c64b45;
   color: #fff;
-  font-size: 20rpx;
-  border-radius: 16rpx;
-  padding: 0 10rpx;
+  font-size: 18rpx;
+  border-radius: 8rpx;
+  padding: 0 8rpx;
   line-height: 1.6;
 }
 </style>

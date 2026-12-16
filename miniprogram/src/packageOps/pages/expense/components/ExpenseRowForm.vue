@@ -2,16 +2,19 @@
   <view class="sheet-mask" @click="$emit('close')">
     <view class="sheet" @click.stop>
       <view class="sheet-head">
-        <view>
+        <view class="sheet-head-copy">
           <text class="sheet-title">{{ meta ? meta.num + ' ' + (meta.name || meta.zh) : '选择费用类别' }}</text>
-          <text class="sheet-sub">{{ mode === 'create' ? '录入记录' : '修改记录' }}</text>
+          <view class="sheet-subline">
+            <text class="sheet-sub">{{ mode === 'create' ? '录入费用记录' : '修改费用记录' }}</text>
+            <StatusPill :label="mode === 'create' ? '新增' : '编辑'" :tone="mode === 'create' ? 'blue' : 'orange'" />
+          </view>
         </view>
-        <text class="sheet-close" @click="$emit('close')">×</text>
+        <button class="sheet-close" @click="$emit('close')">×</button>
       </view>
 
       <scroll-view scroll-y class="sheet-body">
         <view v-if="mode === 'create' && !cat" class="cat-pick">
-          <text class="hint-line">{{ isProj ? '全项目统一支付 / 零散票据（不属任何队伍）' : '选择费用类别（' + teamName + '）' }}</text>
+          <text class="hint-line">{{ isProj ? '全项目统一支付与零散票据，不归属任何队伍。' : '当前队伍：' + teamName }}</text>
           <view class="chip-wrap">
             <text v-for="c in catOptions" :key="c.key" class="pick-chip" @click="selectCat(c.key)">
               {{ c.num }} {{ c.name || c.zh }}
@@ -29,7 +32,10 @@
               {{ isMember ? '出钱人固定为你本人' : '出钱人 / 归属' }}
             </text>
             <picker v-if="!isMember && mode === 'create'" :range="ownerLabels" :value="ownerIndex" @change="onOwnerChange">
-              <view class="picker-box">{{ ownerName || '请选择' }} <text class="caret">⌄</text></view>
+              <view class="picker-box">
+                <text>{{ ownerName || '请选择' }}</text>
+                <view class="caret app-chevron down sm"></view>
+              </view>
             </picker>
             <view v-else class="locked-value">{{ ownerName || '待定' }}</view>
 
@@ -51,7 +57,7 @@
 
           <view v-if="AI_UI_ENABLED && (!meta || meta.schema === 'builtin')" class="vision-row">
             <button class="small-btn" :disabled="visionBusy || saving" @click="recognizeFile">
-              {{ visionBusy ? '识别中…' : '拍照 / 选 PDF 识别' }}
+              {{ visionBusy ? '识别中…' : '识别票据并预填' }}
             </button>
             <text class="vision-tip">识别只预填，保存前请核对票面</text>
           </view>
@@ -150,6 +156,7 @@ import { chooseInvoiceFile } from '../../../../utils/upload.js';
 import { displayName } from '../../../utils/displayName.js';
 import auth from '../../../../utils/auth.js';
 import { CATEGORIES, fieldsForCategory, slotsForCategory } from '../../../utils/expenseMeta.js';
+import StatusPill from '../../../../components/StatusPill.vue';
 
 const props = defineProps({
   mode: { type: String, default: 'create' },
@@ -444,4 +451,81 @@ initForm();
 .tip-warn { margin-top: 16rpx; background: #fef3c7; color: #92400e; border-radius: 12rpx; padding: 12rpx 16rpx; font-size: 22rpx; }
 .slot-note { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 20rpx; }
 .slot-chip { border: 1rpx dashed #cbd5e1; color: #64748b; border-radius: 9rpx; padding: 5rpx 10rpx; font-size: 21rpx; }
+
+/* v3 expense form sheet */
+.sheet-mask { background: rgba(23, 32, 51, 0.52); }
+.sheet {
+  max-height: 92vh;
+  border: 1rpx solid #e2e7ee;
+  border-bottom: 0;
+  border-radius: 20rpx 20rpx 0 0;
+  background: #ffffff;
+}
+.sheet-head { align-items: flex-start; padding: 24rpx 28rpx 16rpx; border-color: #edf0f4; }
+.sheet-head-copy { min-width: 0; flex: 1; }
+.sheet-title { color: #172033; font-size: 30rpx; }
+.sheet-subline { display: flex; align-items: center; gap: 9rpx; margin-top: 5rpx; }
+.sheet-sub { margin: 0; color: #687386; font-size: 20rpx; }
+.sheet-close {
+  width: 56rpx;
+  height: 56rpx;
+  flex: 0 0 56rpx;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f5;
+  color: #4f5a6c;
+  font-size: 30rpx;
+  line-height: 56rpx;
+}
+.sheet-close::after { border: 0; }
+.sheet-body { padding: 20rpx 28rpx calc(28rpx + env(safe-area-inset-bottom)); }
+.sheet-actions { gap: 12rpx; padding: 14rpx 28rpx calc(14rpx + env(safe-area-inset-bottom)); border-color: #edf0f4; }
+.sheet-btn { min-height: 78rpx; height: 78rpx; font-size: 25rpx; }
+.cat-pick { gap: 16rpx; }
+.hint-line { color: #687386; font-size: 21rpx; }
+.pick-chip {
+  min-height: 62rpx;
+  padding: 9rpx 17rpx;
+  border: 1rpx solid #dfe4eb;
+  border-radius: 10rpx;
+  background: #ffffff;
+  color: #4f5a6c;
+  font-size: 22rpx;
+}
+.pick-chip.on { border-color: #91ade8; background: #eaf0ff; color: #1f4eaa; }
+.context-box { padding: 18rpx; border-color: #e2e7ee; border-radius: 14rpx; background: #f6f8fb; }
+.context-title { color: #172033; font-size: 25rpx; }
+.context-tag { border-radius: 6rpx; background: #eef1f5; color: #586376; font-size: 18rpx; }
+.context-line { margin-top: 9rpx; color: #687386; font-size: 20rpx; }
+.picker-box { min-height: 76rpx; border-color: #dfe4eb; border-radius: 10rpx; background: #ffffff; font-size: 24rpx; }
+.locked-value { color: #172033; font-size: 24rpx; }
+.segment { border-radius: 10rpx; background: #e8ecf2; }
+.seg-item { padding: 9rpx 16rpx; border-radius: 8rpx; font-size: 21rpx; }
+.pay-tip { padding: 12rpx 15rpx; border-radius: 9rpx; border-color: #ead7bd; background: #fff8ec; color: #8a5b0a; font-size: 20rpx; }
+.vision-row { gap: 12rpx; margin-top: 16rpx; }
+.small-btn {
+  height: 66rpx;
+  min-height: 66rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  border: 1rpx solid #cde5dd;
+  border-radius: 10rpx;
+  background: #e8f4f0;
+  color: #126b58;
+  font-size: 21rpx;
+  line-height: 66rpx;
+}
+.vision-tip { color: #8a94a3; font-size: 19rpx; }
+.extra-chip { border-radius: 7rpx; background: #eef1f5; color: #4f5a6c; font-size: 18rpx; }
+.form-list { margin-top: 12rpx; }
+.field-row { padding: 13rpx 0; border-color: #edf0f4; }
+.field-label { color: #4f5a6c; font-size: 21rpx; font-weight: 650; }
+.field-input, .field-textarea { border-color: #e2e7ee; border-radius: 10rpx; background: #f6f8fb; color: #172033; font-size: 24rpx; }
+.field-input { height: 80rpx; }
+.field-textarea { min-height: 124rpx; }
+.scope-box { padding: 16rpx; border-color: #dfe4eb; border-radius: 12rpx; }
+.scope-hint { font-size: 20rpx; color: #687386; }
+.slot-chip { border-radius: 7rpx; border-color: #dfe4eb; color: #687386; font-size: 18rpx; }
 </style>

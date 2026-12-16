@@ -1,58 +1,106 @@
 <template>
   <view class="page-wrap">
-    <view class="toolbar">
-      <view class="seg">
-        <view class="seg-item" :class="{ on: showProjects }" @click="openProjects">采购项目</view>
-        <view class="seg-item" :class="{ on: !showProjects && scope === 'mine' }" @click="openRequests('mine')">我的申请</view>
-        <view v-if="canApproveAny" class="seg-item" :class="{ on: !showProjects && scope === 'approve' }" @click="openRequests('approve')">待我审批</view>
+    <view class="page-head">
+      <view class="head-copy">
+        <text class="eyebrow">物料采购</text>
+        <text class="page-title">申请、审批与采购留档</text>
+        <text class="page-desc">从物料清单到审批、发票和购买截图，按采购项目集中管理。</text>
       </view>
-      <view class="tool-btn" @click="openStats">📊 统计</view>
-      <view class="tool-btn" @click="exportXlsx">{{ exporting ? "导出中…" : "⬇ 导出" }}</view>
-      <view class="tool-btn primary" @click="openEvent">＋ 档案</view>
+    </view>
+
+    <view class="quick-actions">
+      <button class="quick-action primary" @click="goCreate">
+        <view class="quick-mark">申</view>
+        <view class="quick-copy">
+          <text class="quick-title">新建采购申请</text>
+          <text class="quick-note">填写物料、数量与预算</text>
+        </view>
+        <text class="quick-arrow app-chevron right"></text>
+      </button>
+      <button class="quick-action" @click="openEvent">
+        <view class="quick-mark neutral">档</view>
+        <view class="quick-copy">
+          <text class="quick-title">新建采购档案</text>
+          <text class="quick-note">建立比赛或项目归集入口</text>
+        </view>
+        <text class="quick-arrow app-chevron right"></text>
+      </button>
+    </view>
+
+    <view class="v3-segmented purchase-tabs">
+      <button class="v3-segment" :class="{ active: showProjects }" @click="openProjects">采购项目</button>
+      <button class="v3-segment" :class="{ active: !showProjects && scope === 'mine' }" @click="openRequests('mine')">我的申请</button>
+      <button v-if="canApproveAny" class="v3-segment" :class="{ active: !showProjects && scope === 'approve' }" @click="openRequests('approve')">待我审批</button>
+    </view>
+
+    <view class="utility-row">
+      <button class="mini-btn" @click="openStats">采购统计</button>
+      <button class="mini-btn" @click="exportXlsx">{{ exporting ? '导出中…' : '导出明细' }}</button>
+      <button class="mini-btn" @click="openEventList">档案管理</button>
     </view>
 
     <block v-if="showProjects">
-      <EmptyState v-if="!loading && !events.length" icon="🛒" text="暂无采购项目" btnText="创建采购项目" @action="openEvent" />
+      <SectionHeading title="采购项目" :note="`${events.length} 个可见档案`" tone="green" />
+      <EmptyState v-if="!loading && !events.length" text="暂无采购项目" btnText="创建采购项目" @action="openEvent" />
       <view v-for="e in events" :key="e.id" class="card purchase-project" @click="openProject(e)">
         <view class="pp-head">
-          <text class="pp-name ellipsis">{{ e.kind === '项目' ? '📁' : '🏆' }} {{ e.name }}</text>
-          <text class="tag" :class="e.status === 'open' ? 'tag-green' : 'tag-gray'">{{ e.status === 'open' ? '开放申请' : '已关闭' }}</text>
+          <view class="pp-title-wrap">
+            <view class="pp-mark">{{ e.kind === '项目' ? '项' : '赛' }}</view>
+            <view class="pp-title-copy">
+              <text class="pp-name ellipsis">{{ e.name }}</text>
+              <text class="pp-kind">{{ e.kind }}档案</text>
+            </view>
+          </view>
+          <StatusPill
+            :label="e.status === 'open' ? '开放申请' : '已关闭'"
+            :tone="e.status === 'open' ? 'green' : 'neutral'"
+            dot
+          />
         </view>
         <text class="pp-desc ellipsis-2">{{ e.description || '暂无项目说明' }}</text>
         <view class="pp-foot">
-          <text>{{ e.kind }}</text>
           <text v-if="e.myRole">我的身份：{{ e.myRole === 'teacher' ? '老师' : '负责人' }}</text>
-          <text v-if="e.canApprove" class="tag-blue">可审批</text>
-          <text class="pp-go">进入 ›</text>
+          <StatusPill v-if="e.canApprove" label="可审批" tone="orange" />
+          <view class="pp-go">
+            <text>进入</text>
+            <text class="app-chevron right sm"></text>
+          </view>
         </view>
       </view>
     </block>
     <block v-else>
-      <view class="sub-bar">
-        <scroll-view scroll-x class="chips" :show-scrollbar="false">
-          <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="changeStatus(s.key)">{{ s.label }}</view>
-        </scroll-view>
-        <view class="manage-entry" @click="openEventList">档案管理 ›</view>
-      </view>
+      <SectionHeading
+        :title="scope === 'approve' ? '待我审批' : '我的采购申请'"
+        :note="`${rows.length} 份申请`"
+        action="档案管理"
+        @action="openEventList"
+      />
+      <scroll-view scroll-x class="chips" :show-scrollbar="false">
+        <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="changeStatus(s.key)">{{ s.label }}</view>
+      </scroll-view>
 
-      <EmptyState v-if="!loading && !rows.length" icon="🛒" text="暂无采购申请" btnText="新建采购申请" @action="goCreate" />
+      <EmptyState v-if="!loading && !rows.length" text="暂无采购申请" btnText="新建采购申请" @action="goCreate" />
 
       <view v-for="r in rows" :key="r.id" class="card req" @click="openDetail(r)">
         <view class="r-head">
-          <text class="r-title ellipsis">{{ r.event_name }}</text>
-          <text class="tag" :class="statusCls(r.status)">{{ statusLabel(r.status) }}</text>
+          <view class="r-title-wrap">
+            <text class="r-id">申请 #{{ r.id }}</text>
+            <text class="r-title ellipsis">{{ r.event_name }}</text>
+          </view>
+          <StatusPill :label="statusLabel(r.status)" :tone="statusTone(r.status)" dot />
         </view>
         <view class="r-line">申请人：{{ r.applicant_name }} · {{ r.item_count }} 项物料</view>
         <view v-if="r.remark" class="r-line ellipsis">备注：{{ r.remark }}</view>
         <view v-if="r.status === 'rejected' && r.reject_reason" class="r-reject">驳回理由：{{ r.reject_reason }}</view>
         <view class="r-foot">
-          <text class="r-amount">¥{{ r.amount }}</text>
+          <view class="r-amount-wrap">
+            <text class="r-amount-label">申请金额</text>
+            <text class="r-amount">¥{{ amountText(r.amount) }}</text>
+          </view>
           <text class="r-time">{{ String(r.submit_time || r.update_time).slice(5, 16) }}</text>
         </view>
       </view>
     </block>
-
-    <view class="fab" @click="showProjects ? openEvent() : goCreate()">＋</view>
 
     <!-- 新建档案 -->
     <view v-if="eventOpen" class="modal-mask" @click="eventOpen = false">
@@ -75,7 +123,7 @@
       <view class="modal modal-lg" @click.stop>
         <view class="modal-title">采购档案（{{ events.length }}）</view>
         <scroll-view scroll-y class="modal-scroll">
-          <EmptyState v-if="!events.length" icon="📁" text="还没有档案，点右上角＋新建" />
+          <EmptyState v-if="!events.length" text="还没有采购档案" />
           <view v-for="e in events" :key="e.id" class="ev-row">
             <view class="ev-main" @click="openEventEdit(e)">
               <text class="ev-name ellipsis">{{ e.name }}</text>
@@ -128,7 +176,7 @@
             </view>
             <text v-if="!a.is_creator" class="mini-btn danger" @click="removeApprover(a)">移除</text>
           </view>
-          <EmptyState v-if="!approvers.length" icon="👤" text="暂无审批人" />
+          <EmptyState v-if="!approvers.length" text="暂无审批人" />
           <view class="ap-search">
             <input v-model="userQuery" class="modal-input" maxlength="20" placeholder="搜登录名/昵称/真名添加审批人" @confirm="searchUsers" />
             <button class="btn btn-ghost search-btn" @click="searchUsers">搜索</button>
@@ -155,22 +203,22 @@
         <scroll-view scroll-y class="modal-scroll" v-if="stats">
           <view class="st-grid">
             <view class="st-cell"><text class="st-num">{{ stats.total }}</text><text class="st-lbl">申请总数</text></view>
-            <view class="st-cell"><text class="st-num red">¥{{ stats.total_amount }}</text><text class="st-lbl">已通过金额</text></view>
+            <view class="st-cell"><text class="st-num red">¥{{ amountText(stats.total_amount) }}</text><text class="st-lbl">已通过金额</text></view>
           </view>
           <view class="st-section">按状态</view>
           <view v-for="(v, k) in stats.by_status" :key="k" class="st-line">
             <text>{{ statusLabel(k) }}</text>
-            <text>{{ v.count }} 单 · ¥{{ v.amount }}</text>
+            <text>{{ v.count }} 单 · ¥{{ amountText(v.amount) }}</text>
           </view>
           <view class="st-section">按档案（{{ stats.by_event.length }}）</view>
           <view v-for="g in stats.by_event" :key="g.event_id" class="st-line">
             <text class="ellipsis st-name">{{ g.name }}</text>
-            <text>{{ g.count }} 单 · 已批 ¥{{ g.approved_amount }}</text>
+            <text>{{ g.count }} 单 · 已批 ¥{{ amountText(g.approved_amount) }}</text>
           </view>
           <view v-if="!statsMine && stats.by_user.length" class="st-section">按申请人</view>
           <view v-for="g in stats.by_user" :key="g.user_id" class="st-line">
             <text class="ellipsis st-name">{{ g.name }}</text>
-            <text>{{ g.count }} 单 · ¥{{ g.approved_amount }}</text>
+            <text>{{ g.count }} 单 · ¥{{ amountText(g.approved_amount) }}</text>
           </view>
         </scroll-view>
         <view v-else class="loading-text">加载中…</view>
@@ -188,6 +236,8 @@ import { qs } from '../../../utils/request.js';
 import { toast, confirm, ensureLogin } from '../../../utils/guard.js';
 import { downloadAndOpen } from '../../utils/download.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const statuses = [
   { key: '', label: '全部' },
@@ -209,7 +259,11 @@ const kindIndex = ref(0);
 
 const canApproveAny = computed(() => events.value.some((e) => e.canApprove));
 function statusLabel(s) { return { pending: '待审批', approved: '已通过·待传票', invoiced: '已传发票', rejected: '已驳回' }[s] || s; }
-function statusCls(s) { return { pending: 'tag-amber', approved: 'tag-blue', invoiced: 'tag-green', rejected: 'tag-red' }[s] || 'tag-gray'; }
+function statusTone(s) { return { pending: 'orange', approved: 'blue', invoiced: 'green', rejected: 'red' }[s] || 'neutral'; }
+function amountText(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
+}
 
 async function loadEvents() { events.value = (await api.purchaseEvents()).events || []; }
 async function load() {
@@ -431,4 +485,99 @@ onShow(() => {
 .st-section { font-size: 25rpx; font-weight: 700; color: #334155; margin: 20rpx 4rpx 10rpx; }
 .st-line { display: flex; justify-content: space-between; gap: 16rpx; font-size: 24rpx; color: #475569; padding: 12rpx 6rpx; border-bottom: 1rpx solid #f8fafc; }
 .st-name { flex: 1; min-width: 0; }
+
+/* v3 purchase workspace */
+.page-head { padding: 10rpx 2rpx 18rpx; }
+.eyebrow { display: block; color: #126b58; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 40rpx; font-weight: 800; line-height: 1.25; }
+.page-desc { display: block; margin-top: 10rpx; color: #687386; font-size: 22rpx; line-height: 1.6; }
+.quick-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12rpx; }
+.quick-action {
+  min-height: 112rpx;
+  margin: 0;
+  padding: 16rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 15rpx;
+  background: #ffffff;
+  text-align: left;
+}
+.quick-action::after { border: 0; }
+.quick-action.primary { border-color: #cde5dd; background: #e8f4f0; }
+.quick-mark {
+  width: 46rpx;
+  height: 46rpx;
+  flex: 0 0 46rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10rpx;
+  background: #126b58;
+  color: #ffffff;
+  font-size: 19rpx;
+  font-weight: 800;
+}
+.quick-mark.neutral { background: #eef1f5; color: #586376; }
+.quick-copy { min-width: 0; flex: 1; }
+.quick-title { display: block; color: #172033; font-size: 22rpx; font-weight: 750; }
+.quick-note { display: block; margin-top: 4rpx; color: #687386; font-size: 17rpx; line-height: 1.4; }
+.quick-arrow { color: #8a94a3; font-size: 28rpx; }
+.purchase-tabs { margin: 14rpx 0 10rpx; }
+.purchase-tabs .v3-segment { min-height: 60rpx; padding: 0 8rpx; font-size: 21rpx; }
+.utility-row { display: flex; flex-wrap: wrap; gap: 8rpx; margin-bottom: 12rpx; }
+.utility-row .mini-btn { margin: 0; }
+.chips { width: 100%; margin-bottom: 12rpx; }
+.chip {
+  padding: 8rpx 19rpx;
+  margin-right: 9rpx;
+  border-color: #dfe4eb;
+  border-radius: 999rpx;
+  background: #ffffff;
+  color: #586376;
+  font-size: 21rpx;
+}
+.chip.on { border-color: #91ade8; background: #eaf0ff; color: #1f4eaa; }
+.purchase-project { gap: 10rpx; padding: 20rpx; }
+.pp-head { align-items: flex-start; }
+.pp-title-wrap { min-width: 0; flex: 1; display: flex; align-items: flex-start; gap: 11rpx; }
+.pp-mark {
+  width: 46rpx;
+  height: 46rpx;
+  flex: 0 0 46rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10rpx;
+  background: #e8f4f0;
+  color: #126b58;
+  font-size: 19rpx;
+  font-weight: 800;
+}
+.pp-title-copy { min-width: 0; flex: 1; }
+.pp-name { display: block; color: #172033; font-size: 26rpx; }
+.pp-kind { display: block; margin-top: 3rpx; color: #8a94a3; font-size: 18rpx; }
+.pp-desc { min-height: 0; color: #687386; font-size: 21rpx; }
+.pp-foot { margin-top: 2rpx; padding-top: 11rpx; border-top: 1rpx solid #edf0f4; color: #8a94a3; font-size: 19rpx; }
+.pp-go { display: inline-flex; align-items: center; gap: 5rpx; color: #244f9e; font-size: 20rpx; }
+.req .r-head { align-items: flex-start; }
+.r-title-wrap { min-width: 0; flex: 1; }
+.r-id { display: block; color: #8a94a3; font-size: 17rpx; }
+.r-title { display: block; margin-top: 3rpx; color: #172033; font-size: 26rpx; }
+.r-line { margin-top: 7rpx; color: #687386; font-size: 21rpx; }
+.r-reject { margin-top: 9rpx; border-radius: 8rpx; background: #fdecea; color: #a33a35; font-size: 20rpx; }
+.r-foot { margin-top: 12rpx; padding-top: 11rpx; border-top: 1rpx solid #edf0f4; }
+.r-amount-wrap { display: flex; flex-direction: column; gap: 2rpx; }
+.r-amount-label { color: #8a94a3; font-size: 17rpx; }
+.r-amount { color: #172033; font-size: 30rpx; }
+.r-time { color: #8a94a3; font-size: 19rpx; }
+.mini-btn { margin: 0; }
+.modal { border: 1rpx solid #e2e7ee; border-radius: 18rpx; }
+.modal-title { text-align: left; font-size: 28rpx; }
+.modal-input, .modal-textarea { border-color: #e2e7ee; border-radius: 10rpx; background: #f6f8fb; font-size: 24rpx; }
+.mini-tag { border-radius: 6rpx; font-size: 17rpx; }
+.st-cell { border: 1rpx solid #e2e7ee; border-radius: 12rpx; background: #ffffff; }
+.st-num { color: #172033; font-size: 29rpx; }
+.st-num.red { color: #a33a35; }
 </style>

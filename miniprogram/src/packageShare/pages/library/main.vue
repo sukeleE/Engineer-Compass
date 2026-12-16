@@ -1,24 +1,39 @@
 <template>
   <view class="page-wrap">
+    <view class="page-head">
+      <view class="head-copy">
+        <text class="eyebrow">个人资源库</text>
+        <text class="page-title">资料集中存放与分享</text>
+        <text class="page-desc">上传学习资料、项目文件或图片，之后可直接分享或在帖子中引用。</text>
+      </view>
+      <button v-if="loggedIn" class="btn btn-primary upload-btn" :disabled="uploading" @click="chooseAndUpload">{{ uploading ? '上传中…' : '上传文件' }}</button>
+    </view>
+
     <view v-if="loggedIn" class="card quota-card">
       <view class="q-head">
-        <text class="q-title">个人资源库</text>
-        <button class="btn btn-primary btn-sm upload-btn" :disabled="uploading" @click="chooseAndUpload">{{ uploading ? '上传中…' : '＋ 上传文件' }}</button>
+        <view>
+          <text class="q-title">容量与文件数</text>
+          <text class="q-desc">单次上传最大 128 MB</text>
+        </view>
+        <StatusPill :label="`${total} 个文件`" tone="blue" />
       </view>
       <view class="bar"><view class="bar-in" :style="{ width: quotaPercent + '%' }"></view></view>
       <view class="q-meta">已用 {{ sizeText(used) }} / {{ sizeText(quota) }}（{{ quotaPercent }}%）· 共 {{ total }} 个文件</view>
     </view>
 
-    <EmptyState v-if="!loggedIn" icon="🔐" text="登录后可查看个人资源库" btn-text="去登录" @action="goLogin" />
-    <EmptyState v-else-if="!loading && !list.length" icon="🗄" text="资源库还是空的，上传文件可生成分享链接或在发布帖子时引用" />
+    <EmptyState v-if="!loggedIn" text="登录后可查看个人资源库" btn-text="去登录" @action="goLogin" />
+    <EmptyState v-else-if="!loading && !list.length" text="资源库还是空的，上传文件可生成分享链接或在发布帖子时引用" />
 
     <view v-for="f in list" :key="f.id" class="card file-row" @click="openFile(f)">
       <text class="file-icon">{{ iconOf(f) }}</text>
       <view class="file-main">
         <text class="file-name ellipsis">{{ f.file_name }}</text>
-        <text class="file-size">{{ sizeText(f.file_size) }} · {{ String(f.create_time).slice(5, 16) }}<text v-if="f.shared" class="shared-tag">已分享</text></text>
+        <view class="file-meta">
+          <text class="file-size">{{ sizeText(f.file_size) }} · {{ String(f.create_time).slice(5, 16) }}</text>
+          <StatusPill v-if="f.shared" label="已分享" tone="green" />
+        </view>
       </view>
-      <text class="file-open" @click.stop="fileActions(f)">管理</text>
+      <button class="mini-btn" @click.stop="fileActions(f)">管理</button>
     </view>
 
     <LoadMore v-if="list.length" :loading="loading" :finished="finished" @more="loadMore" />
@@ -35,6 +50,7 @@ import { uploadFile, chooseImage } from '../../../utils/upload.js';
 import { previewFile, absoluteUrl } from '../../../utils/preview.js';
 import EmptyState from '../../../components/EmptyState.vue';
 import LoadMore from '../../../components/LoadMore.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const list = ref([]);
 const loading = ref(false);
@@ -59,14 +75,14 @@ function sizeText(n) {
 function iconOf(f) {
   const name = String(f.file_name || '').toLowerCase();
   const mime = String(f.file_type || '');
-  if (mime.indexOf('image/') === 0 || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)) return '🖼';
-  if (/\.pdf$/.test(name)) return '📕';
-  if (/\.(docx?|wps)$/.test(name)) return '📘';
-  if (/\.(xlsx?|csv|et)$/.test(name)) return '📗';
-  if (/\.(pptx?|dps)$/.test(name)) return '📙';
-  if (/\.(zip|rar|7z|tar|gz)$/.test(name)) return '🗜';
-  if (/\.(mp4|mov|avi|mkv|mp3|wav|flac)$/.test(name)) return '🎬';
-  return '📄';
+  if (mime.indexOf('image/') === 0 || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)) return 'IMG';
+  if (/\.pdf$/.test(name)) return 'PDF';
+  if (/\.(docx?|wps)$/.test(name)) return 'DOC';
+  if (/\.(xlsx?|csv|et)$/.test(name)) return 'XLS';
+  if (/\.(pptx?|dps)$/.test(name)) return 'PPT';
+  if (/\.(zip|rar|7z|tar|gz)$/.test(name)) return 'ZIP';
+  if (/\.(mp4|mov|avi|mkv|mp3|wav|flac)$/.test(name)) return 'MED';
+  return 'FILE';
 }
 
 async function load(reset) {
@@ -176,4 +192,38 @@ onShow(() => { if (isLoggedIn()) load(true); });
 .file-size { font-size: 22rpx; color: #94a3b8; }
 .shared-tag { display: inline-block; background: #ecfdf5; color: #059669; font-size: 20rpx; border-radius: 8rpx; padding: 2rpx 12rpx; margin-left: 10rpx; }
 .file-open { flex: none; font-size: 24rpx; color: #2563eb; background: #eff6ff; border-radius: 24rpx; padding: 8rpx 22rpx; }
+
+/* v3 resource library */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18rpx; padding: 10rpx 2rpx 18rpx; }
+.head-copy { min-width: 0; flex: 1; }
+.eyebrow { display: block; color: #244f9e; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 38rpx; font-weight: 800; line-height: 1.28; }
+.page-desc { display: block; margin-top: 9rpx; color: #687386; font-size: 21rpx; line-height: 1.6; }
+.upload-btn { width: 154rpx; height: 68rpx; min-height: 68rpx; flex: 0 0 154rpx; margin: 0; font-size: 21rpx; }
+.quota-card { padding: 18rpx 20rpx; }
+.q-head { align-items: flex-start; margin-bottom: 14rpx; }
+.q-title { display: block; color: #172033; font-size: 24rpx; }
+.q-desc { display: block; margin-top: 4rpx; color: #8a94a3; font-size: 18rpx; }
+.bar { height: 10rpx; border-radius: 999rpx; background: #edf0f4; }
+.bar-in { border-radius: 999rpx; background: #2e63c8; }
+.q-meta { margin-top: 9rpx; color: #687386; font-size: 19rpx; }
+.file-row { gap: 12rpx; padding: 15rpx 16rpx; }
+.file-icon {
+  min-width: 48rpx;
+  height: 40rpx;
+  flex: 0 0 48rpx;
+  padding: 0 6rpx;
+  border-radius: 6rpx;
+  background: #eaf0ff;
+  color: #244f9e;
+  font-size: 15rpx;
+  font-weight: 750;
+  line-height: 40rpx;
+  text-align: center;
+}
+.file-main { gap: 5rpx; }
+.file-name { color: #172033; font-size: 21rpx; }
+.file-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx; }
+.file-size { margin: 0; color: #8a94a3; font-size: 17rpx; }
+.file-row .mini-btn { flex: 0 0 auto; margin: 0; }
 </style>

@@ -6,7 +6,7 @@
         <text class="nb-title ellipsis">{{ notice.pinned ? '【置顶】' : '' }}{{ notice.title }}</text>
         <text class="nb-desc ellipsis">{{ notice.content }}</text>
       </view>
-      <text class="nb-arrow">›</text>
+      <text class="nb-arrow app-chevron right lg"></text>
       <text class="nb-close" @click.stop="dismissNotice">✕</text>
     </view>
 

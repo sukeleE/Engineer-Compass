@@ -10,7 +10,7 @@ export const normAtts = (a) => {
 
 <script setup>
 // 附件渲染：图片全屏预览、音视频内联播放、Word/Excel 弹窗预览、其他文件下载
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { openImage } from '../../utils/imageViewer.js';
 import OfficePreview, { officePreviewType } from '../common/OfficePreview.vue';
@@ -23,16 +23,70 @@ const props = defineProps({
 });
 const remoteAtts = ref(null);
 const fetching = ref(false);
+const blobUrls = ref({});
+let blobGeneration = 0;
 const atts = computed(() => remoteAtts.value || normAtts(props.attachments));
 const imageEntries = computed(() =>
   atts.value.map((att, index) => ({ att, index })).filter((x) => is(x.att, 'image/')));
-watch(() => [props.logId, props.attachments], () => { remoteAtts.value = null; });
 
 // 条目两种形态：base64 内嵌（data）/ 引用型公开分享链接（url，我的资源引用）
 const src = (a) => (a.data ? `data:${a.mime || 'application/octet-stream'};base64,${a.data}` : a.url || '');
 const is = (a, prefix) => (a.mime || '').startsWith(prefix);
 const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B');
 const hasPayload = (a) => !!src(a);
+const isAuthedApiUrl = (url) => String(url || '').startsWith('/api/');
+
+function clearBlobUrls() {
+  blobGeneration += 1;
+  Object.values(blobUrls.value).forEach((url) => {
+    try { URL.revokeObjectURL(url); } catch { /* 已失效 */ }
+  });
+  blobUrls.value = {};
+}
+
+async function ensureBlobUrl(a) {
+  const url = String(a?.url || '');
+  if (!url || !isAuthedApiUrl(url)) return src(a);
+  if (blobUrls.value[url]) return blobUrls.value[url];
+  const generation = blobGeneration;
+  const token = localStorage.getItem('ec_token');
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(`读取失败（${res.status}）`);
+  const blobUrl = URL.createObjectURL(await res.blob());
+  if (generation !== blobGeneration) {
+    URL.revokeObjectURL(blobUrl);
+    throw new Error('附件列表已更新');
+  }
+  blobUrls.value = { ...blobUrls.value, [url]: blobUrl };
+  return blobUrl;
+}
+
+function displaySrc(a) {
+  if (!a) return '';
+  if (a.data) return src(a);
+  const url = String(a.url || '');
+  return isAuthedApiUrl(url) ? (blobUrls.value[url] || '') : url;
+}
+
+async function preloadImageUrls(list) {
+  const jobs = normAtts(list)
+    .filter((a) => is(a, 'image/') && isAuthedApiUrl(a.url))
+    .map((a) => ensureBlobUrl(a).catch(() => ''));
+  if (jobs.length) await Promise.all(jobs);
+}
+
+watch(() => [props.logId, props.attachments], () => {
+  remoteAtts.value = null;
+  clearBlobUrls();
+  preloadImageUrls(props.attachments);
+}, { immediate: true });
+watch(remoteAtts, (list) => {
+  if (list) preloadImageUrls(list);
+});
+onBeforeUnmount(clearBlobUrls);
+
 async function ensureFullAttachments() {
   if (remoteAtts.value) return remoteAtts.value;
   if (!props.teamId || !props.logId) return atts.value;
@@ -56,23 +110,38 @@ async function openImageAtt(entry) {
   let att = entry.att;
   if (!hasPayload(att)) att = fullAtt(await ensureFullAttachments(), entry.index, att);
   if (!hasPayload(att)) return ElMessage.warning('图片附件内容加载失败');
-  openImage(src(att), att.name);
+  try {
+    const imageUrl = await ensureBlobUrl(att);
+    if (!imageUrl) return ElMessage.warning('图片附件内容加载失败');
+    openImage(imageUrl, att.name);
+  } catch (e) {
+    ElMessage.error(e.message || '图片加载失败');
+  }
 }
 async function openFileAtt(att, index) {
   let full = att;
   if (!hasPayload(full)) full = fullAtt(await ensureFullAttachments(), index, full);
   if (!hasPayload(full)) return ElMessage.warning('附件内容加载失败');
   if (canPreviewOfficeAtt(full)) return openOfficeAtt(full);
-  if (full.url && !full.data) {
+  if (full.url && !full.data && !isAuthedApiUrl(full.url)) {
     window.open(full.url, '_blank', 'noopener');
     return;
   }
-  const a = document.createElement('a');
-  a.href = src(full);
-  a.download = full.name || '附件';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  try {
+    const href = await ensureBlobUrl(full);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = full.name || '附件';
+    if (isAuthedApiUrl(full.url)) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+    }
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    ElMessage.error(e.message || '附件下载失败');
+  }
 }
 
 const officeDlg = ref(false);
@@ -95,7 +164,10 @@ async function openOfficeAtt(a) {
   officeLoading.value = true;
   officeDlg.value = true;
   try {
-    const res = await fetch(src(a));
+    const token = localStorage.getItem('ec_token');
+    const res = await fetch(src(a), {
+      headers: isAuthedApiUrl(a.url) && token ? { Authorization: `Bearer ${token}` } : {},
+    });
     if (!res.ok) throw new Error(`读取失败（${res.status}）`);
     const b = await res.blob();
     officeBlob.value = a.mime ? new Blob([b], { type: a.mime }) : b;
@@ -119,9 +191,9 @@ function resetOfficeAtt() {
     <!-- 图片：缩略图网格，点击全屏预览 -->
     <div v-if="imageEntries.length" class="att-imgs">
       <div v-for="entry in imageEntries" :key="entry.index" class="att-thumb"
-        :class="{ 'is-lazy': !hasPayload(entry.att) }"
+        :class="{ 'is-lazy': !displaySrc(entry.att) }"
         @click="openImageAtt(entry)" title="点击预览 / 下载">
-        <img v-if="hasPayload(entry.att)" :src="src(entry.att)" :alt="entry.att.name" loading="lazy" />
+        <img v-if="displaySrc(entry.att)" :src="displaySrc(entry.att)" :alt="entry.att.name" loading="lazy" />
         <span v-else class="att-lazy"><b>图片附件</b><em>{{ entry.att.name }}</em></span>
         <span class="att-zoom">🔍</span>
       </div>

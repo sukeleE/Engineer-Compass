@@ -159,7 +159,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { AI_UI_ENABLED } from '../utils/features.js';
 import { api } from '../utils/api.js';
 import { isLoggedIn } from '../utils/auth.js';
@@ -214,6 +214,13 @@ async function refreshUnread() {
     unread.value = (cnt.total || 0) + countUnreadAnnouncements(anns);
   } catch { /* 静默 */ }
 }
+
+function onUnreadNotice(total) {
+  unread.value = Number(total) || 0;
+}
+
+onMounted(() => uni.$on('notification:unread', onUnreadNotice));
+onUnmounted(() => uni.$off('notification:unread', onUnreadNotice));
 
 function toggle() {
   open.value = !open.value;

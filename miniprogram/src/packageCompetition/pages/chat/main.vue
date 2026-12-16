@@ -2,9 +2,15 @@
   <view v-if="AI_UI_ENABLED" class="chat-page">
     <scroll-view class="msg-list" scroll-y :scroll-into-view="anchor" :scroll-with-animation="true">
       <view id="msg-top" class="welcome card">
-        <view class="welcome-title">🤖 AI 竞赛助手</view>
+        <view class="welcome-head">
+          <view class="assistant-mark">AI</view>
+          <view>
+            <view class="welcome-title">AI 竞赛助手</view>
+            <view class="welcome-context">{{ compName || '工科竞赛' }}</view>
+          </view>
+        </view>
         <view class="welcome-text">
-          当前可结合【{{ compName || '工科竞赛' }}】的赛制、时间与技术栈回答问题。
+          可结合当前竞赛的赛制、时间与技术栈回答问题。
           可问：比赛难度、需要什么硬件、组队建议、备赛资料、时间冲突怎么安排。
         </view>
       </view>
@@ -58,7 +64,7 @@ async function send() {
     const res = await api.aiChat(question, compId.value, compName.value);
     messages.value.push({ role: 'assistant', content: res.answer || '（未返回有效内容）' });
   } catch (e) {
-    messages.value.push({ role: 'assistant', content: `⚠️ ${e.message || '回答失败，请稍后重试'}` });
+    messages.value.push({ role: 'assistant', content: `回答失败：${e.message || '请稍后重试'}` });
   } finally {
     sending.value = false;
     await scrollBottom();
@@ -84,42 +90,58 @@ onLoad((options) => {
 </script>
 
 <style lang="scss" scoped>
-.chat-page { display: flex; flex-direction: column; height: 100vh; background: #f8fafc; }
-.msg-list { flex: 1; height: 0; padding: 24rpx; box-sizing: border-box; }
-.welcome { margin-bottom: 24rpx; }
-.welcome-title { font-size: 30rpx; font-weight: 700; color: #1e293b; margin-bottom: 10rpx; }
-.welcome-text { font-size: 25rpx; color: #64748b; line-height: 1.7; }
+.chat-page { display: flex; flex-direction: column; height: 100vh; background: #f4f6f9; }
+.msg-list { flex: 1; height: 0; padding: 18rpx 20rpx; box-sizing: border-box; }
+.welcome { margin-bottom: 16rpx; padding: 18rpx; }
+.welcome-head { display: flex; align-items: center; gap: 11rpx; }
+.assistant-mark {
+  width: 50rpx;
+  height: 50rpx;
+  flex: 0 0 50rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 17rpx;
+  font-weight: 800;
+}
+.welcome-title { color: #172033; font-size: 25rpx; font-weight: 800; }
+.welcome-context { margin-top: 2rpx; color: #8a94a3; font-size: 17rpx; }
+.welcome-text { margin-top: 12rpx; color: #687386; font-size: 21rpx; line-height: 1.65; }
 
-.msg-row { display: flex; margin-bottom: 22rpx; }
+.msg-row { display: flex; margin-bottom: 14rpx; }
 .msg-row.user { justify-content: flex-end; }
 .bubble {
-  max-width: 78%;
-  padding: 20rpx 24rpx;
-  border-radius: 20rpx;
-  font-size: 27rpx;
+  max-width: 82%;
+  padding: 14rpx 17rpx;
+  border-radius: 14rpx;
+  font-size: 22rpx;
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
 }
-.msg-row.assistant .bubble { background: #fff; border: 1rpx solid #e2e8f0; color: #1e293b; border-top-left-radius: 6rpx; }
-.msg-row.user .bubble { background: #2563eb; color: #fff; border-top-right-radius: 6rpx; }
-.typing { color: #94a3b8; }
+.msg-row.assistant .bubble { background: #ffffff; border: 1rpx solid #e2e7ee; color: #303a4b; border-top-left-radius: 5rpx; }
+.msg-row.user .bubble { background: #2e63c8; color: #ffffff; border-top-right-radius: 5rpx; }
+.typing { color: #8a94a3; }
 
 .input-bar {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  gap: 10rpx;
+  padding: 11rpx 16rpx calc(11rpx + env(safe-area-inset-bottom));
   background: #fff;
-  border-top: 1rpx solid #e2e8f0;
+  border-top: 1rpx solid #e2e7ee;
 }
 .msg-input {
   flex: 1;
-  height: 76rpx;
-  background: #f1f5f9;
-  border-radius: 38rpx;
-  padding: 0 28rpx;
-  font-size: 27rpx;
+  height: 66rpx;
+  background: #f6f8fb;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 10rpx;
+  padding: 0 17rpx;
+  font-size: 22rpx;
 }
-.send-btn { width: 150rpx; height: 76rpx; font-size: 27rpx; padding: 0; }
+.send-btn { width: 108rpx; height: 66rpx; min-height: 66rpx; font-size: 21rpx; padding: 0; }
 </style>

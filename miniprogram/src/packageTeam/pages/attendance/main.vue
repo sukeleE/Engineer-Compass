@@ -1,5 +1,6 @@
 <template>
-  <view class="page-wrap" v-if="data">
+  <view class="page-wrap team-level-page" v-if="data">
+    <TeamContextBar :team-id="id" :module-label="isManageConsole ? '考勤管理' : '我的考勤'" />
     <view class="card policy-card">
       <view class="p-head">
         <text class="p-name">{{ data.policy.name || '考勤规则' }}</text>
@@ -9,15 +10,19 @@
       <view class="p-line">考勤时段：{{ data.policy.slots.length }} 个（{{ slotText }}）</view>
       <view class="p-line">请假模式：{{ data.policy.leave_mode === 'register' ? '仅登记（自动通过）' : '需负责人审批' }}</view>
       <view v-if="data.policy.start_date || data.policy.end_date" class="p-line">生效期：{{ data.policy.start_date || '不限' }} 至 {{ data.policy.end_date || '不限' }}</view>
-      <view v-if="!data.in_scope" class="p-warn">⚠️ 你不在当前考勤范围内，仅可查看，不能打卡</view>
+      <view v-if="!data.in_scope" class="p-warn">你不在当前考勤范围内，仅可查看，不能打卡</view>
     </view>
 
-    <Tabs v-model="tab" :tabs="tabs" />
+    <view v-if="isManageConsole" class="manage-console-head">
+      <text class="manage-console-kicker">负责人控制台</text>
+      <text class="manage-console-title">审批、看板、统计与规则</text>
+    </view>
+    <Tabs v-if="!isManageConsole" v-model="tab" :tabs="tabs" />
 
     <!-- 今日打卡 -->
-    <block v-if="tab === 'today'">
+    <block v-if="!isManageConsole && tab === 'today'">
       <view v-if="!data.policy.active" class="card hint-card">考勤规则尚未启用，请等待负责人配置</view>
-      <view v-else-if="!data.today_working" class="card hint-card">😴 今天不是考勤工作日，好好休息</view>
+      <view v-else-if="!data.today_working" class="card hint-card">今天不是考勤工作日，好好休息</view>
       <template v-else>
         <view v-for="c in data.today" :key="c.slot_id" class="card slot-card">
           <view class="s-head">
@@ -27,19 +32,19 @@
             </view>
             <text class="tag" :class="cellMeta(c.status).cls">{{ cellMeta(c.status).label }}</text>
           </view>
-          <view v-if="c.record" class="s-record">✅ {{ hm(c.record.checkin_time) }} · {{ sourceLabel(c.record.source) }}</view>
-          <view v-else-if="c.leave" class="s-record">📋 {{ c.leave.leave_type }}（{{ c.leave.status === 'approved' ? '已批准' : '待审批' }}）</view>
+          <view v-if="c.record" class="s-record">{{ hm(c.record.checkin_time) }} · {{ sourceLabel(c.record.source) }}</view>
+          <view v-else-if="c.leave" class="s-record">{{ c.leave.leave_type }}（{{ c.leave.status === 'approved' ? '已批准' : '待审批' }}）</view>
           <view v-if="c.status === 'can_checkin' && data.in_scope" class="s-ops">
             <button class="btn btn-primary btn-sm" @click="checkin(c)">立即打卡</button>
           </view>
           <view v-else-if="c.status === 'absent'" class="s-record miss">该时段已缺勤，可联系考勤负责人补卡</view>
         </view>
-        <button v-if="data.in_scope" class="btn btn-ghost btn-block" @click="openRedeem">🔑 签到码打卡</button>
+        <button v-if="data.in_scope" class="btn btn-ghost btn-block" @click="openRedeem">签到码打卡</button>
       </template>
     </block>
 
     <!-- 近 14 天 -->
-    <block v-else-if="tab === 'recent'">
+    <block v-else-if="!isManageConsole && tab === 'recent'">
       <view v-for="d in data.recent" :key="d.date" class="card day-card">
         <view class="d-head">
           <text class="d-date">{{ d.date.slice(5) }} {{ weekDay(d.date) }}</text>
@@ -52,7 +57,7 @@
     </block>
 
     <!-- 请假 -->
-    <block v-else-if="tab === 'leave'">
+    <block v-else-if="!isManageConsole && tab === 'leave'">
       <button class="btn btn-primary btn-block" @click="openLeaveForm">＋ 发起请假</button>
 
       <template v-if="data.makeups && data.makeups.length">
@@ -90,7 +95,7 @@
     </block>
 
     <!-- 管理（考勤负责人） -->
-    <block v-else-if="tab === 'manage'">
+    <block v-else-if="isManageConsole">
       <view class="seg">
         <view v-for="s in mSegs" :key="s.key" class="seg-item" :class="{ on: mtab === s.key }" @click="switchManage(s.key)">{{ s.label }}</view>
       </view>
@@ -128,9 +133,9 @@
         </view>
       </block>
 
-      <block v-else>
+      <block v-else-if="mtab === 'board'">
         <picker mode="date" :value="boardDate" @change="onBoardDate">
-          <view class="card picker-like board-picker">📅 {{ boardDate }}（点击切换日期）</view>
+          <view class="card picker-like board-picker">{{ boardDate }}（点击切换日期）</view>
         </picker>
         <view v-if="board && !board.working" class="card hint-card">当天不是考勤工作日</view>
         <template v-else-if="board">
@@ -149,11 +154,10 @@
           </view>
         </template>
       </block>
-    </block>
 
       <block v-else-if="mtab === 'stats'">
         <picker mode="date" fields="month" :value="statsMonth" @change="onStatsMonth">
-          <view class="card picker-like board-picker">📅 {{ statsMonth }}（点击切换月份）</view>
+          <view class="card picker-like board-picker">{{ statsMonth }}（点击切换月份）</view>
         </picker>
         <EmptyState v-if="stats && !stats.rows.length" icon="📊" text="考勤范围内暂无成员" />
         <view v-for="r in (stats ? stats.rows : [])" :key="r.user_id" class="card stat-row">
@@ -213,6 +217,7 @@
           <button class="btn btn-primary btn-block" :disabled="settingBusy" @click="saveSettings">{{ settingBusy ? '保存中…' : '保存考勤规则' }}</button>
         </view>
       </block>
+    </block>
     <!-- 签到码打卡弹窗 -->
     <view v-if="redeemOpen" class="modal-mask" @click="redeemOpen = false">
       <view class="modal" @click.stop>
@@ -321,10 +326,13 @@ import { confirm, toast } from '../../../utils/guard.js';
 import { requestSubscribe } from '../../../utils/subscribe.js';
 import Tabs from '../../../components/Tabs.vue';
 import EmptyState from '../../../components/EmptyState.vue';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 
 const id = ref(null);
 const data = ref(null);
 const tab = ref('today');
+const isManageConsole = ref(false);
+let requestedManageTab = '';
 const leaveTypes = ['事假', '病假', '公假', '调休', '其他'];
 
 const CELL_META = {
@@ -365,13 +373,30 @@ function slot(sid) { return (data.value.policy.slots || []).find((x) => String(x
 function slotName(sid) { const s = slot(sid); return s ? s.name : '指定时段'; }
 function slotTime(sid) { const s = slot(sid); return s ? s.start + ' ~ ' + s.end : ''; }
 
-const tabs = computed(() => {
-  const base = [{ key: 'today', label: '今日打卡' }, { key: 'recent', label: '近14天' }, { key: 'leave', label: '请假' }];
-  if (data.value && data.value.is_manager) base.push({ key: 'manage', label: '管理' });
-  return base;
-});
+const tabs = [
+  { key: 'today', label: '今日打卡' },
+  { key: 'recent', label: '近14天' },
+  { key: 'leave', label: '请假' },
+];
 
-async function load() { data.value = await api.attendanceMy(id.value); }
+async function load() {
+  data.value = await api.attendanceMy(id.value);
+  if (isManageConsole.value) {
+    if (!data.value.is_manager) {
+      isManageConsole.value = false;
+      tab.value = 'today';
+      uni.setNavigationBarTitle({ title: '我的考勤' });
+      toast('暂无考勤管理权限');
+      return;
+    }
+    tab.value = 'manage';
+    if (requestedManageTab) {
+      const next = requestedManageTab;
+      requestedManageTab = '';
+      switchManage(next);
+    }
+  }
+}
 
 // ============ 打卡 ============
 async function checkin(c) {
@@ -616,7 +641,18 @@ async function submitProxy() {
   }
 }
 
-onLoad((o) => { id.value = Number(o.id); });
+onLoad((o) => {
+  id.value = Number(o.id);
+  isManageConsole.value = o.mode === 'manage';
+  if (isManageConsole.value) {
+    tab.value = 'manage';
+    requestedManageTab = ['code', 'approve', 'board', 'stats', 'setting'].includes(o.tab) ? o.tab : 'board';
+    uni.setNavigationBarTitle({ title: '考勤管理' });
+  } else {
+    tab.value = ['today', 'recent', 'leave'].includes(o.tab) ? o.tab : 'today';
+    uni.setNavigationBarTitle({ title: '我的考勤' });
+  }
+});
 onShow(() => { if (id.value) load(); });
 </script>
 
@@ -681,4 +717,7 @@ onShow(() => { if (id.value) load(); });
 .stat-name { font-size: 28rpx; font-weight: 700; color: #1e293b; display: block; margin-bottom: 12rpx; }
 .stat-cells { display: flex; gap: 10rpx; flex-wrap: wrap; }
 .stat-rate { font-size: 23rpx; color: #2563eb; margin-top: 12rpx; font-weight: 600; }
+.manage-console-head { display: flex; flex-direction: column; gap: 4rpx; margin: 4rpx 0 14rpx; padding: 18rpx 20rpx; border-radius: 12rpx; background: #172033; color: #ffffff; }
+.manage-console-kicker { color: rgba(255,255,255,.56); font-size: 17rpx; }
+.manage-console-title { font-size: 25rpx; font-weight: 750; }
 </style>

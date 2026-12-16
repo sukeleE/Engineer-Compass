@@ -1,9 +1,22 @@
 <template>
   <view class="page-wrap">
+    <view class="page-head">
+      <text class="eyebrow">学习笔记</text>
+      <text class="page-title">按月记录学习状态</text>
+      <text class="page-desc">按日期记录学习内容、困难与进度，形成连续复盘。</text>
+    </view>
+
     <view class="card cal-head">
-      <text class="nav" @click="shift(-1)">‹</text>
-      <text class="ym">{{ year }} 年 {{ month + 1 }} 月</text>
-      <text class="nav" @click="shift(1)">›</text>
+      <button class="nav" @click="shift(-1)">
+        <text class="app-chevron left"></text>
+      </button>
+      <view class="month-copy">
+        <text class="ym">{{ year }} 年 {{ month + 1 }} 月</text>
+        <text class="month-note">{{ rows.length }} 篇学习笔记</text>
+      </view>
+      <button class="nav" @click="shift(1)">
+        <text class="app-chevron right"></text>
+      </button>
     </view>
 
     <view class="card cal">
@@ -22,11 +35,12 @@
       <text v-for="s in statusList" :key="s.key" class="legend-item"><text class="dot" :class="s.key"></text>{{ s.label }}</text>
     </view>
 
-    <view class="section-title">本月笔记（{{ rows.length }}）</view>
+    <SectionHeading title="本月笔记" :note="`${rows.length} 篇`" tone="orange" />
+    <EmptyState v-if="!rows.length" text="本月还没有学习笔记，点击日历中的日期开始记录" />
     <view v-for="r in rows" :key="r.id" class="card note-row" @click="open(r.note_date)">
       <view class="note-top">
         <text class="note-date">{{ r.note_date }}</text>
-        <text class="tag" :class="statusCls(r.status)">{{ statusLabel(r.status) }}</text>
+        <StatusPill :label="statusLabel(r.status)" :tone="statusTone(r.status)" />
       </view>
       <view class="note-content ellipsis-2">{{ strip(r.content) || '（无文字内容）' }}</view>
     </view>
@@ -38,6 +52,9 @@ import { ref, computed } from 'vue';
 import { onShow, onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { ensureLogin } from '../../../utils/guard.js';
+import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const weeks = ['日', '一', '二', '三', '四', '五', '六'];
 const statusList = [
@@ -82,9 +99,7 @@ function open(date) {
   uni.navigateTo({ url: '/packagePlan/pages/notes/edit?date=' + date });
 }
 function statusLabel(s) { return statusList.find((x) => x.key === s)?.label || '未评价'; }
-function statusCls(s) {
-  return { good: 'tag-green', hard: 'tag-red', slow: 'tag-amber', none: 'tag-gray' }[s] || 'tag-gray';
-}
+function statusTone(s) { return { good: 'green', hard: 'red', slow: 'orange', none: 'neutral' }[s] || 'neutral'; }
 function strip(html) {
   return String(html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
 }
@@ -121,4 +136,37 @@ onShow(load);
 .note-top { display: flex; justify-content: space-between; align-items: center; }
 .note-date { font-weight: 700; color: #1e293b; font-size: 27rpx; }
 .note-content { margin-top: 10rpx; font-size: 25rpx; color: #64748b; }
+
+/* v3 learning notes */
+.page-head { padding: 10rpx 2rpx 18rpx; }
+.eyebrow { display: block; color: #9d551c; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 38rpx; font-weight: 800; line-height: 1.28; }
+.page-desc { display: block; margin-top: 9rpx; color: #687386; font-size: 21rpx; line-height: 1.6; }
+.cal-head { padding: 15rpx 14rpx; }
+.month-copy { flex: 1; text-align: center; }
+.ym { display: block; color: #172033; font-size: 24rpx; }
+.month-note { display: block; margin-top: 3rpx; color: #8a94a3; font-size: 17rpx; }
+.nav {
+  width: 58rpx;
+  height: 58rpx;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9rpx;
+  background: #f6f8fb;
+  color: #244f9e;
+  font-size: 34rpx;
+  line-height: 58rpx;
+}
+.nav::after { border: 0; }
+.cal { padding: 12rpx 10rpx 14rpx; }
+.week { color: #8a94a3; font-size: 18rpx; }
+.cell { height: 80rpx; }
+.day { color: #303a4b; font-size: 22rpx; }
+.cell.today .day { color: #9d551c; }
+.legend { gap: 16rpx; padding: 5rpx 2rpx 14rpx; flex-wrap: wrap; }
+.legend-item { color: #687386; font-size: 18rpx; }
+.note-row { padding: 15rpx 16rpx; }
+.note-date { color: #303a4b; font-size: 21rpx; }
+.note-content { margin-top: 7rpx; color: #687386; font-size: 20rpx; }
 </style>

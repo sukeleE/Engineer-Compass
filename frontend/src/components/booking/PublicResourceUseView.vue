@@ -33,6 +33,8 @@
           <span class="guest-badge">扫码登记</span>
         </section>
 
+        <AppDownloadPromo />
+
         <section v-if="!identityMode" class="identity-card">
           <span class="identity-eyebrow">请先选择使用身份</span>
           <h2>你是否为网站用户？</h2>
@@ -149,6 +151,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../../api.js';
 import { compressImage } from '../../utils/imageCompress.js';
+import AppDownloadPromo from '../AppDownloadPromo.vue';
 
 const route = useRoute();
 const token = computed(() => String(route.params.token || ''));

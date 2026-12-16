@@ -4,7 +4,10 @@
 
     <view v-if="article" class="article-shell">
       <view class="article-toolbar">
-        <view class="back-btn" @click="goBack">‹ 全部说明</view>
+        <view class="back-btn" @click="goBack">
+          <text class="app-chevron left sm"></text>
+          <text>全部说明</text>
+        </view>
         <view class="toolbar-actions">
           <view class="tool-btn" :class="{ on: bookmarked }" @click="toggleSave">
             <text>{{ bookmarked ? '★' : '☆' }}</text>
@@ -104,7 +107,7 @@
         <view v-for="(faq, index) in article.faqs" :key="index" class="faq-item" @click="toggleFaq(index)">
           <view class="faq-q">
             <text>{{ faq.q }}</text>
-            <text class="faq-arrow" :class="{ open: faqOpen === index }">›</text>
+            <text class="faq-arrow app-chevron" :class="faqOpen === index ? 'down' : 'right'"></text>
           </view>
           <view v-if="faqOpen === index" class="faq-a">{{ faq.a }}</view>
         </view>
@@ -131,7 +134,7 @@
               <view class="related-title">{{ row.title }}</view>
               <view class="related-desc">{{ row.summary }}</view>
             </view>
-            <text class="row-arrow">›</text>
+            <text class="row-arrow app-chevron right"></text>
           </view>
         </view>
       </view>
@@ -147,12 +150,18 @@
 
       <view class="article-pager">
         <view v-if="previousArticle" class="pager-btn" @click="openArticle(previousArticle.id)">
-          <text class="pager-label">‹ 上一篇</text>
+          <view class="pager-label">
+            <text class="app-chevron left sm"></text>
+            <text>上一篇</text>
+          </view>
           <text class="pager-title">{{ previousArticle.title }}</text>
         </view>
         <view v-else></view>
         <view v-if="nextArticle" class="pager-btn next" @click="openArticle(nextArticle.id)">
-          <text class="pager-label">下一篇 ›</text>
+          <view class="pager-label">
+            <text>下一篇</text>
+            <text class="app-chevron right sm"></text>
+          </view>
           <text class="pager-title">{{ nextArticle.title }}</text>
         </view>
       </view>
@@ -311,7 +320,7 @@ function openFeedback() {
       confirmText: '去登录',
       cancelText: '继续阅读',
       success: (res) => {
-        if (res.confirm) uni.switchTab({ url: '/pages/me/main' });
+        if (res.confirm) uni.navigateTo({ url: '/pages/profile/main' });
       },
     });
     return;
@@ -390,7 +399,7 @@ onShareTimeline(() => shareTimelineContent({
 .read-line { position: fixed; top: 0; left: 0; z-index: 100; height: 5rpx; max-width: 100%; background: #2563eb; }
 .article-shell { margin: 20rpx; padding: 0 28rpx 34rpx; border: 1rpx solid #e2e8f0; border-radius: 18rpx; background: #fff; }
 .article-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 88rpx; border-bottom: 1rpx solid #e2e8f0; }
-.back-btn { color: #64748b; font-size: 24rpx; padding: 15rpx 0; }
+.back-btn { display: inline-flex; align-items: center; gap: 6rpx; color: #64748b; font-size: 24rpx; padding: 15rpx 0; }
 .toolbar-actions { display: flex; gap: 10rpx; }
 .tool-btn { display: flex; align-items: center; gap: 5rpx; padding: 9rpx 13rpx; border: 1rpx solid #e2e8f0; border-radius: 9rpx; color: #64748b; font-size: 21rpx; }
 .tool-btn.on { border-color: #93b4f5; background: #eff6ff; color: #2563eb; }
@@ -447,8 +456,7 @@ onShareTimeline(() => shareTimelineContent({
 .faq-section { border-top: 1rpx solid #e2e8f0; margin-top: 38rpx; }
 .faq-item { border-bottom: 1rpx solid #e2e8f0; }
 .faq-q { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; padding: 24rpx 2rpx; color: #334155; font-size: 25rpx; font-weight: 700; line-height: 1.6; }
-.faq-arrow { color: #94a3b8; font-size: 38rpx; transition: transform .2s; }
-.faq-arrow.open { transform: rotate(90deg); color: #2563eb; }
+.faq-arrow { color: #94a3b8; }
 .faq-a { padding: 0 0 22rpx; color: #64748b; font-size: 24rpx; line-height: 1.75; }
 .tips-box { padding: 18rpx 20rpx; border: 1rpx solid #e2e8f0; border-radius: 12rpx; background: #f8fafc; }
 .tip-row { display: flex; align-items: flex-start; gap: 10rpx; padding: 6rpx 0; color: #475569; font-size: 23rpx; line-height: 1.7; }
@@ -470,7 +478,7 @@ onShareTimeline(() => shareTimelineContent({
 .article-pager { display: flex; justify-content: space-between; gap: 16rpx; margin-top: 28rpx; padding-top: 22rpx; border-top: 1rpx solid #e2e8f0; }
 .pager-btn { display: flex; flex-direction: column; gap: 4rpx; max-width: 47%; }
 .pager-btn.next { text-align: right; margin-left: auto; }
-.pager-label { color: #94a3b8; font-size: 20rpx; }
+.pager-label { display: inline-flex; align-items: center; gap: 5rpx; color: #94a3b8; font-size: 20rpx; }
 .pager-title { color: #475569; font-size: 22rpx; font-weight: 600; line-height: 1.5; }
 .article-foot { margin-top: 26rpx; color: #94a3b8; font-size: 19rpx; text-align: center; }
 .missing-block { padding: 150rpx 40rpx; text-align: center; }

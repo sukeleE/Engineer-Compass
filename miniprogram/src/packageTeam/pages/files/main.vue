@@ -1,5 +1,6 @@
 <template>
-  <view class="page-wrap" v-if="detail">
+  <view class="page-wrap team-level-page" v-if="detail">
+    <TeamContextBar :team-id="id" :detail="detail" module-label="小组文件" />
     <button v-if="detail.perms.file_upload" class="btn btn-primary btn-block" @click="choose">＋ 上传文件（≤20MB）</button>
     <view v-if="loading" class="empty"><view class="empty-text">加载中…</view></view>
     <EmptyState v-else-if="!files.length" icon="📁" text="暂无小组文件" />
@@ -37,6 +38,7 @@ import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { previewFile, openExternal } from '../../../utils/preview.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 import { teamDisplayName } from '../../utils/displayName.js';
 
 const id = ref(null);
@@ -115,13 +117,14 @@ async function remove(f) {
 
 function iconOf(name) {
   const ext = String(name).split('.').pop().toLowerCase();
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) return '🖼️';
-  if (['pdf'].includes(ext)) return '📕';
-  if (['doc', 'docx'].includes(ext)) return '📘';
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return '📗';
-  if (['ppt', 'pptx'].includes(ext)) return '📙';
-  if (['zip', 'rar', '7z'].includes(ext)) return '🗜️';
-  return '📄';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) return 'IMG';
+  if (['pdf'].includes(ext)) return 'PDF';
+  if (['doc', 'docx'].includes(ext)) return 'DOC';
+  if (['xls', 'xlsx', 'csv'].includes(ext)) return 'XLS';
+  if (['ppt', 'pptx'].includes(ext)) return 'PPT';
+  if (['zip', 'rar', '7z'].includes(ext)) return 'ZIP';
+  if (['txt', 'md'].includes(ext)) return 'TXT';
+  return 'FILE';
 }
 function sizeOf(n) {
   if (!n) return '0B';
@@ -137,15 +140,27 @@ onShow(() => { if (id.value) load(); });
 <style lang="scss" scoped>
 .file-row { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 22rpx 28rpx; }
 .file-main { display: flex; align-items: center; gap: 16rpx; flex: 1; min-width: 0; }
-.file-icon { font-size: 48rpx; }
+.file-icon {
+  width: 58rpx;
+  height: 58rpx;
+  flex: 0 0 58rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10rpx;
+  background: #edf2ff;
+  color: #244f9e;
+  font-size: 16rpx;
+  font-weight: 800;
+}
 .file-info { flex: 1; min-width: 0; }
 .file-name { font-size: 27rpx; font-weight: 600; color: #1e293b; display: block; }
 .file-meta { font-size: 22rpx; color: #94a3b8; display: block; margin-top: 6rpx; }
 .file-ops { display: flex; gap: 10rpx; flex-shrink: 0; }
-.mini-btn { background: #eff6ff; color: #2563eb; font-size: 23rpx; border-radius: 24rpx; padding: 8rpx 22rpx; }
-.mini-btn.danger { background: #fee2e2; color: #ef4444; }
-.modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.modal { width: 660rpx; background: #fff; border-radius: 24rpx; padding: 32rpx; }
+.mini-btn { }
+.mini-btn.danger { }
+.modal-mask { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; }
+.modal { }
 .modal-lg { max-height: 82vh; display: flex; flex-direction: column; }
 .modal-title { font-size: 30rpx; font-weight: 700; margin-bottom: 16rpx; }
 .text-scroll { max-height: 60vh; background: #f8fafc; border-radius: 12rpx; padding: 20rpx; margin-bottom: 18rpx; }

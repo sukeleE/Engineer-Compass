@@ -1,237 +1,536 @@
 <template>
-  <view class="page-wrap">
-    <AnnouncementBanner ref="announcementRef" />
-    <FloatingDock />
-
-    <!-- 用户头部 -->
-    <view class="card profile" @click="loggedIn && openProfile()">
-      <image v-if="loggedIn && auth.user.avatar" :src="auth.user.avatar" class="avatar avatar-img" mode="aspectFill" />
-      <view v-else class="avatar">{{ avatarText }}</view>
-      <view class="profile-info">
-        <template v-if="loggedIn">
-          <view class="nick-row">
-            <text class="nickname">{{ auth.user.nickname || auth.user.username }}</text>
-            <text class="tag" :class="auth.user.real_name ? 'tag-green' : 'tag-amber'">
-              {{ auth.user.real_name ? '已实名' : '未实名' }}
-            </text>
-          </view>
-          <view class="text-muted text-small">账号：{{ auth.user.username }}</view>
-          <view v-if="auth.user.email" class="text-muted text-small ellipsis">邮箱：{{ auth.user.email }}</view>
-        </template>
-        <template v-else>
-          <view class="nickname">未登录</view>
-          <view class="text-muted text-small">登录后同步备赛日程与小组协作</view>
-        </template>
+  <view class="v2-page account-page">
+    <view class="account-hero">
+      <view class="account-avatar" @click="loggedIn && openProfile()">
+        <image
+          v-if="loggedIn && avatarPreview && !profileOpen"
+          :src="avatarPreview"
+          mode="aspectFill"
+        />
+        <image
+          v-else-if="loggedIn && auth.user?.avatar"
+          :src="auth.user.avatar"
+          mode="aspectFill"
+        />
+        <text v-else>{{ avatarText }}</text>
       </view>
-    </view>
-
-    <!-- 未登录：微信一键登录 -->
-    <button v-if="!loggedIn" class="btn btn-primary btn-block wechat-btn" :disabled="logging" @click="quickLogin">
-      {{ logging ? '正在登录…' : '微信一键登录' }}
-    </button>
-
-    <!-- 快捷入口（登录前也可使用） -->
-    <view class="card quick-entry-card">
-      <view class="quick-entry-head">
-        <text class="quick-entry-title">快捷入口</text>
-        <text class="quick-entry-kicker">常用功能</text>
-      </view>
-      <view class="quick-entry-item" @click="openManual">
-        <view class="quick-entry-icon">📖</view>
-        <view class="quick-entry-copy">
-          <text class="quick-entry-name">使用说明书</text>
-          <text class="quick-entry-desc">网页端与小程序全部功能操作指南</text>
+      <view class="account-copy">
+        <view class="account-name">{{ loggedIn ? auth.user.nickname || auth.user.username : '未登录' }}</view>
+        <view class="account-meta">{{ accountMeta }}</view>
+        <view v-if="loggedIn" class="account-status">
+          <StatusPill :label="auth.user.real_name ? '已实名' : '未实名'" :tone="auth.user.real_name ? 'green' : 'orange'" />
+          <StatusPill :label="auth.user.phone ? '已绑定手机' : '未绑定手机'" :tone="auth.user.phone ? 'neutral' : 'orange'" />
+          <StatusPill :label="auth.user.email ? '已绑定邮箱' : '未绑定邮箱'" :tone="auth.user.email ? 'neutral' : 'orange'" />
         </view>
-        <text class="quick-entry-arrow">›</text>
       </view>
+      <button v-if="loggedIn" class="account-edit" @click="openProfile">编辑</button>
     </view>
 
-    <!-- 已登录菜单 -->
-    <view v-if="loggedIn" class="card menu">
-      <view class="menu-item" @click="openProfile">
-        <text class="menu-label">头像与昵称</text>
-        <text class="menu-value ellipsis">{{ auth.user.nickname || auth.user.username }} ›</text>
+    <view v-if="!loggedIn" class="account-login">
+      <view>
+        <view class="account-login-title">登录后管理账号与安全</view>
+        <view class="account-login-copy">实名认证、资源预约和团队数据会与账号同步。</view>
       </view>
-      <view class="menu-item" @click="openPhone">
-        <text class="menu-label">手机号</text>
-        <text class="menu-value">{{ auth.user.phone || '未绑定' }} ›</text>
-      </view>
-      <view class="menu-item" @click="openLibrary">
-        <text class="menu-label">个人资源库</text>
-        <text class="menu-value">文件 / 分享链接 ›</text>
-      </view>
-      <view class="menu-item" @click="openSubscribe">
-        <text class="menu-label">消息通知</text>
-        <text class="menu-value">预约 / 打卡 / 小组提醒 ›</text>
-      </view>
-      <view class="menu-item" @click="openRealName">
-        <text class="menu-label">实名认证</text>
-        <text class="menu-value">{{ auth.user.real_name || '未填写' }} ›</text>
-      </view>
-      <view class="menu-item" @click="copyBaseUrl">
-        <text class="menu-label">后端地址</text>
-        <text class="menu-value ellipsis">{{ baseUrl }} ›</text>
-      </view>
-      <view class="menu-item">
-        <text class="menu-label">小程序版本</text>
-        <text class="menu-value">v1.0.0（全量模块）</text>
-      </view>
+      <button class="v2-button v2-button-primary" @click="goLogin">去登录</button>
     </view>
 
-    <button v-if="loggedIn" class="btn btn-danger btn-block" @click="doLogout">退出登录</button>
-
-    <view class="tips text-muted">
-      小程序与网页版（H5）共用同一账号体系与数据库；管理后台、复杂文件预览等场景请使用网页版。
-    </view>
-
-    <!-- 实名认证弹窗（校验口径与后端 PUT /auth/real-name、/auth/student-no 完全一致） -->
-    <view v-if="realNameOpen" class="modal-mask" @click="closeRealName">
-      <view class="modal rn-modal" @click.stop>
-        <view class="modal-head">
-          <view class="modal-title">实名认证</view>
-          <view class="modal-close" @click="closeRealName">✕</view>
+    <block v-else>
+      <view class="v2-section">
+        <SectionHeading title="个人资料与身份" note="头像、联系方式与实名信息" tone="ink" />
+        <view class="module-grid">
+          <ModuleTile title="编辑资料" icon="members" @select="openProfile" />
+          <ModuleTile
+            title="绑定邮箱"
+            :badge="auth.user.email ? '已绑定' : '未绑定'"
+            icon="notice"
+            tone="green"
+            @select="openEmail"
+          />
+          <ModuleTile
+            title="手机号"
+            :badge="auth.user.phone ? '已绑定' : '未绑定'"
+            icon="team"
+            @select="openPhone"
+          />
+          <ModuleTile
+            title="实名认证"
+            :badge="auth.user.real_name ? '已完成' : '待完成'"
+            icon="help"
+            @select="openRealName"
+          />
         </view>
-        <scroll-view scroll-y class="modal-body">
-          <view class="modal-desc text-muted">
-            资源预约、经费报销、物料采购等功能需实名。真实姓名仅用于署名与管理追责，不会公开展示到其他模块。
+      </view>
+
+      <view class="v2-section">
+        <SectionHeading title="账号安全与应用" note="密码、订阅、提醒与版本更新" tone="orange" />
+        <view class="module-grid">
+          <ModuleTile title="修改密码" icon="admin" tone="orange" @select="openPassword" />
+          <ModuleTile
+            v-if="miniProgram"
+            title="消息订阅"
+            description="微信服务通知授权"
+            icon="notice"
+            tone="coral"
+            @select="openSubscribe"
+          />
+          <ModuleTile
+            title="通知与提醒"
+            description="App 系统提醒与测试"
+            icon="notice"
+            tone="green"
+            @select="openNotificationSettings"
+          />
+          <ModuleTile
+            :title="versionActionTitle"
+            :badge="`v${appVersion}`"
+            :description="versionActionDesc"
+            icon="admin"
+            tone="green"
+            featured
+            @select="handleVersionAction"
+          />
+        </view>
+      </view>
+
+      <view class="v2-section">
+        <button class="v2-button v2-button-secondary v2-button-block" @click="doLogout">
+          退出登录
+        </button>
+      </view>
+    </block>
+
+    <view v-if="profileOpen" class="v2-sheet-mask" @click="closeProfile">
+      <view class="v2-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <view class="v2-sheet-title">编辑个人资料</view>
+            <view class="sheet-subtitle">头像支持 jpg、png、webp</view>
           </view>
+          <button class="v2-sheet-close" @click="closeProfile">×</button>
+        </view>
 
-          <view class="field-label">真实姓名 <text class="req">*</text></view>
-          <input
-            v-model="realName"
-            class="modal-input"
-            placeholder="请输入真实姓名，如：张三 / John Smith"
-            :maxlength="24"
-            cursor-spacing="24"
-            @input="realNameErr = ''"
-          />
-          <view v-if="realNameErr" class="field-err">{{ realNameErr }}</view>
-          <view v-else class="field-tip text-muted">2-20 个字符，支持汉字、英文字母、空格与间隔号（·），不可为纯数字或符号</view>
+        <view class="avatar-editor">
+          <view class="avatar-editor-preview">
+            <image v-if="avatarPreview" :src="avatarPreview" mode="aspectFill" />
+            <text v-else>{{ avatarText }}</text>
+          </view>
+          <view class="avatar-editor-actions">
+            <button class="v2-button v2-button-secondary" @click="pickAvatar">选择头像</button>
+            <button v-if="avatarPreview" class="avatar-clear" @click="clearAvatar">清除头像</button>
+          </view>
+        </view>
 
-          <view class="field-label">学号 <text class="field-optional text-muted">（选填，实验室借用登记用）</text></view>
-          <input
-            v-model="studentNo"
-            class="modal-input"
-            type="number"
-            placeholder="填写则须为 4-20 位数字，留空不修改"
-            :maxlength="20"
-            cursor-spacing="24"
-            @input="studentNoErr = ''"
-          />
-          <view v-if="studentNoErr" class="field-err">{{ studentNoErr }}</view>
-        </scroll-view>
+        <text class="v2-form-label">昵称</text>
+        <input v-model="nicknameInput" class="v2-input" placeholder="1-20 个字符" maxlength="20" />
+        <button class="v2-button v2-button-primary v2-button-block sheet-primary" :disabled="savingProfile" @click="saveProfile">
+          {{ savingProfile ? '保存中…' : '保存资料' }}
+        </button>
+      </view>
+    </view>
 
-        <view class="modal-actions">
-          <button class="btn btn-ghost modal-btn" @click="closeRealName">取消</button>
-          <button class="btn btn-primary modal-btn" :disabled="savingRealName" @click="saveRealName">
-            {{ savingRealName ? '保存中…' : '保存并继续' }}
+    <view v-if="emailOpen" class="v2-sheet-mask" @click="emailOpen = false">
+      <view class="v2-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <view class="v2-sheet-title">绑定登录邮箱</view>
+            <view class="sheet-subtitle">更换邮箱需要验证新地址</view>
+          </view>
+          <button class="v2-sheet-close" @click="emailOpen = false">×</button>
+        </view>
+        <text class="v2-form-label">新邮箱</text>
+        <input v-model="emailInput" class="v2-input" placeholder="name@example.com" />
+        <text class="v2-form-label">验证码</text>
+        <view class="code-row">
+          <input v-model="emailCode" class="v2-input code-input" placeholder="6 位验证码" maxlength="6" />
+          <button
+            class="v2-button v2-button-secondary code-button"
+            :disabled="emailCooldown > 0 || sendingEmailCode"
+            @click="sendEmailCode"
+          >
+            {{ emailCooldown > 0 ? `${emailCooldown}s` : '获取验证码' }}
           </button>
         </view>
+        <text v-if="emailError" class="form-error">{{ emailError }}</text>
+        <button class="v2-button v2-button-primary v2-button-block sheet-primary" :disabled="savingEmail" @click="saveEmail">
+          {{ savingEmail ? '绑定中…' : '确认绑定' }}
+        </button>
       </view>
     </view>
 
-    <!-- 头像与昵称 -->
-    <view v-if="profileOpen" class="modal-mask" @click="profileOpen = false">
-      <view class="modal" @click.stop>
-        <view class="modal-title">编辑资料</view>
-        <view class="avatar-row">
-          <image v-if="avatarPreview" :src="avatarPreview" class="avatar-edit" mode="aspectFill" />
-          <view v-else class="avatar-edit avatar-text">{{ avatarText }}</view>
-          <view class="avatar-ops">
-            <button class="btn btn-ghost btn-sm" @click="pickAvatar">更换头像</button>
-            <button v-if="auth.user.avatar || avatarPreview" class="btn btn-ghost btn-sm" @click="clearAvatar">清除头像</button>
+    <view v-if="passwordOpen" class="v2-sheet-mask" @click="passwordOpen = false">
+      <view class="v2-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <view class="v2-sheet-title">修改密码</view>
+            <view class="sheet-subtitle">可使用旧密码或邮箱验证码验证</view>
           </view>
+          <button class="v2-sheet-close" @click="passwordOpen = false">×</button>
         </view>
-        <view class="modal-desc text-muted">头像支持 jpg/png/webp，自动压缩上传</view>
-        <input v-model="nicknameInput" class="modal-input" placeholder="昵称（1-20 字）" maxlength="20" />
-        <view class="modal-actions">
-          <button class="btn btn-ghost modal-btn" @click="profileOpen = false">取消</button>
-          <button class="btn btn-primary modal-btn" :disabled="savingProfile" @click="saveProfile">{{ savingProfile ? '保存中…' : '保存' }}</button>
+
+        <view class="v3-segmented password-mode">
+          <button
+            class="v3-segment"
+            :class="{ active: passwordMode === 'old' }"
+            @click="passwordMode = 'old'"
+          >
+            旧密码
+          </button>
+          <button
+            class="v3-segment"
+            :class="{ active: passwordMode === 'email' }"
+            :disabled="!auth.user.email"
+            @click="auth.user.email && (passwordMode = 'email')"
+          >
+            邮箱验证
+          </button>
         </view>
+
+        <template v-if="passwordMode === 'old'">
+          <text class="v2-form-label">旧密码</text>
+          <input v-model="oldPassword" class="v2-input" password placeholder="请输入当前密码" />
+        </template>
+        <template v-else>
+          <text class="v2-form-label">验证码</text>
+          <view class="code-row">
+            <input v-model="passwordCode" class="v2-input code-input" placeholder="6 位验证码" maxlength="6" />
+            <button class="v2-button v2-button-secondary code-button" :disabled="passwordCooldown > 0" @click="sendPasswordCode">
+              {{ passwordCooldown > 0 ? `${passwordCooldown}s` : '获取验证码' }}
+            </button>
+          </view>
+        </template>
+
+        <text class="v2-form-label">新密码</text>
+        <input v-model="newPassword" class="v2-input" password placeholder="至少 6 位" maxlength="64" />
+        <text class="v2-form-label">确认新密码</text>
+        <input v-model="confirmPassword" class="v2-input" password placeholder="再次输入新密码" maxlength="64" />
+        <text v-if="passwordError" class="form-error">{{ passwordError }}</text>
+        <button class="v2-button v2-button-primary v2-button-block sheet-primary" :disabled="savingPassword" @click="savePassword">
+          {{ savingPassword ? '保存中…' : '更新密码' }}
+        </button>
       </view>
     </view>
 
-    <!-- 手机号 -->
-    <view v-if="phoneOpen" class="modal-mask" @click="phoneOpen = false">
-      <view class="modal" @click.stop>
-        <view class="modal-title">手机号</view>
-        <view class="modal-desc text-muted">绑定后便于负责人联系；留空可解绑（本期暂不做短信验证）</view>
-        <input v-model="phoneInput" class="modal-input" type="number" maxlength="11" placeholder="11 位大陆手机号，留空解绑" />
-        <view class="modal-actions">
-          <button class="btn btn-ghost modal-btn" @click="phoneOpen = false">取消</button>
-          <button class="btn btn-primary modal-btn" :disabled="savingPhone" @click="savePhone">{{ savingPhone ? '保存中…' : '保存' }}</button>
+    <view v-if="phoneOpen" class="v2-sheet-mask" @click="phoneOpen = false">
+      <view class="v2-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <view class="v2-sheet-title">手机号</view>
+            <view class="sheet-subtitle">用于负责人联系，留空可解绑</view>
+          </view>
+          <button class="v2-sheet-close" @click="phoneOpen = false">×</button>
         </view>
+        <input v-model="phoneInput" class="v2-input" type="number" maxlength="11" placeholder="11 位大陆手机号" />
+        <button class="v2-button v2-button-primary v2-button-block sheet-primary" :disabled="savingPhone" @click="savePhone">
+          {{ savingPhone ? '保存中…' : '保存手机号' }}
+        </button>
+      </view>
+    </view>
+
+    <view v-if="realNameOpen" class="v2-sheet-mask" @click="closeRealName">
+      <view class="v2-sheet" @click.stop>
+        <view class="v2-sheet-head">
+          <view>
+            <view class="v2-sheet-title">实名认证</view>
+            <view class="sheet-subtitle">资源预约、报销和采购需要实名</view>
+          </view>
+          <button class="v2-sheet-close" @click="closeRealName">×</button>
+        </view>
+        <text class="realname-note">真实姓名仅用于业务署名与管理追责，不会公开展示。</text>
+        <text class="v2-form-label">真实姓名</text>
+        <input v-model="realName" class="v2-input" placeholder="请输入真实姓名" :maxlength="24" @input="realNameErr = ''" />
+        <text v-if="realNameErr" class="form-error">{{ realNameErr }}</text>
+        <text class="v2-form-label">学号</text>
+        <input
+          v-model="studentNo"
+          class="v2-input"
+          type="number"
+          placeholder="4-20 位数字"
+          :maxlength="20"
+          @input="studentNoErr = ''"
+        />
+        <text v-if="studentNoErr" class="form-error">{{ studentNoErr }}</text>
+        <button class="v2-button v2-button-primary v2-button-block sheet-primary" :disabled="savingRealName" @click="saveRealName">
+          {{ savingRealName ? '保存中…' : '保存实名信息' }}
+        </button>
       </view>
     </view>
   </view>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
+import { computed, ref } from 'vue';
+import { onLoad, onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
+import ModuleTile from '../../components/ModuleTile.vue';
+import SectionHeading from '../../components/SectionHeading.vue';
+import StatusPill from '../../components/StatusPill.vue';
 import { auth, isLoggedIn, patchUser, clearAuth } from '../../utils/auth.js';
-import { loginWithWechat, logout } from '../../utils/wechat.js';
+import { resetAppNotificationState } from '../../utils/appNotifications.js';
+import { logout } from '../../utils/wechat.js';
 import { api } from '../../utils/api.js';
-import { BASE_URL } from '../../env.js';
 import { chooseImageAsBase64 } from '../../utils/fileBase64.js';
 import { loadSubscribeConfig, requestSubscribe, hasSubscribeConfig } from '../../utils/subscribe.js';
 import { enableShareMenu, shareApp, shareTimeline } from '../../utils/share.js';
-import AnnouncementBanner from '../../components/AnnouncementBanner.vue';
-import FloatingDock from '../../components/FloatingDock.vue';
+import { checkForAndroidUpdate, getCurrentAppVersion } from '../../utils/appUpdate.js';
+import { isH5Runtime, isIOSApp, isMiniProgram } from '../../utils/platform.js';
 
-const logging = ref(false);
-const announcementRef = ref(null);
+const loggedIn = computed(() => isLoggedIn() && !!auth.user);
+const appVersion = getCurrentAppVersion().versionName;
+const miniProgram = isMiniProgram();
+const versionActionTitle = miniProgram
+  ? '小程序版本'
+  : (isH5Runtime() ? '当前网页版本' : '检查更新');
+const versionActionDesc = miniProgram
+  ? '微信会随发布版本自动更新'
+  : (isIOSApp() ? '通过 App Store 或 TestFlight 更新' : '检查当前版本与可用更新');
+const pendingFocus = ref('');
+const avatarText = computed(() => {
+  if (!loggedIn.value) return '访';
+  return String(auth.user.nickname || auth.user.username || '用').slice(0, 1).toUpperCase();
+});
+const accountMeta = computed(() => {
+  if (!loggedIn.value) return '登录后同步账号数据';
+  return auth.user.email || auth.user.username || '账号已登录';
+});
+
+const REALNAME_RE = /^[一-龥A-Za-z][一-龥A-Za-z·•.\s]{0,18}[一-龥A-Za-z.]$/;
+
+const profileOpen = ref(false);
+const nicknameInput = ref('');
+const avatarPreview = ref('');
+const avatarChanged = ref(false);
+const savingProfile = ref(false);
+
+const emailOpen = ref(false);
+const emailInput = ref('');
+const emailCode = ref('');
+const emailCooldown = ref(0);
+const emailError = ref('');
+const sendingEmailCode = ref(false);
+const savingEmail = ref(false);
+
+const passwordOpen = ref(false);
+const passwordMode = ref('old');
+const oldPassword = ref('');
+const passwordCode = ref('');
+const passwordCooldown = ref(0);
+const newPassword = ref('');
+const confirmPassword = ref('');
+const passwordError = ref('');
+const savingPassword = ref(false);
+
+const phoneOpen = ref(false);
+const phoneInput = ref('');
+const savingPhone = ref(false);
+
 const realNameOpen = ref(false);
 const realName = ref('');
 const studentNo = ref('');
 const realNameErr = ref('');
 const studentNoErr = ref('');
 const savingRealName = ref(false);
-// 与后端 auth.js REALNAME_RE 同口径：首尾汉字/字母，中间允许空格/间隔号/点
-const REALNAME_RE = /^[一-龥A-Za-z][一-龥A-Za-z·•.\s]{0,18}[一-龥A-Za-z.]$/;
-const baseUrl = BASE_URL;
 
-const loggedIn = computed(() => isLoggedIn());
-const avatarText = computed(() => {
-  if (!loggedIn.value) return '客';
-  const name = auth.user.nickname || auth.user.username || '用';
-  return name.slice(0, 1).toUpperCase();
-});
+function startCooldown(target, seconds = 60) {
+  target.value = seconds;
+  const timer = setInterval(() => {
+    target.value -= 1;
+    if (target.value <= 0) clearInterval(timer);
+  }, 1000);
+}
 
-async function quickLogin() {
-  logging.value = true;
+function goLogin() {
+  uni.navigateTo({
+    url: `/pages/login/main?redirect=${encodeURIComponent('/pages/me/main')}`,
+  });
+}
+
+function openProfile() {
+  nicknameInput.value = auth.user.nickname || auth.user.username || '';
+  avatarPreview.value = auth.user.avatar || '';
+  avatarChanged.value = false;
+  profileOpen.value = true;
+}
+
+function closeProfile() {
+  if (savingProfile.value) return;
+  profileOpen.value = false;
+}
+
+async function pickAvatar() {
   try {
-    await loginWithWechat();
-    uni.showToast({ title: '登录成功', icon: 'success' });
-  } catch (e) {
-    if (e.needBind) {
-      uni.navigateTo({ url: `/pages/login/main?bind_ticket=${e.bindTicket}&mock=${e.mock ? 1 : 0}` });
-    } else {
-      uni.showModal({
-        title: '微信登录失败',
-        content: String(e.message || '请稍后重试') + (e.hint ? '\n\n' + e.hint : ''),
-        showCancel: false,
-        confirmText: '知道了',
-      });
-    }
-  } finally {
-    logging.value = false;
+    const image = await chooseImageAsBase64(4);
+    const dataUrl = `data:${image.mime};base64,${image.data}`;
+    if (dataUrl.length > 150000) return uni.showToast({ title: '头像过大，请换一张', icon: 'none' });
+    avatarPreview.value = dataUrl;
+    avatarChanged.value = true;
+  } catch {
+    // User cancelled the picker.
   }
 }
 
-
-function normName(v) {
-  return String(v == null ? '' : v).trim().replace(/\s+/g, ' ');
+function clearAvatar() {
+  avatarPreview.value = '';
+  avatarChanged.value = true;
 }
-// 三条规则与后端完全一致，错误直接显示在弹窗内（不靠一闪而过的 toast）
-function validateRealName(v) {
-  const s = normName(v);
-  const len = Array.from(s).length; // 按码点计
-  if (len < 2 || len > 20) return '姓名长度需为 2-20 个字符';
-  if (!REALNAME_RE.test(s)) return '姓名仅支持汉字、英文字母、空格和间隔号（·）';
-  if ((s.match(/[一-龥A-Za-z]/g) || []).length < 2) return '姓名不能为纯数字、纯符号或单字';
+
+async function saveProfile() {
+  const nickname = nicknameInput.value.trim();
+  if (!nickname) return uni.showToast({ title: '昵称不能为空', icon: 'none' });
+  savingProfile.value = true;
+  try {
+    const payload = { nickname };
+    if (avatarChanged.value) payload.avatar = avatarPreview.value;
+    const result = await api.updateProfile(payload);
+    patchUser(result.user);
+    profileOpen.value = false;
+    uni.showToast({ title: '资料已保存', icon: 'success' });
+  } finally {
+    savingProfile.value = false;
+  }
+}
+
+function openEmail() {
+  emailInput.value = auth.user.email || '';
+  emailCode.value = '';
+  emailError.value = '';
+  emailOpen.value = true;
+}
+
+async function sendEmailCode() {
+  const email = emailInput.value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    emailError.value = '请输入正确的邮箱地址';
+    return;
+  }
+  sendingEmailCode.value = true;
+  try {
+    await api.sendCode(email, 'bind');
+    emailError.value = '';
+    startCooldown(emailCooldown);
+    uni.showToast({ title: '验证码已发送', icon: 'success' });
+  } catch (error) {
+    emailError.value = error.message || '验证码发送失败';
+  } finally {
+    sendingEmailCode.value = false;
+  }
+}
+
+async function saveEmail() {
+  const email = emailInput.value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    emailError.value = '请输入正确的邮箱地址';
+    return;
+  }
+  if (!emailCode.value.trim()) {
+    emailError.value = '请输入验证码';
+    return;
+  }
+  savingEmail.value = true;
+  emailError.value = '';
+  try {
+    const result = await api.bindEmail({ email, code: emailCode.value.trim() });
+    patchUser(result.user);
+    emailOpen.value = false;
+    uni.showToast({ title: '邮箱已绑定', icon: 'success' });
+  } catch (error) {
+    emailError.value = error.message || '邮箱绑定失败';
+  } finally {
+    savingEmail.value = false;
+  }
+}
+
+function openPassword() {
+  passwordMode.value = 'old';
+  oldPassword.value = '';
+  passwordCode.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  passwordError.value = '';
+  passwordOpen.value = true;
+}
+
+async function sendPasswordCode() {
+  if (!auth.user.email) {
+    passwordError.value = '当前账号未绑定邮箱';
+    return;
+  }
+  try {
+    await api.sendCode(auth.user.email, 'reset');
+    startCooldown(passwordCooldown);
+    passwordError.value = '';
+    uni.showToast({ title: '验证码已发送', icon: 'success' });
+  } catch (error) {
+    passwordError.value = error.message || '验证码发送失败';
+  }
+}
+
+async function savePassword() {
+  passwordError.value = '';
+  if (newPassword.value.length < 6) {
+    passwordError.value = '新密码至少 6 位';
+    return;
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    passwordError.value = '两次输入的新密码不一致';
+    return;
+  }
+  if (passwordMode.value === 'old' && !oldPassword.value) {
+    passwordError.value = '请输入旧密码';
+    return;
+  }
+  if (passwordMode.value === 'email' && !passwordCode.value.trim()) {
+    passwordError.value = '请输入邮箱验证码';
+    return;
+  }
+  savingPassword.value = true;
+  try {
+    const payload = { new_password: newPassword.value };
+    if (passwordMode.value === 'old') payload.old_password = oldPassword.value;
+    else payload.code = passwordCode.value.trim();
+    const result = await api.changePassword(payload);
+    if (result.user) patchUser(result.user);
+    passwordOpen.value = false;
+    uni.showToast({ title: '密码已更新', icon: 'success' });
+  } catch (error) {
+    passwordError.value = error.message || '密码修改失败';
+  } finally {
+    savingPassword.value = false;
+  }
+}
+
+function openPhone() {
+  phoneInput.value = auth.user.phone || '';
+  phoneOpen.value = true;
+}
+
+async function savePhone() {
+  const phone = phoneInput.value.trim();
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+    return uni.showToast({ title: '手机号格式不正确', icon: 'none' });
+  }
+  savingPhone.value = true;
+  try {
+    const result = await api.setPhone(phone);
+    patchUser(result.user);
+    phoneOpen.value = false;
+    uni.showToast({ title: '手机号已保存', icon: 'success' });
+  } finally {
+    savingPhone.value = false;
+  }
+}
+
+function normalizeName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ');
+}
+
+function validateRealName(value) {
+  const text = normalizeName(value);
+  const length = Array.from(text).length;
+  if (length < 2 || length > 20) return '姓名长度需为 2-20 个字符';
+  if (!REALNAME_RE.test(text)) return '姓名仅支持汉字、英文字母、空格和间隔号';
+  if ((text.match(/[一-龥A-Za-z]/g) || []).length < 2) return '姓名不能为纯数字、纯符号或单字';
   return '';
 }
+
 function openRealName() {
   realName.value = auth.user.real_name || '';
   studentNo.value = auth.user.student_no || '';
@@ -239,259 +538,364 @@ function openRealName() {
   studentNoErr.value = '';
   realNameOpen.value = true;
 }
-// 保存中禁止点遮罩/✕ 关闭，避免请求半途而废
+
 function closeRealName() {
   if (savingRealName.value) return;
   realNameOpen.value = false;
 }
 
 async function saveRealName() {
-  const name = normName(realName.value);
+  const name = normalizeName(realName.value);
+  const student = studentNo.value.trim();
   realNameErr.value = validateRealName(name);
-  const sno = studentNo.value.trim();
-  studentNoErr.value = sno && !/^\d{4,20}$/.test(sno) ? '学号须为 4-20 位数字' : '';
+  studentNoErr.value = student && !/^\d{4,20}$/.test(student) ? '学号须为 4-20 位数字' : '';
   if (realNameErr.value || studentNoErr.value) return;
   savingRealName.value = true;
   try {
-    // 两项本地校验都通过后再发请求；姓名是主信息，学号仅在填写且变化时提交
-    const r1 = await api.setRealName(name);
-    patchUser({ real_name: r1.user?.real_name || name });
-    if (sno && sno !== (auth.user.student_no || '')) {
-      const r2 = await api.setStudentNo(sno);
-      patchUser({ student_no: r2.user?.student_no || sno });
+    const result = await api.setRealName(name);
+    patchUser({ real_name: result.user?.real_name || name });
+    if (student && student !== (auth.user.student_no || '')) {
+      const studentResult = await api.setStudentNo(student);
+      patchUser({ student_no: studentResult.user?.student_no || student });
     }
-    uni.showToast({ title: '实名认证已保存', icon: 'success' });
     realNameOpen.value = false;
-  } catch (e) {
-    // request 层已弹 toast；后端兜底校验错误同步到弹窗内行提示
-    const msg = e && e.message ? e.message : '保存失败，请重试';
-    if (msg.indexOf('姓名') >= 0) realNameErr.value = msg;
-    else if (msg.indexOf('学号') >= 0) studentNoErr.value = msg;
+    uni.showToast({ title: '实名信息已保存', icon: 'success' });
+  } catch (error) {
+    const message = error.message || '保存失败，请重试';
+    if (message.includes('姓名')) realNameErr.value = message;
+    else if (message.includes('学号')) studentNoErr.value = message;
   } finally {
     savingRealName.value = false;
   }
 }
 
-// ============ 头像与昵称 ============
-const profileOpen = ref(false);
-const nicknameInput = ref('');
-const avatarPreview = ref('');
-const avatarChanged = ref(false);
-const savingProfile = ref(false);
-function openProfile() {
-  nicknameInput.value = auth.user.nickname || auth.user.username || '';
-  avatarPreview.value = auth.user.avatar || '';
-  avatarChanged.value = false;
-  profileOpen.value = true;
-}
-async function pickAvatar() {
-  try {
-    const img = await chooseImageAsBase64(4);
-    const dataUrl = 'data:' + img.mime + ';base64,' + img.data;
-    if (dataUrl.length > 150000) return uni.showToast({ title: '头像过大，请换一张', icon: 'none' });
-    avatarPreview.value = dataUrl;
-    avatarChanged.value = true;
-  } catch (e) { /* 用户取消选择 */ }
-}
-function clearAvatar() {
-  avatarPreview.value = '';
-  avatarChanged.value = true;
-}
-async function saveProfile() {
-  const nk = nicknameInput.value.trim();
-  if (!nk) return uni.showToast({ title: '昵称不能为空', icon: 'none' });
-  savingProfile.value = true;
-  try {
-    const card = { nickname: nk };
-    if (avatarChanged.value) card.avatar = avatarPreview.value;
-    const r = await api.updateProfile(card);
-    patchUser(r.user);
-    uni.showToast({ title: '已保存', icon: 'success' });
-    profileOpen.value = false;
-  } finally {
-    savingProfile.value = false;
-  }
-}
-
-// ============ 手机号 ============
-const phoneOpen = ref(false);
-const phoneInput = ref('');
-const savingPhone = ref(false);
-function openPhone() {
-  phoneInput.value = auth.user.phone || '';
-  phoneOpen.value = true;
-}
-async function savePhone() {
-  const phone = phoneInput.value.trim();
-  if (phone && !/^1[3-9]\d{9}$/.test(phone)) return uni.showToast({ title: '手机号格式不正确', icon: 'none' });
-  savingPhone.value = true;
-  try {
-    const r = await api.setPhone(phone);
-    patchUser(r.user);
-    uni.showToast({ title: '已保存', icon: 'success' });
-    phoneOpen.value = false;
-  } finally {
-    savingPhone.value = false;
-  }
-}
-function openLibrary() {
-  uni.navigateTo({ url: '/packageShare/pages/library/main' });
-}
-
-function openManual() {
-  uni.navigateTo({ url: '/packageHelp/pages/home/main' });
-}
-
 function openSubscribe() {
-  // App 启动已预取模板；若缓存缺失，本次先拉取并提示再点一次（不破坏点击手势）
   if (!hasSubscribeConfig()) {
     loadSubscribeConfig(true).then(() => {
-      uni.showToast({ title: hasSubscribeConfig() ? '请再点一次开启订阅' : '后台尚未配置订阅模板', icon: 'none' });
+      uni.showToast({
+        title: hasSubscribeConfig() ? '请再点一次开启订阅' : '后台尚未配置订阅模板',
+        icon: 'none',
+      });
     });
     return;
   }
   requestSubscribe(undefined, { silent: false });
 }
 
+function openNotificationSettings() {
+  uni.navigateTo({ url: '/pages/profile/main?sheet=notifications' });
+}
+
+function handleVersionAction() {
+  if (miniProgram) {
+    uni.showModal({
+      title: '小程序版本',
+      content: `当前版本 v${appVersion}\n\n微信小程序会随正式发布自动更新。如仍显示旧页面，可删除小程序后重新搜索打开。`,
+      showCancel: false,
+      confirmText: '知道了',
+    });
+    return;
+  }
+  if (isH5Runtime()) {
+    uni.showToast({ title: `当前网页版本 v${appVersion}`, icon: 'none' });
+    return;
+  }
+  checkUpdate();
+}
+
+function checkUpdate() {
+  checkForAndroidUpdate({ manual: true }).catch(() => {});
+}
+
+function applyPendingFocus() {
+  const focus = pendingFocus.value;
+  pendingFocus.value = '';
+  if (focus === 'profile') return openProfile();
+  if (focus === 'realname') return openRealName();
+  if (focus === 'contact') return openPhone();
+  return undefined;
+}
+
 function doLogout() {
   uni.showModal({
     title: '退出登录',
-    content: '确定退出当前账号吗？',
-    success: (m) => {
-      if (!m.confirm) return;
+    content: '确认退出当前账号吗？',
+    success: (result) => {
+      if (!result.confirm) return;
       logout();
-      uni.showToast({ title: '已退出', icon: 'success' });
+      clearAuth();
+      resetAppNotificationState();
+      uni.showToast({ title: '已退出登录', icon: 'success' });
     },
   });
 }
 
-function copyBaseUrl() {
-  uni.setClipboardData({ data: BASE_URL, success: () => uni.showToast({ title: '后端地址已复制', icon: 'none' }) });
-}
+onLoad((options = {}) => {
+  pendingFocus.value = String(options.focus || '');
+});
 
 onShow(() => {
   enableShareMenu();
-  announcementRef.value?.reload();
-  // auth 为响应式，登录/绑定返回后视图自动刷新
-  if (!isLoggedIn()) { clearAuth(); return; }
-  // 其他模块触发实名门禁（request.js 写标志）→ 跳到本页后自动打开实名弹窗
+  if (!isLoggedIn()) {
+    clearAuth();
+    resetAppNotificationState();
+    return;
+  }
+  if (pendingFocus.value) {
+    applyPendingFocus();
+    return;
+  }
   if (uni.getStorageSync('ec_pending_realname')) {
     uni.removeStorageSync('ec_pending_realname');
     openRealName();
   }
 });
+
 onShareAppMessage(() => shareApp());
 onShareTimeline(() => shareTimeline());
 </script>
 
 <style lang="scss" scoped>
-.profile { display: flex; align-items: center; gap: 24rpx; }
-.avatar {
-  width: 110rpx;
-  height: 110rpx;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #2563eb, #60a5fa);
-  color: #fff;
-  font-size: 44rpx;
-  font-weight: 700;
-  text-align: center;
-  line-height: 110rpx;
-  flex-shrink: 0;
+.account-page {
+  padding-top: 18rpx;
 }
-.profile-info { flex: 1; min-width: 0; }
-.nick-row { display: flex; align-items: center; gap: 14rpx; }
-.nickname { font-size: 34rpx; font-weight: 700; color: #1e293b; }
-.tag { display: inline-flex; padding: 4rpx 14rpx; border-radius: 8rpx; font-size: 22rpx; }
-.tag-green { background: #f0fdf4; color: #166534; }
-.tag-amber { background: #fef3c7; color: #b45309; }
 
-.wechat-btn { margin-bottom: 20rpx; }
-.quick-entry-card { padding: 22rpx 24rpx; }
-.quick-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 16rpx; }
-.quick-entry-title { color: #1e293b; font-size: 28rpx; font-weight: 700; }
-.quick-entry-kicker { color: #94a3b8; font-size: 21rpx; }
-.quick-entry-item {
+.account-hero {
   display: flex;
   align-items: center;
   gap: 18rpx;
-  padding: 20rpx;
-  border: 1rpx solid #cfe0ff;
+  padding: 24rpx;
   border-radius: 16rpx;
-  background: linear-gradient(135deg, #eff6ff, #f8fbff);
+  background: #172033;
+  color: #ffffff;
 }
-.quick-entry-item:active { opacity: .86; }
-.quick-entry-icon {
-  width: 72rpx;
-  height: 72rpx;
-  line-height: 72rpx;
-  flex-shrink: 0;
-  border-radius: 16rpx;
-  background: #fff;
-  color: #2563eb;
-  font-size: 34rpx;
-  text-align: center;
-  box-shadow: 0 2rpx 8rpx rgba(37, 99, 235, .08);
-}
-.quick-entry-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5rpx; }
-.quick-entry-name { color: #1e3a8a; font-size: 27rpx; font-weight: 700; }
-.quick-entry-desc { color: #64748b; font-size: 21rpx; line-height: 1.45; }
-.quick-entry-arrow { flex: none; color: #2563eb; font-size: 42rpx; line-height: 1; }
-.menu { padding: 0 28rpx; }
-.menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 100rpx;
-  border-bottom: 1rpx solid #f1f5f9;
-  gap: 20rpx;
-}
-.menu-item:last-child { border-bottom: none; }
-.menu-label { font-size: 28rpx; color: #334155; }
-.menu-value { font-size: 26rpx; color: #94a3b8; max-width: 420rpx; text-align: right; }
-.tips { padding: 30rpx 16rpx; font-size: 23rpx; line-height: 1.7; }
 
-.modal-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+.account-avatar {
+  width: 92rpx;
+  height: 92rpx;
+  flex: 0 0 92rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #172033;
+  font-size: 34rpx;
+  font-weight: 800;
 }
-.modal { width: 620rpx; background: #fff; border-radius: 24rpx; padding: 36rpx; }
-.modal-title { font-size: 32rpx; font-weight: 700; color: #1e293b; }
-.modal-desc { margin: 12rpx 0 24rpx; font-size: 24rpx; line-height: 1.6; }
-.modal-input {
-  height: 88rpx;
-  background: #f8fafc;
-  border: 1rpx solid #e2e8f0;
-  border-radius: 14rpx;
-  padding: 0 24rpx;
-  font-size: 27rpx;
-  margin-bottom: 20rpx;
-}
-.modal-actions { display: flex; gap: 20rpx; margin-top: 12rpx; }
-.modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
 
-/* 实名认证弹窗：标题栏 + 限高滚动正文（键盘弹起也不溢出） */
-.modal-head { display: flex; align-items: center; justify-content: space-between; }
-.modal-close {
-  width: 60rpx; height: 60rpx; line-height: 56rpx; text-align: center;
-  color: #94a3b8; font-size: 30rpx; border-radius: 50%;
+.account-avatar image {
+  width: 100%;
+  height: 100%;
 }
-.rn-modal { max-height: 84vh; display: flex; flex-direction: column; }
-.modal-body { max-height: 54vh; }
-.modal-body .modal-desc { margin-top: 16rpx; }
-.field-label { font-size: 26rpx; font-weight: 600; color: #334155; margin: 18rpx 0 12rpx; }
-.req { color: #ef4444; }
-.field-optional { font-weight: 400; }
-.field-err { color: #dc2626; font-size: 23rpx; line-height: 1.5; margin: -10rpx 0 12rpx; }
-.field-tip { font-size: 22rpx; line-height: 1.5; margin: -10rpx 0 6rpx; }
-.avatar.avatar-img { padding: 0; }
-.avatar-row { display: flex; align-items: center; gap: 24rpx; margin-bottom: 12rpx; }
-.avatar-edit { width: 120rpx; height: 120rpx; border-radius: 50%; flex-shrink: 0; }
-.avatar-text { background: linear-gradient(135deg, #2563eb, #60a5fa); color: #fff; text-align: center; line-height: 120rpx; font-size: 48rpx; font-weight: 700; }
-.avatar-ops { display: flex; flex-direction: column; gap: 12rpx; }
-.avatar-ops .btn-sm { height: 64rpx; line-height: 64rpx; font-size: 24rpx; padding: 0 28rpx; }
+
+.account-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.account-name {
+  font-size: 31rpx;
+  font-weight: 800;
+}
+
+.account-meta {
+  margin-top: 6rpx;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.64);
+  font-size: 21rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7rpx;
+  margin-top: 10rpx;
+}
+
+.account-edit {
+  min-height: 62rpx;
+  margin: 0;
+  padding: 0 18rpx;
+  border-radius: 10rpx;
+  background: #ffffff;
+  color: #172033;
+  font-size: 21rpx;
+  font-weight: 750;
+}
+
+.account-edit::after {
+  border: 0;
+}
+
+.account-login {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 20rpx;
+  padding: 22rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e7ee;
+}
+
+.account-login > view {
+  min-width: 0;
+  flex: 1;
+}
+
+.account-login-title {
+  color: #172033;
+  font-size: 25rpx;
+  font-weight: 750;
+}
+
+.account-login-copy {
+  margin-top: 5rpx;
+  color: #687386;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.account-login .v2-button {
+  min-height: 66rpx;
+  padding: 0 20rpx;
+  font-size: 22rpx;
+}
+
+.account-info-list {
+  overflow: hidden;
+  border-radius: 14rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e7ee;
+}
+
+.account-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  min-height: 88rpx;
+  padding: 0 20rpx;
+  border-top: 1rpx solid #edf0f4;
+  color: #687386;
+  font-size: 21rpx;
+}
+
+.account-info-row:first-child {
+  border-top: 0;
+}
+
+.account-info-row text:last-child {
+  min-width: 0;
+  color: #172033;
+  text-align: right;
+  word-break: break-all;
+}
+
+.sheet-subtitle {
+  margin-top: 5rpx;
+  color: #687386;
+  font-size: 20rpx;
+  line-height: 1.45;
+}
+
+.avatar-editor {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  margin-bottom: 22rpx;
+}
+
+.avatar-editor-preview {
+  width: 112rpx;
+  height: 112rpx;
+  flex: 0 0 112rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #172033;
+  color: #ffffff;
+  font-size: 40rpx;
+  font-weight: 800;
+}
+
+.avatar-editor-preview image {
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-editor-actions {
+  min-width: 0;
+  flex: 1;
+}
+
+.avatar-editor-actions .v2-button {
+  min-height: 66rpx;
+  font-size: 22rpx;
+}
+
+.avatar-clear {
+  margin-top: 8rpx;
+  padding: 0;
+  background: transparent;
+  color: #b53d38;
+  font-size: 20rpx;
+}
+
+.avatar-clear::after {
+  border: 0;
+}
+
+.sheet-primary {
+  margin-top: 22rpx;
+}
+
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.code-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.code-button {
+  width: 190rpx;
+  flex: 0 0 190rpx;
+  min-height: 84rpx;
+  padding: 0 12rpx;
+  font-size: 21rpx;
+}
+
+.form-error {
+  display: block;
+  margin-top: 10rpx;
+  color: #b53d38;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.password-mode {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 6rpx;
+}
+
+.realname-note {
+  display: block;
+  padding: 14rpx 16rpx;
+  margin-bottom: 4rpx;
+  border-radius: 10rpx;
+  background: #fff5e6;
+  color: #7c5a35;
+  font-size: 20rpx;
+  line-height: 1.55;
+}
 </style>

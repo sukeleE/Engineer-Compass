@@ -1,6 +1,9 @@
 <template>
   <view class="page-wrap" v-if="post">
     <view class="card head">
+      <view class="head-status">
+        <StatusPill :label="post.is_public ? '开源内容' : '私密内容'" :tone="post.is_public ? 'green' : 'neutral'" dot />
+      </view>
       <view class="title">{{ post.title }}</view>
       <view v-if="post.tags && post.tags.length" class="tags">
         <text v-for="t in post.tags" :key="t" class="tag tag-blue">#{{ t }}</text>
@@ -13,19 +16,20 @@
           <text class="au-time">{{ post.create_time }} · {{ post.is_public ? '开源' : '私密' }}</text>
         </view>
         <view v-if="isMine" class="owner-ops">
-          <text class="mini-btn" @click.stop="openEdit">编辑</text>
-          <text class="mini-btn" @click.stop="toggleVisibility">{{ post.is_public ? '转私密' : '转开源' }}</text>
-          <text class="mini-btn danger" @click.stop="removePost">删除</text>
+          <button class="mini-btn" @click.stop="openEdit">编辑</button>
+          <button class="mini-btn" @click.stop="toggleVisibility">{{ post.is_public ? '转私密' : '转开源' }}</button>
+          <button class="mini-btn danger" @click.stop="removePost">删除</button>
         </view>
       </view>
     </view>
 
     <view v-if="post.content" class="card">
+      <SectionHeading title="正文" />
       <Markdown :content="post.content" />
     </view>
 
     <view v-if="attachments.length" class="card">
-      <view class="section-title" style="margin-left: 0">附件（{{ attachments.length }}）</view>
+      <SectionHeading title="内容附件" :note="`${attachments.length} 个文件`" />
       <image
         v-for="(a, i) in imageAtts"
         :key="'img' + i"
@@ -35,50 +39,53 @@
         @click="previewAttachment(a)"
       />
       <view v-for="(a, i) in fileAtts" :key="'f' + i" class="file-row" @click="previewAttachment(a)">
-        <text class="file-icon">📄</text>
+        <text class="file-icon">{{ fileKind(a.name) }}</text>
         <view class="file-main">
           <text class="file-name ellipsis">{{ a.name }}</text>
           <text class="file-size">{{ sizeText(a.size) }}</text>
         </view>
-        <text v-if="isMine" class="file-del" @click.stop="removeStaged(f)">删除</text>
-        <text class="file-open">打开</text>
+        <button class="mini-btn" @click.stop="previewAttachment(a)">打开</button>
       </view>
     </view>
 
     <view v-if="post.files && post.files.length" class="card">
-      <view class="section-title" style="margin-left: 0">项目文件（{{ post.files.length }}）</view>
+      <SectionHeading title="项目文件" :note="`${post.files.length} 个文件`" />
       <view v-for="f in post.files" :key="f.id" class="file-row" @click="openStaged(f)">
-        <text class="file-icon">🗂</text>
+        <text class="file-icon">{{ fileKind(f.name) }}</text>
         <view class="file-main">
           <text class="file-name ellipsis">{{ f.name }}</text>
           <text class="file-size">{{ f.path || '' }}</text>
         </view>
-        <text v-if="isMine" class="file-del" @click.stop="removeStaged(f)">删除</text>
-        <text class="file-open">打开</text>
+        <button v-if="isMine" class="mini-btn danger" @click.stop="removeStaged(f)">删除</button>
+        <button class="mini-btn" @click.stop="openStaged(f)">打开</button>
       </view>
     </view>
 
     <view v-if="post.gitee_repo" class="card repo-row" @click="openExternal(post.gitee_repo)">
-      <text>🔗 Gitee 仓库</text>
-      <text class="repo-link ellipsis">{{ post.gitee_repo }}</text>
+      <view class="repo-mark">GIT</view>
+      <view class="repo-main">
+        <text class="repo-title">Gitee 仓库</text>
+        <text class="repo-link ellipsis">{{ post.gitee_repo }}</text>
+      </view>
+      <text class="repo-arrow app-chevron right"></text>
     </view>
 
-    <view class="section-title">评论（{{ post.comments.length }}）</view>
-    <EmptyState v-if="!post.comments.length" icon="💬" text="还没有评论，来抢沙发" />
+    <SectionHeading title="评论" :note="`${post.comments.length} 条讨论`" />
+    <EmptyState v-if="!post.comments.length" text="还没有评论，来参与讨论吧" />
     <view v-for="c in post.comments" :key="c.id" class="card comment">
       <view class="c-head">
         <image v-if="c.avatar" :src="c.avatar" class="c-avatar" mode="aspectFill" />
         <view v-else class="c-avatar c-avatar-text">{{ (c.nickname || '?').slice(0, 1) }}</view>
         <text class="c-name">{{ c.nickname || '用户' }}</text>
         <text class="c-time">{{ c.create_time.slice(5, 16) }}</text>
-        <text v-if="c.user_id === myId" class="c-del" @click="removeComment(c)">删除</text>
+        <button v-if="c.user_id === myId" class="mini-btn danger" @click="removeComment(c)">删除</button>
       </view>
       <view class="c-content">{{ c.content }}</view>
     </view>
 
     <view class="composer">
-      <view class="stat-btn" :class="{ on: post.is_liked }" @click="toggleLike">👍 {{ post.like_count }}</view>
-      <view class="stat-btn" :class="{ on: post.is_faved }" @click="toggleFav">⭐ {{ post.fav_count }}</view>
+      <button class="stat-btn" :class="{ on: post.is_liked }" @click="toggleLike">赞 {{ post.like_count }}</button>
+      <button class="stat-btn" :class="{ on: post.is_faved }" @click="toggleFav">收藏 {{ post.fav_count }}</button>
       <input v-model="draft" class="composer-input" placeholder="写评论…" confirm-type="send" @confirm="sendComment" />
       <button class="btn btn-primary composer-btn" @click="sendComment">发送</button>
     </view>
@@ -94,7 +101,7 @@
       </view>
     </view>
   </view>
-  <view v-else class="empty"><view class="empty-text">加载中…</view></view>
+  <view v-else class="empty"><view class="empty-text">正在加载内容…</view></view>
 </template>
 
 <script setup>
@@ -107,6 +114,8 @@ import { enableShareMenu, hideTimelineShare, shareApp, shareContent, shareTimeli
 import auth from '../../../utils/auth.js';
 import Markdown from '../../../components/Markdown.vue';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const id = ref(null);
 const post = ref(null);
@@ -126,6 +135,16 @@ function sizeText(n) {
   if (v > 1048576) return (v / 1048576).toFixed(1) + ' MB';
   if (v > 1024) return Math.round(v / 1024) + ' KB';
   return v + ' B';
+}
+function fileKind(name) {
+  const value = String(name || '').toLowerCase();
+  if (/\.pdf$/.test(value)) return 'PDF';
+  if (/\.(docx?|wps)$/.test(value)) return 'DOC';
+  if (/\.(xlsx?|csv)$/.test(value)) return 'XLS';
+  if (/\.(pptx?|dps)$/.test(value)) return 'PPT';
+  if (/\.(zip|rar|7z|tar|gz)$/.test(value)) return 'ZIP';
+  if (/\.(png|jpe?g|gif|webp|bmp|svg)$/.test(value)) return 'IMG';
+  return 'FILE';
 }
 
 async function load() {
@@ -263,4 +282,93 @@ onShareTimeline(() => {
 .text-scroll { max-height: 60vh; background: #f8fafc; border-radius: 12rpx; padding: 20rpx; margin-bottom: 18rpx; }
 .text-content { font-size: 25rpx; color: #334155; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 .text-tip { display: block; color: #94a3b8; font-size: 22rpx; margin-top: 12rpx; }
+
+/* v3 content detail */
+.page-wrap { padding-bottom: calc(170rpx + env(safe-area-inset-bottom)); }
+.head { padding: 20rpx; }
+.head-status { margin-bottom: 9rpx; }
+.head .title { color: #172033; font-size: 31rpx; line-height: 1.45; }
+.tags { margin-top: 10rpx; }
+.author { align-items: flex-start; gap: 12rpx; margin-top: 16rpx; padding-top: 14rpx; border-top: 1rpx solid #edf0f4; }
+.avatar-img, .avatar { width: 60rpx; height: 60rpx; flex: 0 0 60rpx; }
+.avatar { background: #172033; font-size: 24rpx; }
+.au-name { color: #303a4b; font-size: 23rpx; }
+.au-time { color: #8a94a3; font-size: 18rpx; }
+.owner-ops { flex-wrap: wrap; justify-content: flex-end; gap: 6rpx; }
+.owner-ops .mini-btn { margin: 0; }
+.att-image { border-radius: 10rpx; margin-bottom: 12rpx; }
+.file-row {
+  gap: 12rpx;
+  margin-top: 8rpx;
+  padding: 13rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 10rpx;
+  background: #f8fafc;
+}
+.file-row:first-of-type { margin-top: 0; }
+.file-icon {
+  min-width: 48rpx;
+  height: 40rpx;
+  padding: 0 6rpx;
+  border-radius: 6rpx;
+  background: #eaf0ff;
+  color: #244f9e;
+  font-size: 15rpx;
+  font-weight: 750;
+  line-height: 40rpx;
+  text-align: center;
+}
+.file-main { gap: 3rpx; }
+.file-name { color: #303a4b; font-size: 21rpx; }
+.file-size { color: #8a94a3; font-size: 17rpx; }
+.file-row .mini-btn { flex: 0 0 auto; margin: 0; }
+.repo-row { display: flex; align-items: center; gap: 12rpx; padding: 16rpx; }
+.repo-mark {
+  width: 52rpx;
+  height: 44rpx;
+  flex: 0 0 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7rpx;
+  background: #fdecea;
+  color: #a33a35;
+  font-size: 15rpx;
+  font-weight: 800;
+}
+.repo-main { min-width: 0; flex: 1; }
+.repo-title { display: block; color: #303a4b; font-size: 21rpx; font-weight: 700; }
+.repo-link { display: block; margin-top: 3rpx; color: #244f9e; font-size: 18rpx; }
+.repo-arrow { color: #8a94a3; font-size: 28rpx; }
+.comment { padding: 15rpx 16rpx; }
+.comment .c-head { align-items: flex-start; gap: 10rpx; }
+.c-avatar { width: 46rpx; height: 46rpx; flex: 0 0 46rpx; }
+.c-avatar-text { background: #172033; font-size: 20rpx; }
+.c-name { color: #303a4b; font-size: 22rpx; }
+.c-time { color: #8a94a3; font-size: 17rpx; }
+.c-content { margin-top: 8rpx; color: #4f5a6c; font-size: 21rpx; }
+.composer {
+  gap: 8rpx;
+  padding: 10rpx 14rpx calc(10rpx + env(safe-area-inset-bottom));
+  border-color: #e2e7ee;
+}
+.stat-btn {
+  min-height: 58rpx;
+  margin: 0;
+  padding: 0 13rpx;
+  border: 1rpx solid #dfe4eb;
+  border-radius: 9rpx;
+  background: #ffffff;
+  color: #586376;
+  font-size: 18rpx;
+  line-height: 58rpx;
+}
+.stat-btn::after { border: 0; }
+.stat-btn.on { border-color: #91ade8; background: #eaf0ff; color: #1f4eaa; }
+.composer-input { height: 64rpx; border-color: #e2e7ee; border-radius: 9rpx; background: #f6f8fb; font-size: 21rpx; }
+.composer-btn { width: 92rpx; height: 64rpx; min-height: 64rpx; padding: 0 10rpx; font-size: 20rpx; }
+.modal { width: calc(100vw - 56rpx); max-width: 680rpx; border: 1rpx solid #e2e7ee; border-radius: 18rpx; }
+.modal-title { color: #172033; font-size: 28rpx; }
+.text-scroll { border-radius: 10rpx; background: #f6f8fb; }
+.text-content { font-size: 21rpx; }
 </style>

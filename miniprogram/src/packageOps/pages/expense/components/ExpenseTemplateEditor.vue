@@ -3,6 +3,7 @@
     <view class="template-grid">
       <view v-for="item in EXPENSE_PRESETS" :key="item.key" class="template-item"
         :class="{ on: preset === item.key }" @click="selectPreset(item.key)">
+        <text v-if="preset === item.key" class="template-selected">已选</text>
         <text class="template-name">{{ item.name }}</text>
         <text class="template-desc">{{ item.desc }}</text>
       </view>
@@ -19,7 +20,7 @@
         <view class="custom-template-head">
           <input class="custom-name-input" :value="category.name" maxlength="20"
             placeholder="费用类别名称，如：签证费" @input="changeName(index, $event)" />
-          <text class="text-action danger" @click="removeCategory(index)">移除</text>
+          <button class="mini-btn danger" @click="removeCategory(index)">移除</button>
         </view>
         <text class="form-label small">选择填写字段（金额自动包含）</text>
         <checkbox-group class="custom-field-grid" @change="changeFields(index, $event)">
@@ -36,7 +37,7 @@
           </label>
         </checkbox-group>
       </view>
-      <button class="mini-action" @click="addCategory">＋ 添加自定义费用类别</button>
+      <button class="mini-btn" @click="addCategory">添加自定义费用类别</button>
       <text class="template-hint">金额字段会自动包含；项目产生费用记录后将锁定模板。</text>
     </view>
   </view>
@@ -113,4 +114,37 @@ function removeCategory(index) {
 .text-action.danger { color: #dc2626; }
 .mini-action { margin: 0; min-height: 72rpx; line-height: 72rpx; padding: 0 22rpx; border-radius: 36rpx; background: #f1f5f9; color: #475569; font-size: 24rpx; }
 .template-hint { display: block; color: #64748b; font-size: 21rpx; line-height: 1.5; }
+
+/* v3 template selector */
+.template-grid { gap: 9rpx; margin-bottom: 11rpx; }
+.template-item {
+  position: relative;
+  min-height: 104rpx;
+  padding: 14rpx;
+  border-color: #dfe4eb;
+  border-radius: 11rpx;
+  background: #ffffff;
+}
+.template-item.on { border-color: #91ade8; background: #edf2ff; }
+.template-selected {
+  position: absolute;
+  top: 8rpx;
+  right: 9rpx;
+  padding: 2rpx 7rpx;
+  border-radius: 5rpx;
+  background: #2e63c8;
+  color: #ffffff;
+  font-size: 15rpx;
+  font-weight: 700;
+}
+.template-name { padding-right: 50rpx; color: #303a4b; font-size: 22rpx; }
+.template-desc { color: #687386; font-size: 18rpx; }
+.preset-tags { gap: 7rpx; margin-bottom: 12rpx; }
+.custom-template-list { gap: 10rpx; }
+.custom-template-card { gap: 10rpx; padding: 14rpx; border-color: #e2e7ee; border-radius: 11rpx; background: #f8fafc; }
+.custom-name-input { height: 68rpx; border-color: #dfe4eb; border-radius: 9rpx; font-size: 22rpx; }
+.form-label.small { color: #687386; font-size: 19rpx; }
+.custom-check { color: #4f5a6c; font-size: 20rpx; }
+.mini-btn { margin: 0; }
+.template-hint { color: #687386; font-size: 19rpx; }
 </style>

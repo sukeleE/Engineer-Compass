@@ -2,7 +2,13 @@
   <view v-if="AI_UI_ENABLED" class="chat-page">
     <scroll-view class="msg-list" scroll-y :scroll-into-view="anchor" :scroll-with-animation="true">
       <view id="top" class="welcome card">
-        <view class="welcome-title">🧭 对话式 AI 计划</view>
+        <view class="welcome-head">
+          <view class="assistant-mark">AI</view>
+          <view>
+            <view class="welcome-title">对话式 AI 计划</view>
+            <view class="welcome-context">先确认信息，再生成可执行计划</view>
+          </view>
+        </view>
         <view class="welcome-text">{{ hint }}</view>
       </view>
       <view v-for="(m, i) in messages" :key="i" :id="'m' + i" class="msg-row" :class="m.role">
@@ -12,7 +18,9 @@
         </view>
       </view>
       <view v-if="finalPlan" class="card plan-card">
-        <view class="plan-title">✅ 计划已生成并保存（{{ finalPlan.phases?.length || 0 }} 个阶段）</view>
+        <StatusPill label="已生成" tone="green" dot />
+        <view class="plan-title">计划已生成并保存</view>
+        <view class="plan-meta">{{ finalPlan.phases?.length || 0 }} 个阶段</view>
         <view v-if="finalPlan.summary" class="plan-summary">{{ finalPlan.summary }}</view>
         <button class="btn btn-primary btn-block" @click="goList">{{ mode === 'team-generate' ? '返回计划列表' : '前往查看' }}</button>
       </view>
@@ -34,6 +42,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { AI_UI_ENABLED } from '../../../utils/features.js';
 import Markdown from '../../../components/Markdown.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const mode = ref('study');
 const cfg = ref({});
@@ -63,12 +72,12 @@ async function ask() {
     const res = await api.planChat(Object.assign({ mode: mode.value }, cfg.value), messages.value.map((m) => ({ role: m.role, content: m.content })));
     if (res.action === 'plan') {
       finalPlan.value = res.plan;
-      messages.value.push({ role: 'assistant', content: res.reply || '计划已生成 ✅' });
+      messages.value.push({ role: 'assistant', content: res.reply || '计划已生成。' });
     } else {
       messages.value.push({ role: 'assistant', content: res.reply || '请继续补充信息' });
     }
   } catch (e) {
-    messages.value.push({ role: 'assistant', content: '⚠️ ' + (e.message || '请求失败') });
+    messages.value.push({ role: 'assistant', content: '请求失败：' + (e.message || '请稍后重试') });
   } finally {
     sending.value = false;
     scrollBottom();
@@ -90,9 +99,11 @@ function goList() {
     });
     return;
   }
-  const url = mode.value === 'study' ? '/packagePlan/pages/study/list' : '/pages/schedule/main';
-  if (mode.value === 'study') uni.redirectTo({ url });
-  else uni.switchTab({ url });
+  if (mode.value === 'study') {
+    uni.redirectTo({ url: '/packagePlan/pages/study/list' });
+  } else {
+    uni.switchTab({ url: '/pages/plans/main' });
+  }
 }
 
 onLoad((o) => {
@@ -115,21 +126,38 @@ onLoad((o) => {
 </script>
 
 <style lang="scss" scoped>
-.chat-page { display: flex; flex-direction: column; height: 100vh; background: #f8fafc; }
-.msg-list { flex: 1; height: 0; padding: 24rpx; box-sizing: border-box; }
-.welcome { margin-bottom: 24rpx; }
-.welcome-title { font-size: 30rpx; font-weight: 700; }
-.welcome-text { font-size: 25rpx; color: #64748b; margin-top: 10rpx; line-height: 1.7; }
-.msg-row { display: flex; margin-bottom: 22rpx; }
+.chat-page { display: flex; flex-direction: column; height: 100vh; background: #f4f6f9; }
+.msg-list { flex: 1; height: 0; padding: 18rpx 20rpx; box-sizing: border-box; }
+.welcome { margin-bottom: 16rpx; padding: 18rpx; }
+.welcome-head { display: flex; align-items: center; gap: 11rpx; }
+.assistant-mark {
+  width: 50rpx;
+  height: 50rpx;
+  flex: 0 0 50rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11rpx;
+  background: #172033;
+  color: #ffffff;
+  font-size: 17rpx;
+  font-weight: 800;
+}
+.welcome-title { color: #172033; font-size: 25rpx; font-weight: 800; }
+.welcome-context { margin-top: 2rpx; color: #8a94a3; font-size: 17rpx; }
+.welcome-text { margin-top: 12rpx; color: #687386; font-size: 21rpx; line-height: 1.65; }
+.msg-row { display: flex; margin-bottom: 14rpx; }
 .msg-row.user { justify-content: flex-end; }
-.bubble { max-width: 80%; padding: 20rpx 24rpx; border-radius: 20rpx; font-size: 27rpx; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
-.msg-row.assistant .bubble { background: #fff; border: 1rpx solid #e2e8f0; border-top-left-radius: 6rpx; }
-.msg-row.user .bubble { background: #2563eb; color: #fff; border-top-right-radius: 6rpx; }
-.typing { color: #94a3b8; }
-.plan-card { background: #f0fdf4; border-color: #bbf7d0; }
-.plan-title { font-size: 28rpx; font-weight: 700; color: #166534; margin-bottom: 10rpx; }
-.plan-summary { font-size: 25rpx; color: #15803d; margin-bottom: 20rpx; line-height: 1.6; }
-.input-bar { display: flex; align-items: center; gap: 16rpx; padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 1rpx solid #e2e8f0; }
-.msg-input { flex: 1; height: 76rpx; background: #f1f5f9; border-radius: 38rpx; padding: 0 28rpx; font-size: 27rpx; }
-.send-btn { width: 150rpx; height: 76rpx; font-size: 27rpx; padding: 0; }
+.bubble { max-width: 82%; padding: 14rpx 17rpx; border-radius: 14rpx; font-size: 22rpx; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+.msg-row.assistant .bubble { background: #fff; border: 1rpx solid #e2e7ee; border-top-left-radius: 5rpx; }
+.msg-row.user .bubble { background: #2e63c8; color: #fff; border-top-right-radius: 5rpx; }
+.typing { color: #8a94a3; }
+.plan-card { background: #ffffff; border-color: #cde5dd; }
+.plan-title { margin-top: 8rpx; font-size: 24rpx; font-weight: 800; color: #172033; }
+.plan-meta { margin-top: 3rpx; color: #687386; font-size: 19rpx; }
+.plan-summary { margin: 10rpx 0 14rpx; font-size: 20rpx; color: #4f5a6c; line-height: 1.6; }
+.plan-card .btn { min-height: 66rpx; height: 66rpx; font-size: 21rpx; }
+.input-bar { display: flex; align-items: center; gap: 10rpx; padding: 11rpx 16rpx calc(11rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 1rpx solid #e2e7ee; }
+.msg-input { flex: 1; height: 66rpx; background: #f6f8fb; border: 1rpx solid #e2e7ee; border-radius: 10rpx; padding: 0 17rpx; font-size: 22rpx; }
+.send-btn { width: 108rpx; height: 66rpx; min-height: 66rpx; font-size: 21rpx; padding: 0; }
 </style>

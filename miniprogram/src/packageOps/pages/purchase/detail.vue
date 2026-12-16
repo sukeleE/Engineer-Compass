@@ -2,53 +2,73 @@
   <view class="page-wrap" v-if="d">
     <view class="card head">
       <view class="h-row">
-        <text class="h-title">{{ d.event_name }}</text>
-        <text class="tag" :class="statusCls(d.status)">{{ statusLabel(d.status) }}</text>
+        <view class="h-title-wrap">
+          <text class="h-kicker">采购申请 #{{ d.id }}</text>
+          <text class="h-title">{{ d.event_name }}</text>
+        </view>
+        <StatusPill :label="statusLabel(d.status)" :tone="statusTone(d.status)" dot />
       </view>
-      <view class="h-line">申请人：{{ d.applicant_name }}（{{ d.kind }}）</view>
-      <view class="h-line">提交：{{ d.submit_time || d.create_time }}</view>
-      <view v-if="d.approver_name" class="h-line">审批：{{ d.approver_name }}（{{ d.approver_role === 'teacher' ? '老师' : '负责人' }}）· {{ d.approve_time }}</view>
+      <view class="h-meta-grid">
+        <view class="h-meta-item"><text class="h-meta-label">申请人</text><text class="h-meta-value">{{ d.applicant_name }}</text></view>
+        <view class="h-meta-item"><text class="h-meta-label">档案类型</text><text class="h-meta-value">{{ d.kind }}</text></view>
+        <view class="h-meta-item"><text class="h-meta-label">提交时间</text><text class="h-meta-value">{{ String(d.submit_time || d.create_time).slice(0, 16) }}</text></view>
+        <view v-if="d.approver_name" class="h-meta-item"><text class="h-meta-label">审批人</text><text class="h-meta-value">{{ d.approver_name }}</text></view>
+      </view>
       <view v-if="d.reject_reason" class="reject-box">驳回理由：{{ d.reject_reason }}</view>
-      <view class="amount">¥{{ d.amount }}</view>
+      <view class="amount-panel">
+        <view>
+          <text class="amount-label">申请金额</text>
+          <text class="amount">¥{{ amountText(d.amount) }}</text>
+        </view>
+        <text class="amount-note">{{ d.items.length }} 项物料</text>
+      </view>
     </view>
 
     <view v-if="d.remark" class="card">
-      <view class="section-title" style="margin-left:0">备注</view>
+      <SectionHeading title="补充说明" />
       <view class="remark">{{ d.remark }}</view>
     </view>
 
-    <view class="section-title">物料明细（{{ d.items.length }}）</view>
+    <SectionHeading title="物料明细" :note="`${d.items.length} 项`" />
     <view v-for="it in d.items" :key="it.id" class="card item">
       <view class="i-head">
-        <text class="i-name">{{ it.name }}</text>
-        <text class="i-amount">¥{{ it.amount }}</text>
+        <view class="i-title-wrap">
+          <text class="i-name">{{ it.name }}</text>
+          <text class="i-sub">数量 {{ it.qty }} × 单价 ¥{{ amountText(it.unit_price) }}</text>
+        </view>
+        <text class="i-amount">¥{{ amountText(it.amount) }}</text>
       </view>
       <view v-if="it.spec" class="i-line">规格：{{ it.spec }}</view>
-      <view class="i-line">数量 {{ it.qty }} × 单价 ¥{{ it.unit_price }}</view>
-      <view v-if="it.link" class="i-link" @click="openExternal(it.link)">🔗 购买链接（点击复制）</view>
+      <button v-if="it.link" class="i-link" @click="openExternal(it.link)">购买链接 · 点击打开或复制</button>
       <view v-if="it.shot" class="shot-wrap">
         <image :src="fileUrl(it.shot.id)" class="i-shot" mode="widthFix" @click="previewFile('/api/purchase/files/' + it.shot.id, it.shot.orig_name)" />
-        <text v-if="d.perm.canEdit" class="shot-del" @click.stop="removeShot(it)">删除截图</text>
+        <button v-if="d.perm.canEdit" class="shot-del" @click.stop="removeShot(it)">删除截图</button>
       </view>
-      <button v-else-if="d.perm.canEdit" class="btn btn-outline btn-sm btn-block" @click="uploadShot(it)">＋ 上传购买截图</button>
+      <button v-else-if="d.perm.canEdit" class="btn btn-outline btn-sm btn-block" @click="uploadShot(it)">上传购买截图</button>
     </view>
 
-    <view class="section-title">发票（{{ d.invoices.length }}）</view>
-    <EmptyState v-if="!d.invoices.length" icon="🧾" text="还没有上传发票" />
+    <SectionHeading title="发票与凭证" :note="`${d.invoices.length} 个文件`" />
+    <EmptyState v-if="!d.invoices.length" text="还没有上传发票" />
     <view v-for="f in d.invoices" :key="f.id" class="card file-row" @click="previewFile('/api/purchase/files/' + f.id, f.orig_name)">
-      <text class="file-icon">📄</text>
+      <text class="file-icon">PDF</text>
       <view class="file-main">
         <text class="file-name ellipsis">{{ f.orig_name }}</text>
         <text class="file-size">{{ sizeText(f.size) }} · {{ String(f.create_time).slice(5, 16) }}</text>
       </view>
-      <text v-if="canDeleteInvoice" class="file-del" @click.stop="removeInvoice(f)">删除</text>
-      <text class="file-open">打开</text>
+      <button v-if="canDeleteInvoice" class="mini-btn danger" @click.stop="removeInvoice(f)">删除</button>
+      <button class="mini-btn" @click.stop="previewFile('/api/purchase/files/' + f.id, f.orig_name)">打开</button>
     </view>
 
-    <view v-if="d.logs.length" class="section-title">审批轨迹</view>
+    <SectionHeading v-if="d.logs.length" title="审批轨迹" :note="`${d.logs.length} 条记录`" />
     <view v-for="l in d.logs" :key="l.id" class="card log">
-      <text class="log-r" :class="l.result === 'approved' ? 'ok' : 'no'">{{ l.result === 'approved' ? '通过' : '驳回' }}</text>
-      <text class="log-who">{{ l.approver_name }} · {{ l.create_time }}</text>
+      <view class="log-dot" :class="l.result === 'approved' ? 'ok' : 'no'" />
+      <view class="log-main">
+        <view class="log-head">
+          <StatusPill :label="l.result === 'approved' ? '审批通过' : '审批驳回'" :tone="l.result === 'approved' ? 'green' : 'red'" />
+          <text class="log-who">{{ l.create_time }}</text>
+        </view>
+        <text class="log-approver">{{ l.approver_name }}</text>
+      </view>
       <text v-if="l.comment" class="log-cm">{{ l.comment }}</text>
     </view>
 
@@ -71,7 +91,7 @@
       </view>
     </view>
   </view>
-  <EmptyState v-else :icon="loadError ? '⚠️' : '⏳'" :text="loadError || '加载中…'" :btn-text="loadError ? '重新加载' : ''" @action="load" />
+  <EmptyState v-else :text="loadError || '加载中…'" :btn-text="loadError ? '重新加载' : ''" @action="load" />
 </template>
 
 <script setup>
@@ -82,6 +102,8 @@ import { confirm, toast } from '../../../utils/guard.js';
 import { previewFile, openExternal, authedUrl } from '../../../utils/preview.js';
 import { chooseImage, chooseInvoiceFile } from '../../../utils/upload.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const id = ref(null);
 const d = ref(null);
@@ -90,7 +112,11 @@ const rejectOpen = ref(false);
 const reason = ref('');
 
 function statusLabel(s) { return { pending: '待审批', approved: '已通过·待传票', invoiced: '已传发票', rejected: '已驳回' }[s] || s; }
-function statusCls(s) { return { pending: 'tag-amber', approved: 'tag-blue', invoiced: 'tag-green', rejected: 'tag-red' }[s] || 'tag-gray'; }
+function statusTone(s) { return { pending: 'orange', approved: 'blue', invoiced: 'green', rejected: 'red' }[s] || 'neutral'; }
+function amountText(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
+}
 function sizeText(n) {
   const v = Number(n) || 0;
   if (v > 1048576) return (v / 1048576).toFixed(1) + ' MB';
@@ -213,4 +239,116 @@ onShow(() => { if (id.value) load(); });
 .modal-btn { flex: 1; height: 80rpx; font-size: 28rpx; }
 .action-bar { z-index: 60; }
 .action-bar .btn { flex: 1; height: 78rpx; font-size: 26rpx; padding: 0 10rpx; }
+
+/* v3 purchase detail */
+.page-wrap { padding-bottom: calc(240rpx + env(safe-area-inset-bottom)); }
+.head { padding: 20rpx; }
+.head .h-row { align-items: flex-start; }
+.h-title-wrap { min-width: 0; flex: 1; }
+.h-kicker { display: block; color: #126b58; font-size: 18rpx; font-weight: 700; }
+.h-title { display: block; margin-top: 4rpx; color: #172033; font-size: 29rpx; }
+.h-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8rpx; margin-top: 15rpx; }
+.h-meta-item {
+  min-width: 0;
+  padding: 10rpx 12rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 9rpx;
+  background: #f6f8fb;
+}
+.h-meta-label { color: #8a94a3; font-size: 17rpx; }
+.h-meta-value { overflow: hidden; color: #303a4b; font-size: 20rpx; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.reject-box { margin-top: 10rpx; border-radius: 8rpx; background: #fdecea; color: #a33a35; font-size: 20rpx; }
+.amount-panel {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 14rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 12rpx;
+  background: #172033;
+}
+.amount-label { display: block; color: rgba(255, 255, 255, 0.62); font-size: 18rpx; }
+.amount { display: block; margin-top: 3rpx; color: #ffffff; font-size: 38rpx; line-height: 1.2; }
+.amount-note { color: rgba(255, 255, 255, 0.62); font-size: 18rpx; }
+.remark { color: #303a4b; font-size: 22rpx; line-height: 1.65; }
+.item { padding: 18rpx; }
+.item .i-head { align-items: flex-start; gap: 14rpx; }
+.i-title-wrap { min-width: 0; flex: 1; }
+.i-name { display: block; color: #172033; font-size: 25rpx; }
+.i-sub { display: block; margin-top: 4rpx; color: #8a94a3; font-size: 18rpx; }
+.i-amount { flex: 0 0 auto; color: #172033; font-size: 25rpx; }
+.i-line { color: #687386; font-size: 20rpx; }
+.i-link {
+  min-height: 54rpx;
+  margin: 9rpx 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #244f9e;
+  font-size: 19rpx;
+  line-height: 54rpx;
+  text-align: left;
+}
+.i-link::after { border: 0; }
+.i-shot { margin-top: 10rpx; border-radius: 9rpx; }
+.shot-del {
+  min-height: 52rpx;
+  margin: 0;
+  padding: 0 16rpx;
+  border: 0;
+  border-radius: 8rpx;
+  background: rgba(163, 58, 53, 0.92);
+  color: #ffffff;
+  font-size: 18rpx;
+  line-height: 52rpx;
+}
+.shot-del::after { border: 0; }
+.file-row { gap: 12rpx; padding: 16rpx; }
+.file-icon {
+  min-width: 50rpx;
+  height: 42rpx;
+  padding: 0 6rpx;
+  border-radius: 7rpx;
+  background: #eaf0ff;
+  color: #244f9e;
+  font-size: 16rpx;
+  font-weight: 750;
+  line-height: 42rpx;
+  text-align: center;
+}
+.file-main { gap: 3rpx; }
+.file-name { color: #172033; font-size: 22rpx; }
+.file-size { color: #8a94a3; font-size: 18rpx; }
+.file-row .mini-btn { flex: 0 0 auto; }
+.log { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10rpx; padding: 16rpx 16rpx 16rpx 24rpx; }
+.log-dot { width: 10rpx; height: 10rpx; flex: 0 0 10rpx; margin-top: 11rpx; border-radius: 50%; background: #16836b; }
+.log-dot.no { background: #c64b45; }
+.log-main { min-width: 0; flex: 1; }
+.log-head { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; }
+.log-who { color: #8a94a3; font-size: 17rpx; }
+.log-approver { display: block; margin-top: 5rpx; color: #303a4b; font-size: 21rpx; font-weight: 650; }
+.log-cm { width: 100%; margin-top: 4rpx; padding-top: 8rpx; border-top: 1rpx solid #edf0f4; color: #687386; font-size: 20rpx; line-height: 1.55; }
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9rpx;
+  padding: 12rpx 16rpx calc(12rpx + env(safe-area-inset-bottom));
+  border-color: #e2e7ee;
+  background: rgba(255, 255, 255, 0.98);
+}
+.action-bar .btn {
+  flex: 1 1 calc(50% - 9rpx);
+  min-width: calc(50% - 9rpx);
+  height: 66rpx;
+  min-height: 66rpx;
+  padding: 0 12rpx;
+  font-size: 22rpx;
+}
+.modal { border: 1rpx solid #e2e7ee; border-radius: 18rpx; }
+.modal-title { text-align: left; font-size: 28rpx; }
+.modal-textarea { border-color: #e2e7ee; border-radius: 10rpx; background: #f6f8fb; font-size: 23rpx; }
 </style>

@@ -1,42 +1,43 @@
 <template>
   <view class="writer-page">
     <view class="writer-head">
+      <text class="writer-eyebrow">备赛计划</text>
       <text class="writer-title">编写备赛计划</text>
       <text class="writer-sub">选择适合你的方式，后续都可以继续修改</text>
     </view>
 
     <view v-if="!importPlan && !converting" class="mode-list">
       <view v-if="AI_UI_ENABLED" class="mode-item" @click="openCompetitionPicker('dialog')">
-        <view class="mode-icon ai">💬</view>
+        <view class="mode-icon dialogue">对话</view>
         <view class="mode-main">
           <text class="mode-title">AI 对话编写</text>
           <text class="mode-desc">AI 先确认目标、周期和可投入时间，再逐步生成计划</text>
         </view>
-        <text class="mode-arrow">›</text>
+        <text class="mode-arrow app-chevron right"></text>
       </view>
       <view v-if="AI_UI_ENABLED" class="mode-item" @click="openCompetitionPicker('one')">
-        <view class="mode-icon ai">⚡</view>
+        <view class="mode-icon ai">AI</view>
         <view class="mode-main">
           <text class="mode-title">AI 一键编写</text>
           <text class="mode-desc">选择竞赛后直接生成完整阶段任务，生成后仍可调整</text>
         </view>
-        <text class="mode-arrow">›</text>
+        <text class="mode-arrow app-chevron right"></text>
       </view>
       <view class="mode-item" @click="openManual">
-        <view class="mode-icon manual">✍️</view>
+        <view class="mode-icon manual">手动</view>
         <view class="mode-main">
           <text class="mode-title">手动编写</text>
           <text class="mode-desc">自己设置阶段、日期、任务清单和达标要求</text>
         </view>
-        <text class="mode-arrow">›</text>
+        <text class="mode-arrow app-chevron right"></text>
       </view>
       <view v-if="AI_UI_ENABLED" class="mode-item" @click="chooseImportFile">
-        <view class="mode-icon import">📄</view>
+        <view class="mode-icon import">文档</view>
         <view class="mode-main">
           <text class="mode-title">导入计划文档</text>
           <text class="mode-desc">从 Word、PDF、Excel、Markdown 或文本中提取计划</text>
         </view>
-        <text class="mode-arrow">›</text>
+        <text class="mode-arrow app-chevron right"></text>
       </view>
     </view>
 
@@ -182,43 +183,46 @@ async function saveImport() {
 .writer-page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 28rpx 24rpx calc(40rpx + env(safe-area-inset-bottom));
-  background: #f6f8fb;
+  padding: 20rpx 28rpx calc(40rpx + env(safe-area-inset-bottom));
+  background: #f4f6f9;
 }
-.writer-head { padding: 4rpx 6rpx 28rpx; }
-.writer-title { display: block; color: #0f172a; font-size: 38rpx; font-weight: 800; }
-.writer-sub { display: block; margin-top: 10rpx; color: #64748b; font-size: 24rpx; }
+.writer-head { padding: 10rpx 2rpx 18rpx; }
+.writer-eyebrow { display: block; color: #244f9e; font-size: 20rpx; font-weight: 750; }
+.writer-title { display: block; margin-top: 7rpx; color: #172033; font-size: 38rpx; font-weight: 800; }
+.writer-sub { display: block; margin-top: 9rpx; color: #687386; font-size: 21rpx; }
 .mode-list {
   overflow: hidden;
-  border: 1rpx solid #e5eaf1;
-  border-radius: 18rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 16rpx;
   background: #fff;
 }
 .mode-item {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  padding: 26rpx 24rpx;
-  border-bottom: 1rpx solid #edf1f6;
+  padding: 20rpx 18rpx;
+  border-bottom: 1rpx solid #edf0f4;
 }
 .mode-item:last-child { border-bottom: 0; }
 .mode-icon {
-  width: 72rpx;
-  height: 72rpx;
+  width: 60rpx;
+  height: 60rpx;
   flex-shrink: 0;
-  border-radius: 16rpx;
+  border-radius: 10rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 34rpx;
+  font-size: 17rpx;
+  font-weight: 750;
 }
-.mode-icon.ai { background: #ecfdf5; }
-.mode-icon.manual { background: #eff6ff; }
-.mode-icon.import { background: #fff7ed; }
-.mode-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7rpx; }
-.mode-title { color: #1e293b; font-size: 28rpx; font-weight: 700; }
-.mode-desc { color: #64748b; font-size: 22rpx; line-height: 1.5; }
-.mode-arrow { color: #cbd5e1; font-size: 38rpx; flex-shrink: 0; }
+.mode-icon.dialogue { background: #e8f4f0; color: #126b58; }
+.mode-icon.ai { background: #eaf0ff; color: #244f9e; }
+.mode-icon.manual { background: #fff1e4; color: #9d551c; }
+.mode-icon.import { background: #eef1f5; color: #586376; }
+.mode-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5rpx; }
+.mode-title { color: #172033; font-size: 24rpx; font-weight: 750; }
+.mode-desc { color: #687386; font-size: 19rpx; line-height: 1.5; }
+.mode-arrow { color: #8a94a3; font-size: 30rpx; flex-shrink: 0; }
 .convert-state {
   margin-top: 24rpx;
   min-height: 420rpx;
@@ -232,44 +236,44 @@ async function saveImport() {
 .loading-ring {
   width: 44rpx;
   height: 44rpx;
-  border: 5rpx solid #dbe4ef;
-  border-top-color: #2563eb;
+  border: 4rpx solid #dbe4ef;
+  border-top-color: #2e63c8;
   border-radius: 50%;
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.convert-title { color: #334155; font-size: 28rpx; font-weight: 700; }
-.convert-desc { font-size: 23rpx; color: #94a3b8; }
+.convert-title { color: #303a4b; font-size: 24rpx; font-weight: 700; }
+.convert-desc { font-size: 19rpx; color: #8a94a3; }
 .import-preview {
-  padding: 26rpx;
-  border: 1rpx solid #e5eaf1;
-  border-radius: 18rpx;
+  padding: 18rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 14rpx;
   background: #fff;
 }
 .preview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22rpx; }
-.preview-title { color: #1e293b; font-size: 30rpx; font-weight: 800; }
-.preview-reset { color: #2563eb; font-size: 23rpx; }
-.field-label { display: block; margin-bottom: 10rpx; color: #64748b; font-size: 23rpx; }
+.preview-title { color: #172033; font-size: 26rpx; font-weight: 800; }
+.preview-reset { color: #244f9e; font-size: 20rpx; }
+.field-label { display: block; margin-bottom: 8rpx; color: #4f5a6c; font-size: 20rpx; }
 .title-input {
-  height: 76rpx;
+  height: 72rpx;
   box-sizing: border-box;
   padding: 0 18rpx;
   margin-bottom: 20rpx;
-  border: 1rpx solid #e2e8f0;
-  border-radius: 12rpx;
-  background: #f8fafc;
-  color: #1e293b;
-  font-size: 26rpx;
+  border: 1rpx solid #e2e7ee;
+  border-radius: 9rpx;
+  background: #f6f8fb;
+  color: #172033;
+  font-size: 22rpx;
 }
 .phase-scroll { max-height: 54vh; }
 .phase-block { padding: 18rpx 0; border-top: 1rpx solid #f1f5f9; }
 .phase-head { display: flex; align-items: center; gap: 10rpx; flex-wrap: wrap; margin-bottom: 10rpx; }
-.phase-no { color: #2563eb; font-size: 21rpx; font-weight: 700; }
-.phase-name { color: #334155; font-size: 26rpx; font-weight: 700; }
-.phase-date { margin-left: auto; color: #94a3b8; font-size: 21rpx; }
+.phase-no { color: #244f9e; font-size: 18rpx; font-weight: 700; }
+.phase-name { color: #303a4b; font-size: 22rpx; font-weight: 700; }
+.phase-date { margin-left: auto; color: #8a94a3; font-size: 18rpx; }
 .task-row { display: flex; align-items: flex-start; gap: 12rpx; padding: 7rpx 0; }
-.task-dot { width: 8rpx; height: 8rpx; margin-top: 15rpx; flex-shrink: 0; border-radius: 50%; background: #93c5fd; }
-.task-text { flex: 1; color: #475569; font-size: 24rpx; line-height: 1.6; }
-.check-standard { display: block; margin-top: 10rpx; color: #b45309; font-size: 22rpx; line-height: 1.5; }
-.save-import { height: 84rpx; margin-top: 22rpx; font-size: 28rpx; border-radius: 14rpx; }
+.task-dot { width: 7rpx; height: 7rpx; margin-top: 13rpx; flex-shrink: 0; border-radius: 50%; background: #9bb3e4; }
+.task-text { flex: 1; color: #4f5a6c; font-size: 20rpx; line-height: 1.6; }
+.check-standard { display: block; margin-top: 8rpx; color: #8a5b0a; font-size: 19rpx; line-height: 1.5; }
+.save-import { height: 72rpx; min-height: 72rpx; margin-top: 16rpx; font-size: 22rpx; border-radius: 10rpx; }
 </style>

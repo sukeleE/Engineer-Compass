@@ -1,5 +1,22 @@
 <template>
   <view class="page-wrap">
+    <SectionHeading title="我的预约" :note="`${rows.length} 条记录`" tone="green" />
+
+    <view class="booking-overview">
+      <view class="booking-metric">
+        <text class="booking-metric-value">{{ statusCount('pending') }}</text>
+        <text class="booking-metric-label">待审批</text>
+      </view>
+      <view class="booking-metric">
+        <text class="booking-metric-value">{{ statusCount('confirmed') }}</text>
+        <text class="booking-metric-label">使用中</text>
+      </view>
+      <view class="booking-metric">
+        <text class="booking-metric-value">{{ statusCount('completed') }}</text>
+        <text class="booking-metric-label">已完成</text>
+      </view>
+    </view>
+
     <scroll-view scroll-x class="chips" :show-scrollbar="false">
       <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="status = s.key">{{ s.label }}</view>
     </scroll-view>
@@ -89,6 +106,7 @@ import { onShow } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
 import ReturnDialog from './components/ReturnDialog.vue';
 
 const statuses = [
@@ -102,6 +120,9 @@ const statuses = [
 const status = ref('');
 const rows = ref([]);
 const filtered = computed(() => (status.value ? rows.value.filter((b) => b.status === status.value) : rows.value));
+function statusCount(key) {
+  return rows.value.filter((b) => b.status === key).length;
+}
 
 function bkLabel(s) { return { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' }[s] || s; }
 function bkCls(s) { return { pending: 'tag-amber', confirmed: 'tag-green', completed: 'tag-gray', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray'; }
@@ -154,9 +175,14 @@ onShow(load);
 </script>
 
 <style lang="scss" scoped>
+.booking-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; margin-bottom: 16rpx; border: 1rpx solid #e2e7ee; border-radius: 14rpx; background: #ffffff; }
+.booking-metric { padding: 18rpx 8rpx; text-align: center; border-left: 1rpx solid #edf0f4; }
+.booking-metric:first-child { border-left: 0; }
+.booking-metric-value { display: block; color: #126b58; font-size: 34rpx; font-weight: 850; line-height: 1; }
+.booking-metric-label { display: block; margin-top: 7rpx; color: #687386; font-size: 19rpx; }
 .chips { white-space: nowrap; margin-bottom: 16rpx; }
-.chip { display: inline-block; background: #fff; border: 1rpx solid #e2e8f0; color: #475569; font-size: 24rpx; border-radius: 28rpx; padding: 10rpx 24rpx; margin-right: 12rpx; }
-.chip.on { background: #eff6ff; border-color: #2563eb; color: #2563eb; font-weight: 700; }
+.chip { display: inline-block; background: #ffffff; border: 1rpx solid #dfe4eb; color: #586376; font-size: 22rpx; border-radius: 9rpx; padding: 10rpx 20rpx; margin-right: 10rpx; }
+.chip.on { background: #e8f4f0; border-color: #9fcbbb; color: #126b58; font-weight: 700; }
 .booking .b-head { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; }
 .b-res { font-size: 29rpx; font-weight: 700; color: #1e293b; flex: 1; }
 .b-line { font-size: 24rpx; color: #64748b; margin-top: 8rpx; }

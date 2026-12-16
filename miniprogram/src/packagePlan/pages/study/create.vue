@@ -1,15 +1,22 @@
 <template>
   <view class="page-wrap">
-    <view v-if="AI_UI_ENABLED && !fixedMode" class="seg">
-      <view class="seg-item" :class="{ on: mode === 'ai' }" @click="mode = 'ai'">AI 一键编写</view>
-      <view class="seg-item" :class="{ on: mode === 'manual' }" @click="mode = 'manual'">手动编写</view>
+    <view class="page-head">
+      <text class="eyebrow">学习计划</text>
+      <text class="page-title">{{ mode === 'ai' ? 'AI 生成学习路径' : '手动编写学习路径' }}</text>
+      <text class="page-desc">确认主题、目标和每周投入时间，生成后仍可继续调整任务。</text>
     </view>
 
-    <view class="card">
+    <view v-if="AI_UI_ENABLED && !fixedMode" class="v3-segmented mode-tabs">
+      <button class="v3-segment" :class="{ active: mode === 'ai' }" @click="mode = 'ai'">AI 一键编写</button>
+      <button class="v3-segment" :class="{ active: mode === 'manual' }" @click="mode = 'manual'">手动编写</button>
+    </view>
+
+    <view class="card form-card">
+      <SectionHeading title="学习目标" note="先确定主题和可投入时间" tone="orange" />
       <view class="field-label">学习主题 <text class="req">*</text></view>
       <input v-model="form.topic" class="field" placeholder="如：STM32 嵌入式开发、Python 数据分析" maxlength="40" />
 
-    <block v-if="AI_UI_ENABLED && mode === 'ai'">
+      <block v-if="AI_UI_ENABLED && mode === 'ai'">
         <view class="field-label">当前水平</view>
         <view class="chip-row">
           <view v-for="lv in levels" :key="lv" class="chip" :class="{ active: form.level === lv }" @click="form.level = lv">{{ lv }}</view>
@@ -20,14 +27,14 @@
       <textarea v-model="form.goal" class="textarea" placeholder="如：能独立做一个智能小车/拿到实习 offer" maxlength="200" />
 
       <view class="field-label">每周可投入：{{ form.hours }} 小时</view>
-      <slider :min="2" :max="30" :step="1" :value="form.hours" activeColor="#2563eb" @change="onHours" />
+      <slider :min="2" :max="30" :step="1" :value="form.hours" activeColor="#d9772e" @change="onHours" />
     </view>
 
     <block v-if="mode === 'manual'">
       <view v-for="(ph, pi) in phases" :key="pi" class="card phase-card">
         <view class="ph-head">
           <text class="ph-no">阶段 {{ pi + 1 }}</text>
-          <text v-if="phases.length > 1" class="ph-del" @click="removePhase(pi)">删除阶段</text>
+          <button v-if="phases.length > 1" class="mini-btn danger" @click="removePhase(pi)">删除阶段</button>
         </view>
         <view class="field-label">阶段名称 <text class="req">*</text></view>
         <input v-model="ph.phase" class="field" maxlength="30" placeholder="如：入门阶段" />
@@ -40,7 +47,7 @@
         <view class="field-label">达标要求（选填）</view>
         <input v-model="ph.check_standard" class="field" maxlength="100" placeholder="如：独立完成点灯与按键中断" />
       </view>
-      <button class="btn btn-ghost btn-block" @click="addPhase">＋ 添加阶段</button>
+      <button class="btn btn-ghost btn-block add-phase" @click="addPhase">添加阶段</button>
     </block>
 
     <button class="btn btn-primary btn-block" :disabled="submitting" @click="submit">
@@ -56,6 +63,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { AI_UI_ENABLED } from '../../../utils/features.js';
 import { toast } from '../../../utils/guard.js';
+import SectionHeading from '../../../components/SectionHeading.vue';
 
 const levels = ['零基础', '入门', '进阶'];
 const mode = ref(AI_UI_ENABLED ? 'ai' : 'manual');
@@ -141,4 +149,33 @@ async function submit() {
 .ph-no { font-size: 27rpx; font-weight: 800; color: #2563eb; }
 .ph-del { font-size: 23rpx; color: #ef4444; }
 .picker-like { color: #334155; line-height: 88rpx; }
+
+/* v3 study plan form */
+.page-head { padding: 10rpx 2rpx 18rpx; }
+.eyebrow { display: block; color: #9d551c; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 38rpx; font-weight: 800; line-height: 1.28; }
+.page-desc { display: block; margin-top: 9rpx; color: #687386; font-size: 21rpx; line-height: 1.6; }
+.mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12rpx; }
+.form-card { padding: 20rpx; }
+.field-label { margin: 14rpx 2rpx 8rpx; color: #4f5a6c; font-size: 21rpx; font-weight: 650; }
+.field, .textarea {
+  border-color: #e2e7ee;
+  border-radius: 10rpx;
+  background: #f6f8fb;
+  color: #172033;
+  font-size: 23rpx;
+}
+.field { height: 78rpx; padding: 0 17rpx; }
+.textarea { min-height: 126rpx; padding: 15rpx 17rpx; }
+.chip-row { gap: 8rpx; }
+.chip { min-height: 58rpx; padding: 0 20rpx; border: 1rpx solid #dfe4eb; border-radius: 999rpx; background: #ffffff; color: #586376; font-size: 20rpx; line-height: 58rpx; }
+.chip.active { border-color: #e2b98e; background: #fff1e4; color: #9d551c; font-weight: 700; }
+.tip { padding: 14rpx 2rpx; color: #8a94a3; font-size: 19rpx; }
+.phase-card { padding: 18rpx; }
+.ph-head { align-items: flex-start; }
+.ph-no { color: #9d551c; font-size: 24rpx; }
+.ph-head .mini-btn { margin: 0; }
+.picker-like { display: flex; align-items: center; height: 78rpx; line-height: 78rpx; }
+.add-phase { margin-bottom: 12rpx; }
+.page-wrap > .btn-primary { min-height: 78rpx; height: 78rpx; }
 </style>

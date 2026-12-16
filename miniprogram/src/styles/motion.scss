@@ -1,0 +1,409 @@
+page,
+:root {
+  --motion-fast: 140ms;
+  --motion-standard: 200ms;
+  --motion-sheet: 240ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+@keyframes motion-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-list-in {
+  from {
+    opacity: 0;
+    transform: translateY(8rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-check-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes motion-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(24rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-pulse {
+  0%, 100% { opacity: 0.56; }
+  50% { opacity: 1; }
+}
+
+.v2-page {
+  animation: motion-page-in 220ms var(--motion-ease) both;
+}
+
+.motion-view {
+  animation: motion-view-in 180ms var(--motion-ease) both;
+}
+
+.v2-button,
+.module-tile,
+.icon-button,
+.plan-header-create,
+.plan-attention,
+.plan-focus-arrow,
+.plan-segment-item,
+.plan-task-row,
+.plan-filter,
+.plan-option,
+.plan-range-button,
+.plan-big-day,
+.plan-time-item,
+.plan-phase-row,
+.plan-choice,
+.plan-primary-button,
+.plan-secondary-button,
+.roster-create,
+.team-action,
+.member-row,
+.team-foot-button,
+.subject-tab,
+.category-head,
+.category-add,
+.rc-summary,
+.rc-more,
+.slot-status,
+.rc-file-action,
+.rc-file-delete,
+.rc-menu-item,
+.mode-item,
+.archive-primary,
+.archive-secondary,
+.archive-row,
+.upload-btn,
+.select-action,
+.sheet-action,
+.form-submit,
+.collab-header-action,
+.collab-segment-item,
+.collab-filter,
+.collab-task-row,
+.collab-member-row,
+.collab-resource,
+.collab-primary,
+.collab-secondary,
+.team-strip,
+.member-row,
+.plan-switch-row,
+.plan-phase-step {
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.v2-button:active,
+.module-tile:active,
+.icon-button:active,
+.plan-header-create:active,
+.plan-attention:active,
+.plan-focus-arrow:active,
+.plan-segment-item:active,
+.plan-task-row:active,
+.plan-filter:active,
+.plan-option:active,
+.plan-range-button:active,
+.plan-big-day:active,
+.plan-time-item:active,
+.plan-phase-row:active,
+.plan-choice:active,
+.plan-primary-button:active,
+.plan-secondary-button:active,
+.roster-create:active,
+.team-action:active,
+.member-row:active,
+.team-foot-button:active,
+.subject-tab:active,
+.category-head:active,
+.category-add:active,
+.rc-summary:active,
+.rc-more:active,
+.slot-status:active,
+.rc-file-action:active,
+.rc-file-delete:active,
+.rc-menu-item:active,
+.mode-item:active,
+.archive-primary:active,
+.archive-secondary:active,
+.archive-row:active,
+.upload-btn:active,
+.select-action:active,
+.sheet-action:active,
+.form-submit:active,
+.collab-header-action:active,
+.collab-segment-item:active,
+.collab-filter:active,
+.collab-task-row:active,
+.collab-member-row:active,
+.collab-resource:active,
+.collab-primary:active,
+.collab-secondary:active,
+.team-strip:active,
+.member-row:active,
+.plan-switch-row:active,
+.plan-phase-step:active {
+  transform: scale(0.97);
+}
+
+.plan-segment-item,
+.collab-segment-item,
+.v3-segment {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.plan-focus-progress-fill,
+.home-command-progress-fill,
+.v2-progress-fill {
+  transition: width 260ms var(--motion-ease);
+}
+
+.plan-check {
+  position: relative;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.plan-check.done {
+  animation: motion-check-pop 180ms var(--motion-spring) both;
+}
+
+.rc-detail,
+.rc-menu {
+  animation: motion-list-in 160ms var(--motion-ease) both;
+}
+
+.plan-check.done::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 18rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.plan-task-title,
+.plan-time-title,
+.plan-detail-title {
+  transition:
+    color var(--motion-standard) var(--motion-ease),
+    opacity var(--motion-standard) var(--motion-ease);
+}
+
+.plan-task-panel > .plan-task-row,
+.collab-task-panel > .collab-task-row,
+.collab-member-panel > .collab-member-row,
+.plan-timeline > .plan-time-item,
+.plan-switch-list > .plan-switch-row,
+.home-task-list > .home-task,
+.home-competition-list > .home-competition,
+.v2-list > .v2-card,
+.plan-phase-list > .plan-phase-step {
+  animation: motion-list-in 200ms var(--motion-ease) both;
+}
+
+.plan-task-panel > :nth-child(2),
+.collab-task-panel > :nth-child(2),
+.collab-member-panel > :nth-child(2),
+.plan-timeline > :nth-child(2),
+.plan-switch-list > :nth-child(2),
+.home-task-list > :nth-child(2),
+.home-competition-list > :nth-child(2),
+.v2-list > :nth-child(2),
+.plan-phase-list > :nth-child(2) {
+  animation-delay: 24ms;
+}
+
+.plan-task-panel > :nth-child(3),
+.collab-task-panel > :nth-child(3),
+.collab-member-panel > :nth-child(3),
+.plan-timeline > :nth-child(3),
+.plan-switch-list > :nth-child(3),
+.home-task-list > :nth-child(3),
+.home-competition-list > :nth-child(3),
+.v2-list > :nth-child(3),
+.plan-phase-list > :nth-child(3) {
+  animation-delay: 48ms;
+}
+
+.plan-task-panel > :nth-child(4),
+.collab-task-panel > :nth-child(4),
+.collab-member-panel > :nth-child(4),
+.plan-timeline > :nth-child(4),
+.plan-switch-list > :nth-child(4),
+.home-task-list > :nth-child(4),
+.home-competition-list > :nth-child(4),
+.v2-list > :nth-child(4),
+.plan-phase-list > :nth-child(4) {
+  animation-delay: 72ms;
+}
+
+.plan-task-panel > :nth-child(n + 5),
+.collab-task-panel > :nth-child(n + 5),
+.collab-member-panel > :nth-child(n + 5),
+.plan-timeline > :nth-child(n + 5),
+.plan-switch-list > :nth-child(n + 5),
+.home-task-list > :nth-child(n + 5),
+.home-competition-list > :nth-child(n + 5),
+.v2-list > :nth-child(n + 5),
+.plan-phase-list > :nth-child(n + 5) {
+  animation-delay: 88ms;
+}
+
+.v2-sheet-mask,
+.collab-sheet-mask,
+.sett-mask,
+.plan-sheet-mask {
+  animation: motion-fade-in 160ms var(--motion-ease) both;
+}
+
+.v2-sheet,
+.collab-switch-sheet,
+.sett-sheet,
+.plan-sheet {
+  animation: motion-sheet-up var(--motion-sheet) var(--motion-ease) both;
+}
+
+.plan-skeleton {
+  animation: motion-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-page,
+  .motion-view,
+  .plan-check.done,
+  .plan-skeleton,
+  .v2-sheet-mask,
+  .collab-sheet-mask,
+  .sett-mask,
+  .plan-sheet-mask,
+  .v2-sheet,
+  .collab-switch-sheet,
+  .sett-sheet,
+  .plan-sheet,
+  .plan-task-row,
+  .collab-task-row,
+  .collab-member-row,
+  .plan-time-item,
+  .plan-switch-row,
+  .home-task,
+  .home-competition,
+  .v2-card,
+  .plan-phase-step,
+  .v2-button,
+  .module-tile,
+  .icon-button,
+  .plan-header-create,
+  .plan-attention,
+  .plan-focus-arrow,
+  .plan-segment-item,
+  .plan-task-row,
+  .plan-filter,
+  .plan-option,
+  .plan-range-button,
+  .plan-big-day,
+  .plan-time-item,
+  .plan-phase-row,
+  .plan-choice,
+  .plan-primary-button,
+  .plan-secondary-button,
+  .roster-create,
+  .team-action,
+  .member-row,
+  .team-foot-button,
+  .subject-tab,
+  .category-head,
+  .category-add,
+  .rc-summary,
+  .rc-more,
+  .slot-status,
+  .rc-file-action,
+  .rc-file-delete,
+  .rc-menu-item,
+  .mode-item,
+  .archive-primary,
+  .archive-secondary,
+  .archive-row,
+  .upload-btn,
+  .select-action,
+  .sheet-action,
+  .form-submit,
+  .rc-detail,
+  .rc-menu,
+  .collab-header-action,
+  .collab-segment-item,
+  .collab-filter,
+  .collab-task-row,
+  .collab-member-row,
+  .collab-resource,
+  .collab-primary,
+  .collab-secondary,
+  .team-strip,
+  .member-row,
+  .plan-switch-row,
+  .plan-check,
+  .plan-focus-progress-fill,
+  .home-command-progress-fill,
+  .v2-progress-fill {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

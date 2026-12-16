@@ -4,7 +4,7 @@
       <view class="h-row">
         <text class="h-name">{{ project.name }}</text>
         <text class="tag" :class="project.status === 'open' ? 'tag-green' : 'tag-gray'">{{ project.status === 'open' ? '开放中' : '已关闭' }}</text>
-        <text v-if="canManage" class="mini-btn" @click="openProjectForm">⚙ 设置</text>
+        <text v-if="canManage" class="mini-btn" @click="openProjectForm">设置</text>
       </view>
       <view v-if="project.description" class="h-desc">{{ project.description }}</view>
     </view>
@@ -14,11 +14,11 @@
     <block v-if="tab === 'resources'">
       <view v-if="canManage" class="res-admin-row">
           <button class="btn btn-ghost half" @click="openResForm()">＋ 添加资源</button>
-          <button v-if="AI_UI_ENABLED" class="btn btn-outline half" @click="importOpen = true">📥 批量导入</button>
+          <button v-if="AI_UI_ENABLED" class="btn btn-outline half" @click="importOpen = true">批量导入</button>
         </view>
       <view class="res-filter">
         <view class="res-search">
-          <text class="rs-icon">🔍</text>
+          <view class="rs-search-mark" aria-hidden="true"></view>
           <input v-model="resKw" class="rs-input" placeholder-class="rs-ph" placeholder="搜索资源名 / 位置 / 规格 / 分组" confirm-type="search" />
           <text v-if="resKw" class="rs-clear" @click="resKw = ''">✕</text>
         </view>
@@ -31,7 +31,7 @@
       <EmptyState v-if="!visibleResCount" icon="🔍" :text="resKw.trim() ? '没有匹配「' + resKw.trim() + '」的资源' : '暂无可预约资源'" />
       <view v-for="grp in visibleGroups" :key="grp.name || 'ungrouped'" class="res-group">
         <view class="rg-head">
-          <text class="rg-name">🗂️ {{ grp.label }}</text>
+          <text class="rg-name">{{ grp.label }}</text>
           <text class="rg-count">{{ grp.list.length }} 项</text>
           <text v-if="canManage && grp.name && grp.list.some((r) => !r.is_space)" class="mini-btn rg-rename"
             @click="openGroupNature(grp)">设置性质</text>
@@ -39,7 +39,7 @@
         </view>
         <view v-for="r in grp.list" :key="r.id" class="card res">
           <view class="r-head">
-            <text class="r-icon">{{ r.icon }}</text>
+            <text class="r-icon">{{ r.is_space ? '空间' : '物品' }}</text>
             <view class="r-main">
               <text class="r-name">{{ r.name }}</text>
               <text class="r-sub">{{ r.kind_label }}{{ r.location ? ' · ' + r.location : '' }}{{ r.spec ? ' · ' + r.spec : '' }}</text>
@@ -114,13 +114,16 @@
     <block v-else-if="tab === 'timeline'">
       <view class="tl-head">
         <picker mode="date" :value="tlFrom" @change="onTlDate">
-          <view class="tl-date">📆 {{ tlFrom || '本周' }} ›</view>
+          <view class="tl-date">
+            <text>{{ tlFrom || '本周' }}</text>
+            <text class="app-chevron down sm"></text>
+          </view>
         </picker>
         <text class="tl-tip">展示起 7 天内待审批/已确认预约</text>
       </view>
       <view class="res-filter">
         <view class="res-search">
-          <text class="rs-icon">🔍</text>
+          <view class="rs-search-mark" aria-hidden="true"></view>
           <input v-model="resKw" class="rs-input" placeholder-class="rs-ph" placeholder="搜索资源名 / 位置 / 规格 / 分组" confirm-type="search" />
           <text v-if="resKw" class="rs-clear" @click="resKw = ''">✕</text>
         </view>
@@ -135,7 +138,7 @@
       <EmptyState v-if="tlData && tlData.bookings.length && !tlGroups.length" icon="🔍" :text="resKw.trim() ? '没有匹配「' + resKw.trim() + '」的资源' : '该分组下没有资源'" />
       <view v-for="g in tlGroups" :key="g.resource.id" class="card tl-group">
         <view class="tlg-head">
-          <text class="tlg-name">{{ g.resource.icon }} {{ g.resource.name }}</text>
+          <text class="tlg-name">{{ g.resource.name }}</text>
           <text class="tlg-count">{{ g.bookings.length }} 单</text>
         </view>
         <view v-if="!g.bookings.length" class="tlg-empty">窗口内无预约</view>
@@ -241,13 +244,13 @@
         <view class="use-choice-list">
           <button class="use-choice" :disabled="!usageChoiceRes || !usageChoiceRes.allow_temporary || !usageChoiceRes.available_qty"
             @click="chooseTemporary">
-            <text class="use-choice-title">⚡ 临时借用</text>
+            <text class="use-choice-title">临时借用</text>
             <text class="use-choice-desc">{{ usageChoiceRes && usageChoiceRes.allow_temporary
               ? '立即开始使用，使用完成后登记归还'
               : '管理员已关闭该资源的临时借用' }}</text>
           </button>
           <button class="use-choice" @click="chooseReservation">
-            <text class="use-choice-title">🗓 预约使用</text>
+            <text class="use-choice-title">预约使用</text>
             <text class="use-choice-desc">选择日期和时段后提交预约</text>
           </button>
         </view>
@@ -1209,15 +1212,15 @@ onShow(() => {
 
 <style lang="scss" scoped>
 .head .h-row { display: flex; justify-content: space-between; align-items: center; gap: 14rpx; }
-.h-name { font-size: 32rpx; font-weight: 800; color: #1e293b; flex: 1; }
-.h-desc { font-size: 25rpx; color: #64748b; margin-top: 10rpx; }
+.h-name { font-size: 30rpx; font-weight: 800; color: #172033; flex: 1; }
+.h-desc { font-size: 23rpx; color: #687386; margin-top: 8rpx; line-height: 1.55; }
 .res .r-head { display: flex; align-items: center; gap: 16rpx; }
-.r-icon { font-size: 48rpx; }
+.r-icon { width: 58rpx; height: 58rpx; flex: 0 0 58rpx; display: flex; align-items: center; justify-content: center; border-radius: 10rpx; background: #e8f4f0; color: #126b58; font-size: 16rpx; font-weight: 800; }
 .r-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.r-name { font-size: 29rpx; font-weight: 700; color: #1e293b; }
-.r-sub { font-size: 23rpx; color: #94a3b8; margin-top: 4rpx; }
-.r-meta { display: flex; flex-wrap: wrap; gap: 8rpx 16rpx; font-size: 24rpx; color: #475569; margin: 14rpx 0; }
-.r-meta .mode { color: #2563eb; }
+.r-name { font-size: 27rpx; font-weight: 800; color: #172033; }
+.r-sub { font-size: 21rpx; color: #687386; margin-top: 4rpx; }
+.r-meta { display: flex; flex-wrap: wrap; gap: 8rpx 16rpx; font-size: 22rpx; color: #586376; margin: 12rpx 0; }
+.r-meta .mode { color: #244f9e; }
 .usage-tag { border-radius: 999rpx; padding: 2rpx 10rpx; font-size: 21rpx; }
 .usage-tag.consumable { color: #92400e; background: #fef3c7; }
 .usage-tag.tool { color: #166534; background: #dcfce7; }
@@ -1227,13 +1230,13 @@ onShow(() => {
 .use-choice-list { display: flex; flex-direction: column; gap: 16rpx; margin-top: 18rpx; }
 .use-choice {
   display: flex; flex-direction: column; align-items: flex-start; gap: 8rpx;
-  width: 100%; margin: 0; padding: 24rpx; border: 1rpx solid #dbe3ee; border-radius: 16rpx;
+  width: 100%; margin: 0; padding: 22rpx; border: 1rpx solid #e2e7ee; border-radius: 12rpx;
   background: #fff; color: #0f172a; text-align: left;
 }
 .use-choice[disabled] { opacity: .5; }
 .use-choice::after { border: 0; }
-.use-choice-title { font-size: 29rpx; font-weight: 700; }
-.use-choice-desc { font-size: 23rpx; line-height: 1.5; color: #64748b; }
+.use-choice-title { font-size: 26rpx; font-weight: 800; }
+.use-choice-desc { font-size: 21rpx; line-height: 1.5; color: #687386; }
 .consume-tip { margin: 16rpx 0; padding: 18rpx 20rpx; border-radius: 14rpx; background: #f8fafc; color: #475569; font-size: 25rpx; line-height: 1.6; }
 .qr-main-label { display: block; font-size: 27rpx; font-weight: 700; color: #334155; }
 .qr-required { margin: 12rpx 0 18rpx; padding: 14rpx 18rpx; border-radius: 12rpx; background: #f8fafc; color: #475569; font-size: 24rpx; }
@@ -1245,17 +1248,18 @@ onShow(() => {
 .r-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 12rpx; }
 .res-group { margin-bottom: 18rpx; }
 .res-filter { margin-bottom: 16rpx; }
-.res-search { display: flex; align-items: center; gap: 12rpx; background: #fff; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 0 22rpx; }
-.rs-icon { font-size: 26rpx; color: #94a3b8; flex: none; }
-.rs-input { flex: 1; height: 72rpx; font-size: 26rpx; color: #1e293b; min-width: 0; }
+.res-search { display: flex; align-items: center; gap: 12rpx; background: #fff; border: 1rpx solid #e2e7ee; border-radius: 12rpx; padding: 0 18rpx; }
+.rs-search-mark { position: relative; width: 26rpx; height: 26rpx; flex: 0 0 26rpx; border: 3rpx solid #7a8391; border-radius: 50%; }
+.rs-search-mark::after { content: ''; position: absolute; right: -8rpx; bottom: -5rpx; width: 10rpx; height: 3rpx; border-radius: 2rpx; background: #7a8391; transform: rotate(45deg); }
+.rs-input { flex: 1; height: 74rpx; font-size: 23rpx; color: #172033; min-width: 0; }
 .rs-ph { color: #94a3b8; }
 .rs-clear { font-size: 24rpx; color: #94a3b8; padding: 8rpx 4rpx; flex: none; }
 .grp-bar { white-space: nowrap; margin-top: 14rpx; }
-.grp-chip { display: inline-flex; align-items: center; gap: 8rpx; background: #f1f5f9; color: #475569; font-size: 24rpx; border-radius: 26rpx; padding: 10rpx 24rpx; margin-right: 12rpx; }
-.grp-chip.on { background: #eff6ff; color: #2563eb; font-weight: 700; }
+.grp-chip { display: inline-flex; align-items: center; gap: 8rpx; background: #ffffff; border: 1rpx solid #dfe4eb; color: #586376; font-size: 21rpx; border-radius: 9rpx; padding: 9rpx 18rpx; margin-right: 10rpx; }
+.grp-chip.on { background: #e8f4f0; border-color: #9fcbbb; color: #126b58; font-weight: 700; }
 .grp-chip .gc-num { font-size: 21rpx; opacity: .75; }
 .rg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx 14rpx; padding: 8rpx 6rpx; }
-.rg-name { font-size: 27rpx; font-weight: 800; color: #1e293b; flex: 1; min-width: 0; }
+.rg-name { font-size: 25rpx; font-weight: 800; color: #172033; flex: 1; min-width: 0; }
 .rg-count { font-size: 22rpx; color: #94a3b8; flex: none; }
 .rg-rename { padding: 6rpx 22rpx; }
 .rg-quick { white-space: nowrap; margin-bottom: 14rpx; }
@@ -1271,7 +1275,7 @@ onShow(() => {
 .b-ops { display: flex; gap: 14rpx; justify-content: flex-end; margin-top: 14rpx; }
 .done-line { color: #15803d; }
 .tl-head { display: flex; align-items: center; gap: 16rpx; margin-bottom: 14rpx; }
-.tl-date { background: #fff; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 14rpx 24rpx; font-size: 25rpx; color: #2563eb; font-weight: 700; }
+.tl-date { display: inline-flex; align-items: center; gap: 6rpx; background: #fff; border: 1rpx solid #e2e8f0; border-radius: 14rpx; padding: 14rpx 24rpx; font-size: 25rpx; color: #2563eb; font-weight: 700; }
 .tl-tip { font-size: 22rpx; color: #94a3b8; flex: 1; }
 .tl-group { padding: 22rpx 26rpx; }
 .tlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12rpx; }
@@ -1310,9 +1314,9 @@ onShow(() => {
 .modal-complete .modal-btn { width: 100%; }
 
 /* ===== 借用登记 / 参与人 / 登记单展示 ===== */
-.seg { display: flex; gap: 12rpx; margin-bottom: 14rpx; }
-.seg-item { flex: 1; text-align: center; background: #f1f5f9; color: #64748b; border-radius: 26rpx; padding: 16rpx 0; font-size: 25rpx; }
-.seg-item.on { background: #eff6ff; color: #2563eb; font-weight: 700; }
+.seg { display: flex; gap: 6rpx; padding: 6rpx; margin-bottom: 14rpx; border-radius: 12rpx; background: #e8ecf2; }
+.seg-item { flex: 1; text-align: center; background: transparent; color: #5f6a7b; border-radius: 9rpx; padding: 13rpx 0; font-size: 22rpx; }
+.seg-item.on { background: #ffffff; color: #172033; font-weight: 750; box-shadow: 0 2rpx 8rpx rgba(23, 32, 51, 0.07); }
 .reg-card { padding: 26rpx 28rpx; }
 .temporary-tip { margin-bottom: 18rpx; padding: 14rpx 18rpx; border-radius: 12rpx; background: #eff6ff; color: #1d4ed8; font-size: 23rpx; line-height: 1.6; }
 .reg-shot { height: 300rpx; border: 2rpx dashed #cbd5e1; border-radius: 16rpx; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f8fafc; margin-bottom: 14rpx; }

@@ -6,7 +6,73 @@
 - 小程序：聚焦移动端高频场景，覆盖竞赛、备赛、小组、考勤、社交、分享、运营协作和轻量审核。
 - 后端：`Authorization: Bearer <token>` 会话机制天然适配小程序；微信 openid 只作为新增登录绑定，不替换原账号体系。
 
-当前已注册 **45 个页面**：主包 6 页 + 7 个分包 39 页；`npm run build:mp-weixin` 通过，当前整包产物约 0.84 MB，低于微信主包 2 MB / 整包 20 MB 限制。
+当前已注册 **64 个页面**：主包 15 页 + 8 个分包 49 页；`npm run build:mp-weixin` 和 `npm run build:app` 均通过。
+
+## 0. 移动端 V2（2026-12-05）
+
+底部导航采用 5 个一级入口：**首页 / 竞赛 / 计划 / 协作 / 服务**。个人中心与消息通知进入所有主页面右上角的头像/铃铛入口，不再把业务模块集中在“我的 → 完整功能”。
+
+```text
+首页汇总 → 竞赛发现 → 规则生成计划 → 任务执行 → 小组协作 → 服务与运营
+```
+
+新增页面：
+
+| 页面 | 路径 | 能力 |
+| --- | --- | --- |
+| 首页 | `pages/home/main` | 今日任务、近期竞赛、小组动态、常用服务 |
+| 竞赛 | `pages/discover/main` | 本地画像推荐、搜索、方向筛选、近期竞赛窗口 |
+| 计划 | `pages/plans/main` | 真实日程读取、当前阶段、任务勾选与进度保存 |
+| 协作 | `pages/collaboration/main` | 小组切换、任务、进度、考勤、打卡、文件、设备和群聊 |
+| 服务 | `pages/services/main` | 报销、采购、预约、资源分享、资源库、荣誉墙、帮助和管理 |
+| 我的 | `pages/profile/main` | 由全局头像进入；专业/年级/兴趣/每周时间设置 |
+| 竞赛详情 V2 | `pages/competition-detail/main` | 适配理由、参赛信息、来源、准备顺序 |
+| 计划设置 V2 | `pages/plan-create/main` | 规则生成计划，不依赖 AI，调用 `/schedule/manual` |
+
+旧版竞赛时间轴、日程、小组、资源和账号页仍保留，并从对应的新模块首页进入。历史页面不删除，避免现有功能回退；产品主路径中不再出现“完整功能”入口。
+
+新增验证脚本：
+
+```bash
+node scripts/verify-mobile-v2.mjs
+node scripts/verify-mobile-v2-ui.mjs
+node scripts/verify-mobile-v2-flow.mjs
+node scripts/verify-mobile-navigation-ui.mjs
+```
+
+分别覆盖规则算法、390px/320px 页面渲染、登录态计划读取、任务保存和计划生成请求。
+
+## 0.1 Android App 打包准备（2026-12-05）
+
+当前已增加 Android App 构建目标：
+
+```bash
+npm run build:app
+```
+
+App 资源输出到 `dist/build/app`，最终 APK 需要用 HBuilderX 打开该构建产物或原项目后执行 App 云打包。
+
+已完成：
+
+- Android 包名 `xyz.gkjsdh.compass`
+- minSdk 23、targetSdk 35
+- 48 / 72 / 96 / 144 / 192px 应用图标
+- 竖屏、状态栏、启动页等待首页渲染
+- Android 邮箱密码 / 验证码 / 注册流程
+- 首次启动隐私与使用说明确认
+- 最小网络与媒体权限
+
+本机 HBuilderX 便携版：
+
+```text
+C:\Users\78505\AppData\Local\Programs\EngineerCompassTools\HBuilderX-5.38b\HBuilderX\HBuilderX.exe
+```
+
+APK 已使用 DCloud 云打包和自有证书构建成功，安装包位于 `../deliverables/android/EngineerCompass-Android-v1.0.0.apk`。静态配置验证：
+
+```bash
+node scripts/verify-app-config.mjs
+```
 
 ## 1. 技术栈与目录
 
@@ -45,15 +111,23 @@ miniprogram/
 
 ## 2. 页面地图
 
-### 主包（6 页）
+### 主包（15 页）
 
 | 页面 | 路径 | 能力 |
 | --- | --- | --- |
-| 竞赛时间轴 | `pages/timeline/main` | 竞赛列表、筛选、搜索、收录入口、前台公告横幅（弹窗公告首次自动弹出） |
-| 备赛日程 | `pages/schedule/main` | 我的备赛计划、自编计划入口、AI 优化、月历聚合、进度勾选 |
-| 项目小组 | `pages/team/main` | 我的小组、创建/加入小组 |
-| 资源中心 | `pages/resource/main` | 公告、分享、协作运营、消息反馈聚合入口 |
-| 我的 | `pages/me/main` | 头像/昵称/手机号编辑、实名、微信绑定、个人资源库入口、设置 |
+| 首页 V2 | `pages/home/main` | 当前底部 Tab；今日任务、近期竞赛、小组摘要、常用服务 |
+| 竞赛 V2 | `pages/discover/main` | 当前底部 Tab；推荐、搜索、筛选、竞赛窗口 |
+| 计划 V2 | `pages/plans/main` | 当前底部 Tab；真实日程、任务完成度、进度保存 |
+| 协作 V2 | `pages/collaboration/main` | 当前底部 Tab；小组切换与 8 个团队工具 |
+| 服务 V2 | `pages/services/main` | 当前底部 Tab；运营服务、内容资产、帮助与管理 |
+| 我的 V2 | `pages/profile/main` | 全局头像入口；推荐设置与账号能力 |
+| 竞赛详情 V2 | `pages/competition-detail/main` | 适配度、关键信息、准备阶段、生成计划入口 |
+| 计划设置 V2 | `pages/plan-create/main` | 每周时间、基础、开始日期、规则计划生成 |
+| 竞赛时间轴（旧） | `pages/timeline/main` | 完整筛选、搜索、收录入口、公告 |
+| 备赛日程（旧） | `pages/schedule/main` | 多计划展开、学习日程、月历、进度勾选 |
+| 项目小组（旧） | `pages/team/main` | 我的小组、创建/加入小组 |
+| 资源中心（旧） | `pages/resource/main` | 公告、分享、协作运营、消息反馈聚合入口 |
+| 我的（旧） | `pages/me/main` | 头像/昵称/手机号编辑、实名、微信绑定、资源库 |
 | 登录/绑定 | `pages/login/main` | 微信一键登录 → 未绑定则询问有无邮箱账号（有：密码/验证码绑定；无：填邮箱+实名+学号+手机创建账号），不再展示重复微信按钮 |
 
 ### packageCompetition（3 页）

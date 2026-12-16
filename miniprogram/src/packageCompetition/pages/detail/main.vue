@@ -4,15 +4,17 @@
     <block v-else-if="comp">
       <!-- 待核实提示（AI/用户收录未转正）-->
       <view v-if="comp.status === 'pending'" class="verify-banner">
-        ⚠️ 该竞赛由用户提交，信息待管理员核实，请以官网为准
+        <StatusPill label="待核实" tone="orange" dot />
+        <text>该竞赛由用户提交，信息待管理员核实，请以官网为准。</text>
       </view>
 
       <!-- 基础信息 -->
-      <view class="card">
+      <view class="card comp-head">
+        <text class="comp-kicker">竞赛详情</text>
         <view class="comp-title">{{ comp.name }}</view>
         <view class="meta-row">
           <text class="tag" :style="{ background: typeColor(comp.type) + '1a', color: typeColor(comp.type) }">{{ comp.type || '未分类' }}</text>
-          <text class="stars">{{ difficultyStars(comp.difficulty) }}</text>
+          <text class="difficulty">难度 {{ comp.difficulty || '待评估' }}</text>
           <text v-if="comp.cycle" class="text-muted text-small">{{ comp.cycle }}</text>
         </view>
         <view v-if="comp.intro" class="intro">{{ comp.intro }}</view>
@@ -59,8 +61,8 @@
       </view>
 
       <!-- 分段切换 -->
-      <view class="seg">
-        <view v-for="t in tabs" :key="t.key" class="seg-item" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</view>
+      <view class="v3-segmented detail-tabs">
+        <button v-for="t in tabs" :key="t.key" class="v3-segment" :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
       </view>
 
       <!-- 备赛流程 -->
@@ -77,7 +79,7 @@
             <text class="standard-text">{{ p.check_standard }}</text>
           </view>
         </view>
-        <EmptyState v-if="!comp.process?.length" icon="📋" text="暂无备赛流程数据" />
+        <EmptyState v-if="!comp.process?.length" text="暂无备赛流程数据" />
       </block>
 
       <!-- 技术栈树 -->
@@ -89,14 +91,14 @@
             :resources-by-node="techResources"
             :default-expand-level="1"
           />
-          <EmptyState v-else icon="🌳" text="暂无技术栈数据" />
+          <EmptyState v-else text="暂无技术栈数据" />
         </view>
       </block>
 
       <!-- 学习资源 -->
       <block v-else>
         <view v-for="g in mediaGroups" :key="g.category" class="media-group">
-          <view class="section-title">{{ g.label }}（{{ g.items.length }}）</view>
+          <SectionHeading :title="g.label" :note="`${g.items.length} 条资源`" />
           <view v-for="m in g.items" :key="m.id" class="card media-item" @click="copyLink(m.url)">
             <view class="media-title ellipsis">{{ m.title || m.keyword || '学习资源' }}</view>
             <view class="media-meta">
@@ -107,7 +109,7 @@
             </view>
           </view>
         </view>
-        <EmptyState v-if="!mediaGroups.length" icon="📚" text="暂无已核实的真实学习资源" />
+        <EmptyState v-if="!mediaGroups.length" text="暂无已核实的真实学习资源" />
       </block>
     </block>
 
@@ -125,11 +127,13 @@ import { ref, computed } from 'vue';
 import { onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { AI_UI_ENABLED } from '../../../utils/features.js';
-import { buildTree, typeColor, difficultyStars } from '../../../utils/format.js';
+import { buildTree, typeColor } from '../../../utils/format.js';
 import { isLoggedIn } from '../../../utils/auth.js';
 import { enableShareMenu, shareContent, shareTimelineContent } from '../../../utils/share.js';
 import TechTree from '../../../components/TechTree.vue';
 import EmptyState from '../../../components/EmptyState.vue';
+import SectionHeading from '../../../components/SectionHeading.vue';
+import StatusPill from '../../../components/StatusPill.vue';
 
 const compId = ref(null);
 const comp = ref(null);
@@ -227,7 +231,7 @@ async function addSchedule() {
       title: '已加入日程',
       content: 'AI 备赛计划已生成，是否立即查看？',
       confirmText: '去查看',
-      success: (m) => { if (m.confirm) uni.switchTab({ url: '/pages/schedule/main' }); },
+      success: (m) => { if (m.confirm) uni.switchTab({ url: '/pages/plans/main' }); },
     });
   } catch (e) {
     uni.hideLoading();
@@ -322,4 +326,55 @@ onShareTimeline(() => shareTimelineContent({
 .media-meta { display: flex; align-items: center; gap: 12rpx; margin-top: 12rpx; }
 .tag-blue { background: #eff6ff; color: #2563eb; }
 .tag-gray { background: #f1f5f9; color: #64748b; }
+
+/* v3 competition detail */
+.detail { padding-bottom: calc(150rpx + env(safe-area-inset-bottom)); }
+.verify-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  margin-bottom: 12rpx;
+  padding: 13rpx 15rpx;
+  border: 1rpx solid #ead7bd;
+  border-radius: 10rpx;
+  background: #fff8ec;
+  color: #8a5b0a;
+  font-size: 19rpx;
+  line-height: 1.55;
+}
+.comp-head { padding: 18rpx; }
+.comp-kicker { display: block; color: #244f9e; font-size: 18rpx; font-weight: 700; }
+.comp-title { margin-top: 5rpx; color: #172033; font-size: 30rpx; line-height: 1.4; }
+.meta-row { gap: 9rpx; margin-top: 11rpx; }
+.difficulty { color: #586376; font-size: 19rpx; }
+.intro { margin-top: 12rpx; color: #4f5a6c; font-size: 21rpx; line-height: 1.65; }
+.info-grid { margin-top: 12rpx; padding-top: 9rpx; border-color: #edf0f4; }
+.info-item { gap: 12rpx; padding: 7rpx 0; }
+.info-label { width: 122rpx; color: #8a94a3; font-size: 19rpx; }
+.info-value { color: #303a4b; font-size: 20rpx; line-height: 1.5; }
+.info-value.deadline { color: #a33a35; }
+.info-value.source-link { color: #244f9e; }
+.source { margin-top: 9rpx; padding-top: 9rpx; border-top: 1rpx solid #edf0f4; }
+.source-url { color: #244f9e; font-size: 19rpx; }
+.detail-tabs { margin: 13rpx 0 12rpx; }
+.phase-card { padding: 16rpx; }
+.phase-head { align-items: flex-start; gap: 10rpx; }
+.phase-index {
+  width: 38rpx;
+  height: 38rpx;
+  background: #172033;
+  font-size: 19rpx;
+  line-height: 38rpx;
+}
+.phase-name { color: #172033; font-size: 23rpx; }
+.phase-desc { margin-top: 10rpx; color: #4f5a6c; font-size: 20rpx; line-height: 1.6; }
+.standard { margin-top: 10rpx; padding: 10rpx 12rpx; border-radius: 8rpx; background: #e8f4f0; }
+.standard-label { margin-bottom: 3rpx; color: #126b58; font-size: 18rpx; }
+.standard-text { color: #126b58; font-size: 20rpx; }
+.media-group { margin-bottom: 9rpx; }
+.media-item { margin-bottom: 9rpx; padding: 15rpx 16rpx; }
+.media-title { color: #303a4b; font-size: 22rpx; }
+.media-meta { gap: 7rpx; margin-top: 8rpx; flex-wrap: wrap; }
+.action-bar { padding: 12rpx 16rpx calc(12rpx + env(safe-area-inset-bottom)); border-color: #e2e7ee; background: rgba(255, 255, 255, 0.98); }
+.action-bar .btn { min-height: 66rpx; height: 66rpx; font-size: 21rpx; }
 </style>

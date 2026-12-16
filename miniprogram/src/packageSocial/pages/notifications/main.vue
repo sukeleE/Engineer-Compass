@@ -1,11 +1,20 @@
 <template>
   <view class="page-wrap">
+    <view class="page-head">
+      <view class="head-copy">
+        <text class="eyebrow">消息中心</text>
+        <text class="page-title">通知与待处理</text>
+        <text class="page-desc">评论、审批、私信和系统通知会集中显示在这里。</text>
+      </view>
+      <button class="mini-btn" @click="openNotificationSettings">通知设置</button>
+    </view>
+
     <Tabs v-model="tab" :tabs="tabList" />
 
     <!-- 个人/系统通知 -->
     <block v-if="tab === 'personal'">
       <view v-if="personal.length" class="read-all" @click="readAllPersonal">全部标为已读</view>
-      <EmptyState v-if="!personal.length" icon="🔔" text="暂无系统通知" />
+      <EmptyState v-if="!personal.length" text="暂无系统通知" />
       <view v-for="n in personal" :key="n.id" class="card notice" :class="{ unread: !n.is_read }" @click="openPersonal(n)">
         <view class="n-head">
           <text class="n-title">{{ n.title }}</text>
@@ -18,7 +27,7 @@
 
     <!-- 公告归档（已读公告可随时回看） -->
     <block v-else-if="tab === 'announcement'">
-      <EmptyState v-if="!announcements.length" icon="📢" text="暂无公告" />
+      <EmptyState v-if="!announcements.length" text="暂无公告" />
       <view v-for="a in announcements" :key="a.id" class="card notice" :class="{ unread: !a.read }" @click="openAnnouncement(a)">
         <view class="n-head">
           <text class="n-title">{{ a.pinned ? '【置顶】' : '' }}{{ a.title }}</text>
@@ -35,7 +44,7 @@
     <!-- 互动通知 -->
     <block v-else>
       <view v-if="currentList.length" class="read-all" @click="readGroup(tab)">本组全部已读</view>
-      <EmptyState v-if="!currentList.length" :icon="emptyIcon" :text="emptyText" />
+      <EmptyState v-if="!currentList.length" :text="emptyText" />
       <view v-for="n in currentList" :key="n.id" class="card notice" :class="{ unread: !n.is_read }" @click="openPost(n)">
         <view class="n-head">
           <text class="n-title">{{ interactTitle(n) }}</text>
@@ -86,7 +95,6 @@ const tabList = computed(() => [
   { key: 'favs', label: '收藏', badge: unread.value.favs || '' },
 ]);
 const currentList = computed(() => groups.value[tab.value] || []);
-const emptyIcon = computed(() => ({ comment: '💬', like: '👍', favs: '⭐' }[tab.value]));
 const emptyText = computed(() => ({ comment: '还没有评论通知', like: '还没有点赞通知', favs: '还没有收藏通知' }[tab.value]));
 
 function fmt(t) { return t ? String(t).slice(5, 16) : ''; }
@@ -143,6 +151,9 @@ async function readGroup(type) {
   toast('已全部已读', 'success');
   load();
 }
+function openNotificationSettings() {
+  uni.navigateTo({ url: '/pages/profile/main' });
+}
 
 onShow(load);
 onPullDownRefresh(async () => {
@@ -168,4 +179,39 @@ onPullDownRefresh(async () => {
 .modal-scroll { max-height: 50vh; }
 .announce-content { font-size: 27rpx; color: #334155; line-height: 1.8; white-space: pre-wrap; }
 .modal-btn { margin-top: 20rpx; }
+
+/* v3 notification center */
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 10rpx 2rpx 16rpx;
+}
+.head-copy { min-width: 0; flex: 1; }
+.eyebrow { display: block; color: #9d551c; font-size: 20rpx; font-weight: 750; }
+.page-title { display: block; margin-top: 7rpx; color: #172033; font-size: 38rpx; font-weight: 800; line-height: 1.28; }
+.page-desc { display: block; margin-top: 9rpx; color: #687386; font-size: 21rpx; line-height: 1.6; }
+.page-head .mini-btn { flex: 0 0 auto; margin: 0; }
+.read-all {
+  min-height: 58rpx;
+  margin-bottom: 8rpx;
+  padding: 0;
+  color: #244f9e;
+  font-size: 20rpx;
+  line-height: 58rpx;
+}
+.notice { padding: 16rpx 17rpx; }
+.notice.unread { border-left: 5rpx solid #2e63c8; }
+.n-head { align-items: flex-start; }
+.n-title { color: #172033; font-size: 23rpx; line-height: 1.45; }
+.dot { width: 11rpx; height: 11rpx; margin-top: 7rpx; }
+.n-content { margin-top: 7rpx; color: #4f5a6c; font-size: 21rpx; line-height: 1.6; }
+.n-quote { margin-top: 8rpx; border-radius: 8rpx; background: #f6f8fb; color: #687386; font-size: 20rpx; }
+.n-time { margin-top: 8rpx; color: #8a94a3; font-size: 18rpx; }
+.read-tag { margin-left: 8rpx; font-size: 17rpx; }
+.modal { width: calc(100vw - 56rpx); max-width: 680rpx; padding: 20rpx; border: 1rpx solid #e2e7ee; border-radius: 18rpx; }
+.modal-title { color: #172033; font-size: 27rpx; }
+.announce-content { color: #303a4b; font-size: 21rpx; line-height: 1.7; }
+.modal-btn { min-height: 68rpx; height: 68rpx; }
 </style>

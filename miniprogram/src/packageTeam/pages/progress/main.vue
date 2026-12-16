@@ -1,7 +1,8 @@
 <template>
-  <view class="page-wrap">
+  <view class="page-wrap team-level-page">
+    <TeamContextBar :team-id="id" :detail="detail" module-label="周报" />
     <view v-if="canProgress" class="report-entry">
-      <button class="report-entry-btn" @click="openReportEditor">✍️ 提交进度汇报</button>
+      <button class="report-entry-btn" @click="openReportEditor">提交进度汇报</button>
     </view>
 
     <view v-if="loading" class="empty"><view class="empty-text">加载中…</view></view>
@@ -9,8 +10,12 @@
     <template v-else>
       <view v-for="g in logGroups" :key="g.key" class="week-group">
         <view class="week-head" @click="toggleWeek(g)">
-          <text v-if="g.collapsible" class="week-arrow" :class="{ open: weekOpen(g) }">▸</text>
-          <text class="week-title">{{ g.free ? '✍️ 自由汇报' : '📅 ' + g.label }}</text>
+          <text
+            v-if="g.collapsible"
+            class="week-arrow app-chevron"
+            :class="weekOpen(g) ? 'down' : 'right'"
+          ></text>
+          <text class="week-title">{{ g.free ? '自由汇报' : g.label }}</text>
           <text class="week-count">{{ g.count }}份</text>
           <text v-if="g.late" class="tag tag-red">迟交{{ g.late }}</text>
           <text v-if="g.featured" class="tag tag-amber">优秀{{ g.featured }}</text>
@@ -69,6 +74,7 @@ import auth from '../../../utils/auth.js';
 import Markdown from '../../../components/Markdown.vue';
 import EmptyState from '../../../components/EmptyState.vue';
 import AttachmentList from '../../../components/AttachmentList.vue';
+import TeamContextBar from '../../../components/TeamContextBar.vue';
 import { teamDisplayName } from '../../utils/displayName.js';
 import { readCache, writeCache } from '../../utils/swrCache.js';
 
@@ -255,25 +261,25 @@ onUnload(() => {
 <style lang="scss" scoped>
 .report-entry { margin-bottom: 20rpx; }
 .report-entry-btn {
-  height: 92rpx;
-  line-height: 92rpx;
-  border-radius: 16rpx;
-  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  height: 82rpx;
+  line-height: 82rpx;
+  border-radius: 12rpx;
+  background: #2e63c8;
   color: #fff;
-  font-size: 29rpx;
+  font-size: 26rpx;
   font-weight: 700;
-  box-shadow: 0 10rpx 24rpx rgba(37, 99, 235, .2);
+  box-shadow: none;
 }
 .report-entry-btn::after { border: none; }
 .mini-btn { background: #eff6ff; color: #2563eb; font-size: 24rpx; border-radius: 26rpx; padding: 12rpx 28rpx; }
 .log { padding: 24rpx 28rpx; }
 .log-head { display: flex; align-items: center; gap: 14rpx; }
-.avatar { width: 68rpx; height: 68rpx; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #60a5fa); color: #fff; text-align: center; line-height: 68rpx; font-weight: 700; flex-shrink: 0; }
+.avatar { width: 64rpx; height: 64rpx; border-radius: 50%; background: #172033; color: #fff; text-align: center; line-height: 64rpx; font-weight: 700; flex-shrink: 0; }
 .who { flex: 1; min-width: 0; }
 .nick { font-weight: 700; color: #1e293b; font-size: 27rpx; display: block; }
 .time { font-size: 22rpx; color: #94a3b8; }
 .badges { display: flex; gap: 8rpx; flex-wrap: wrap; justify-content: flex-end; }
-.review { margin-top: 14rpx; background: #eff6ff; color: #1e40af; border-radius: 10rpx; padding: 12rpx 18rpx; font-size: 24rpx; }
+.review { margin-top: 14rpx; background: #e8f4f0; color: #126b58; border-radius: 8rpx; padding: 12rpx 16rpx; font-size: 22rpx; }
 .att-note { margin-top: 12rpx; padding: 12rpx 16rpx; border-radius: 10rpx; background: #f8fafc; color: #64748b; font-size: 23rpx; }
 .log-ops { display: flex; gap: 24rpx; margin-top: 14rpx; justify-content: flex-end; }
 .link-btn { font-size: 24rpx; color: #2563eb; }
@@ -284,12 +290,11 @@ onUnload(() => {
 .c-content { flex: 1; }
 .c-del { color: #ef4444; font-size: 22rpx; flex-shrink: 0; padding: 0 10rpx; }
 .comment-bar { display: flex; gap: 14rpx; align-items: center; margin-top: 12rpx; }
-.comment-input { flex: 1; height: 68rpx; background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 34rpx; padding: 0 24rpx; font-size: 25rpx; }
+.comment-input { flex: 1; height: 66rpx; background: #f6f8fb; border: 1rpx solid #e2e7ee; border-radius: 10rpx; padding: 0 18rpx; font-size: 23rpx; }
 .week-group { margin-bottom: 18rpx; }
-.week-head { display: flex; align-items: center; gap: 10rpx; flex-wrap: wrap; background: #eff6ff; border: 1rpx solid #dbeafe; border-radius: 14rpx; padding: 16rpx 22rpx; }
-.week-arrow { font-size: 26rpx; color: #64748b; transition: transform .2s; }
-.week-arrow.open { transform: rotate(90deg); }
-.week-title { font-size: 27rpx; font-weight: 700; color: #1e293b; }
+.week-head { display: flex; align-items: center; gap: 10rpx; flex-wrap: wrap; background: #e8f4f0; border: 1rpx solid #cde5dd; border-radius: 12rpx; padding: 16rpx 20rpx; }
+.week-arrow { color: #64748b; }
+.week-title { font-size: 25rpx; font-weight: 800; color: #172033; }
 .week-count { font-size: 23rpx; color: #64748b; }
 .week-body { display: flex; flex-direction: column; gap: 14rpx; margin-top: 14rpx; }
 .week-body .card { margin-bottom: 0; }

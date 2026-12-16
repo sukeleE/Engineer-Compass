@@ -30,11 +30,13 @@ try { mkdirSync(HONOR_DIR, { recursive: true }); }
 catch (e) { console.error(`⚠️ HONOR_UPLOAD_DIR 不可用（${HONOR_DIR}）：${e.message}，荣誉墙图片上传会失败，请检查配置`); }
 
 export const MAX_IMAGE = 8 * 1024 * 1024;                                    // 单张兜底（前端已压到 ~300KB）
+export const MAX_FILE = 15 * 1024 * 1024;                                    // 档案材料单文件（图片/PDF）
 export const BULK_MAX = 20;                                                  // 批量一次最多 20 张
 export const HONOR_QUOTA = Number(process.env.HONOR_QUOTA) || 500 * 1024 * 1024;
 
 // 允许的图片 mime —— 全部由 sniffImage 按魔数判定，扩展名不参与决策
 export const ALLOW_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp']);
+export const ALLOW_FILE_MIME = new Set([...ALLOW_MIME, 'application/pdf']);
 
 // 磁盘名：{ts}_{12hex}{ext}（与 resource.js / expense.js 完全一致）。
 // 扩展名只做"看着像图"的装饰 + 下载时兜底，随便改都不影响安全（出图走 res.type(嗅探值)）
@@ -47,6 +49,11 @@ export function extOf(name) {
 export function absPathOf(row) {
   if (!row?.store_name) return null;
   return join(HONOR_DIR, basename(row.store_name));
+}
+
+export function absPathByName(storeName) {
+  if (!storeName) return null;
+  return join(HONOR_DIR, basename(storeName));
 }
 
 // 文件头魔数嗅探：只读前 16 字节（别 readFileSync 整个 8MB）。
@@ -76,6 +83,19 @@ export function sniffImage(abs) {
   }
 }
 
+export function sniffHonorFile(abs) {
+  let fd;
+  try {
+    fd = openSync(abs, 'r');
+    const buf = Buffer.alloc(8);
+    const n = readSync(fd, buf, 0, 8, 0);
+    if (n >= 4 && buf.subarray(0, 4).toString('latin1') === '%PDF') return 'application/pdf';
+  } catch { /* fall through to image sniff */ } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  return sniffImage(abs);
+}
+
 // 写入图片四元组（store_name/mime/size/ver）。返回新的 image_ver；调用方负责已嗅探通过。
 // **必须先写库、再删旧图** —— 顺序反了的话，更新失败就新旧两张都没了。
 export function setImageOf(id, file, mime) {
@@ -103,6 +123,11 @@ export function clearImageOf(id) {
 
 // 删行前调（磁盘文件不随 DB 级联）：只删盘
 export function purgeHonor(row) {
+  const id = Number(row?.id);
+  if (id) {
+    const files = db.prepare('SELECT store_name FROM honor_file WHERE honor_id = ?').all(id);
+    files.forEach((file) => unlinkQuiet(absPathByName(file.store_name)));
+  }
   unlinkQuiet(absPathOf(row));
 }
 
@@ -114,7 +139,11 @@ export function sweepOrphanHonorFiles(hours = 24) {
   try { names = readdirSync(HONOR_DIR); } catch { return 0; }
   let rows;
   try {
-    rows = db.prepare('SELECT store_name FROM honor WHERE store_name IS NOT NULL').all();
+    rows = db.prepare(
+      `SELECT store_name FROM honor WHERE store_name IS NOT NULL
+       UNION ALL
+       SELECT store_name FROM honor_file WHERE store_name IS NOT NULL`
+    ).all();
   } catch (e) {
     console.error('⚠️ 荣誉墙清理：数据库不可用，本轮跳过：', e.message);
     return 0;
