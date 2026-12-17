@@ -4,20 +4,20 @@
     <!-- 统计（不受下方筛选影响） -->
     <div class="stat-cards rec-stats">
       <div class="stat-card primary">
-        <span class="sc-label">累计登记</span>
+        <span class="sc-label">累计记录</span>
         <b class="sc-num">{{ stats.total }}</b><span class="sc-unit">条</span>
       </div>
       <div class="stat-card warn">
-        <span class="sc-label">今日登记</span>
-        <b class="sc-num">{{ stats.today }}</b><span class="sc-unit">条</span>
+        <span class="sc-label">当前使用中</span>
+        <b class="sc-num">{{ stats.active }}</b><span class="sc-unit">条</span>
       </div>
       <div class="stat-card ok">
-        <span class="sc-label">设备借用</span>
-        <b class="sc-num">{{ stats.device }}</b><span class="sc-unit">条</span>
+        <span class="sc-label">预约使用</span>
+        <b class="sc-num">{{ stats.scheduled }}</b><span class="sc-unit">条</span>
       </div>
       <div class="stat-card ok">
-        <span class="sc-label">教室借用</span>
-        <b class="sc-num">{{ stats.room }}</b><span class="sc-unit">条</span>
+        <span class="sc-label">临时借用</span>
+        <b class="sc-num">{{ stats.temporary }}</b><span class="sc-unit">条</span>
       </div>
       <div class="stat-card">
         <span class="sc-label">涉及学生</span>
@@ -30,16 +30,16 @@
         <el-select v-model="f.project_id" placeholder="全部项目" clearable filterable style="width: 170px" @change="load">
           <el-option v-for="p in projectOptions" :key="p.id" :value="p.id" :label="p.name" />
         </el-select>
-        <el-select v-model="f.kind" placeholder="全部类型" clearable style="width: 128px" @change="load">
-          <el-option value="device" label="设备借用" />
-          <el-option value="room" label="教室借用" />
+        <el-select v-model="f.mode" placeholder="全部方式" clearable style="width: 128px" @change="load">
+          <el-option value="scheduled" label="预约使用" />
+          <el-option value="temporary" label="临时借用" />
         </el-select>
         <el-select v-model="f.status" placeholder="全部状态" clearable style="width: 118px" @change="load">
           <el-option v-for="(m, k) in STATUS_META" :key="k" :value="k" :label="m.label" />
         </el-select>
         <el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始日期"
           end-placeholder="结束日期" value-format="YYYY-MM-DD" style="width: 250px" @change="load" />
-        <el-input v-model="f.q" placeholder="编号 / 物品 / 教室 / 姓名 / 学号 / 项目" clearable style="width: 240px"
+        <el-input v-model="f.q" placeholder="编号 / 资源 / 姓名 / 学号 / 项目 / 用途" clearable style="width: 260px"
           @keyup.enter="load" @clear="load" />
         <el-button @click="load">查询</el-button>
         <el-button @click="resetFilter">重置</el-button>
@@ -53,8 +53,8 @@
           <table v-if="records.length" class="rq-table">
             <thead>
               <tr>
-                <th>照片</th><th>所属项目</th><th>类型</th><th>借用物品 / 教室</th><th>姓名</th><th>学号</th>
-                <th>登记时间</th><th>状态</th><th></th>
+                <th>照片</th><th>所属项目</th><th>使用方式</th><th>资源 / 物品</th><th>姓名</th><th>学号</th>
+                <th>使用时间</th><th>归还时间</th><th>状态</th><th></th>
               </tr>
             </thead>
             <tbody>
@@ -64,11 +64,23 @@
                   <span v-else class="rec-thumb ph"><Camera v-if="b.has_image" :size="16" /><template v-else>—</template></span>
                 </td>
                 <td class="dim">{{ b.project_name || '—' }}</td>
-                <td>{{ kindLabel(b.kind) }}</td>
-                <td><b>{{ b.item_name || '—' }}</b></td>
+                <td>
+                  <el-tag :type="b.usage_type === 'temporary' ? 'warning' : 'primary'" size="small" effect="plain">
+                    {{ b.usage_type === 'temporary' ? '临时借用' : '预约使用' }}
+                  </el-tag>
+                  <span v-if="b.item_kind" class="rec-legacy">拍照登记</span>
+                </td>
+                <td>
+                  <b>{{ b.item_name || '—' }}</b>
+                  <span v-if="b.is_space" class="rec-sub">空间</span>
+                </td>
                 <td>{{ b.booker_name || '—' }}</td>
                 <td class="dim">{{ b.booker_student_no || '未填' }}</td>
-                <td class="dim">{{ b.start_time }}</td>
+                <td class="dim">
+                  <template v-if="b.usage_type === 'temporary'">{{ b.start_time }}</template>
+                  <template v-else>{{ b.start_time }}<br />～ {{ b.end_time }}</template>
+                </td>
+                <td class="dim">{{ b.return_time || '—' }}</td>
                 <td>
                   <el-tag :type="STATUS_META[b.status]?.type || 'info'" size="small">
                     {{ STATUS_META[b.status]?.label || b.status }}
@@ -94,9 +106,14 @@
                   {{ STATUS_META[b.status]?.label || b.status }}
                 </el-tag>
               </div>
-              <div class="rc-sub">{{ kindLabel(b.kind) }} · {{ b.project_name || '—' }}</div>
+              <div class="rc-sub">
+                {{ b.usage_type === 'temporary' ? '临时借用' : '预约使用' }} · {{ b.project_name || '—' }}
+              </div>
               <div class="rc-sub">{{ b.booker_name || '—' }} {{ b.booker_student_no || '未填学号' }}</div>
-              <div class="rc-sub">登记于 {{ b.start_time }}</div>
+              <div class="rc-sub">
+                {{ b.usage_type === 'temporary' ? `借用于 ${b.start_time}` : `${b.start_time} ~ ${b.end_time}` }}
+              </div>
+              <div v-if="b.return_time" class="rc-sub">归还于 {{ b.return_time }}</div>
             </div>
           </div>
         </div>
@@ -127,16 +144,14 @@ const exporting = ref(false);
 const records = ref([]);
 const matched = ref(0);
 const projectOptions = ref([]);
-const stats = reactive({ total: 0, today: 0, device: 0, room: 0, people: 0 });
-const f = reactive({ project_id: null, kind: '', status: '', q: '' });
+const stats = reactive({ total: 0, active: 0, scheduled: 0, temporary: 0, people: 0 });
+const f = reactive({ project_id: null, mode: '', status: '', q: '' });
 const range = ref(null);
-
-const kindLabel = (k) => (k === 'room' ? '教室' : '设备');
 
 function params() {
   const p = {};
   if (f.project_id) p.project_id = f.project_id;
-  if (f.kind) p.kind = f.kind;
+  if (f.mode) p.mode = f.mode;
   if (f.status) p.status = f.status;
   if (f.q.trim()) p.q = f.q.trim();
   if (range.value?.length === 2) { p.from = range.value[0]; p.to = range.value[1]; }
@@ -159,7 +174,7 @@ async function load() {
 
 function resetFilter() {
   f.project_id = null;
-  f.kind = '';
+  f.mode = '';
   f.status = '';
   f.q = '';
   range.value = null;
@@ -233,6 +248,7 @@ onMounted(async () => {
 .rec-card-main { min-width: 0; flex: 1; }
 .rc-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .rc-sub { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+.rec-legacy, .rec-sub { margin-left: 5px; color: var(--text-3); font-size: 11px; }
 .rec-note { margin: 8px 0 0; font-size: 11.5px; color: var(--text-3); }
 
 @media (max-width: 768px) {

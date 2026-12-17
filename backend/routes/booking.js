@@ -630,24 +630,27 @@ r.post('/projects/:id/borrow-registrations', ah((req, res) => {
   res.status(201).json({ booking: bookingOut(getBooking(bId), req), message: `${meta.label}临时借用成功，使用完成后请登记归还` });
 }));
 
-// ==================== 借用记录（借用记录管理员：跨项目全局查看 / 导出） ====================
-// 独立管理页用：跨全部项目、全部学生的设备/教室登记全局列表 + 统计 + Excel 导出；需「借用记录」权限。
+// ==================== 借用记录（统一资源使用台账：预约 + 临时借用） ====================
+// 预约使用与临时借用（含游客扫码、旧拍照登记）统一从 booking 表输出，需「借用记录」权限。
 const REC_STATUS = { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' };
-const REC_KIND = { device: '设备', room: '教室' };
+const USAGE_TYPE_SQL = `CASE
+  WHEN b.item_kind IN ('device','room') OR COALESCE(b.use_mode, 'scheduled') = 'temporary' THEN 'temporary'
+  ELSE 'scheduled' END`;
 
 // 不看 canManageProject —— 登记分散在学生自建的任意项目里，项目建档者不等于借用管理员
 function requireLabAdmin(req) {
   if (!hasAdminPerm(req.user, 'lab')) throw new HttpError(403, '需要「借用记录」管理权限');
 }
 
-// 全局筛选：project_id / kind（设备/教室）/ status / from~to（登记日期，含端点）/ q（物品名、教室编号、姓名、学号）
+// 全局筛选：project_id / mode（预约/临时）/ status / from~to / q（资源、姓名、学号、项目、用途、编号）
 function borrowRecordsWhere(req) {
-  const where = ["b.item_kind IN ('device','room')"];
+  const where = ['1 = 1'];
   const vals = [];
   const projectId = Number(req.query.project_id) || 0;
   if (projectId) { where.push('b.project_id = ?'); vals.push(projectId); }
-  const kind = String(req.query.kind || '');
-  if (kind === 'device' || kind === 'room') { where.push('b.item_kind = ?'); vals.push(kind); }
+  const mode = String(req.query.mode || req.query.usage_type || '');
+  if (mode === 'scheduled') where.push(`${USAGE_TYPE_SQL} = 'scheduled'`);
+  else if (mode === 'temporary') where.push(`${USAGE_TYPE_SQL} = 'temporary'`);
   const status = String(req.query.status || '');
   if (REC_STATUS[status]) { where.push('b.status = ?'); vals.push(status); }
   const from = String(req.query.from || ''), to = String(req.query.to || '');
@@ -656,42 +659,83 @@ function borrowRecordsWhere(req) {
   const q = trim(req.query.q).slice(0, 40);
   if (q) {
     const like = `%${q}%`;
-    where.push(`(CAST(b.id AS TEXT) = ? OR b.item_name LIKE ? OR b.booker_name LIKE ?
-      OR b.booker_student_no LIKE ? OR p.name LIKE ? OR COALESCE(b.purpose, '') LIKE ?)`);
-    vals.push(q, like, like, like, like, like);
+    where.push(`(CAST(b.id AS TEXT) = ? OR COALESCE(br.name, '') LIKE ? OR COALESCE(b.item_name, '') LIKE ?
+      OR COALESCE(b.booker_name, '') LIKE ? OR COALESCE(b.booker_student_no, '') LIKE ?
+      OR p.name LIKE ? OR COALESCE(b.purpose, '') LIKE ?)`);
+    vals.push(q, like, like, like, like, like, like);
   }
   return { where: where.join(' AND '), vals };
 }
 
 // 列表只回缩略图（原图最大 40 万字符，几十条就传不动）；点开单条再取原图
-const borrowRecordOut = (b) => ({
-  id: b.id, kind: b.item_kind, item_name: b.item_name || '', item_thumb: b.item_thumb || '',
-  has_image: !!b.item_image, return_thumb: b.return_thumb || '', has_return_image: !!b.return_image,
-  return_time: b.return_time || '', project_id: b.project_id, project_name: b.project_name || '',
-  booker_id: b.booker_id, booker_name: b.booker_name || '',
-  booker_student_no: b.booker_student_no || '', start_time: b.start_time,
-  status: b.status, purpose: b.purpose || '',
-});
+const borrowRecordOut = (b) => {
+  const usageType = b.usage_type || (b.item_kind ? 'temporary' : (b.use_mode === 'temporary' ? 'temporary' : 'scheduled'));
+  return {
+    id: b.id,
+    usage_type: usageType,
+    use_mode: b.use_mode || (usageType === 'temporary' ? 'temporary' : 'scheduled'),
+    kind: b.resource_kind || b.item_kind || '',
+    item_kind: b.item_kind || '',
+    resource_id: b.resource_id || 0,
+    resource_name: b.resource_name || '',
+    item_name: b.resource_name || b.item_name || '',
+    unit: b.unit || '',
+    is_space: !!b.is_space,
+    qty: Number(b.qty || 1),
+    headcount: Number(b.headcount || 1),
+    source: b.source || 'solo',
+    item_thumb: b.item_thumb || '',
+    has_image: !!b.item_image,
+    return_thumb: b.return_thumb || '',
+    has_return_image: !!b.return_image,
+    start_time: b.start_time,
+    end_time: b.end_time || '',
+    return_time: b.return_time || '',
+    project_id: b.project_id,
+    project_name: b.project_name || '',
+    booker_id: b.booker_id,
+    booker_name: b.booker_name || '',
+    booker_student_no: b.booker_student_no || '',
+    status: b.status,
+    purpose: b.purpose || '',
+  };
+};
+
+const borrowRecordSelect = `SELECT b.*, p.name AS project_name, br.name AS resource_name,
+  br.unit AS unit, br.is_space AS is_space, br.kind AS resource_kind,
+  (${USAGE_TYPE_SQL}) AS usage_type
+  FROM booking b
+  JOIN booking_project p ON p.id = b.project_id
+  LEFT JOIN booking_resource br ON br.id = b.resource_id`;
 
 r.get('/borrow-records', ah((req, res) => {
   requireLabAdmin(req);
   const { where, vals } = borrowRecordsWhere(req);
   const rows = db.prepare(
-    `SELECT b.*, p.name AS project_name FROM booking b
-       JOIN booking_project p ON p.id = b.project_id
-      WHERE ${where} ORDER BY b.start_time DESC, b.id DESC LIMIT 500`
+    `${borrowRecordSelect} WHERE ${where} ORDER BY b.start_time DESC, b.id DESC LIMIT 500`
   ).all(...vals);
   const matched = db.prepare(
-    `SELECT COUNT(*) AS n FROM booking b JOIN booking_project p ON p.id = b.project_id WHERE ${where}`
+    `SELECT COUNT(*) AS n FROM booking b
+       JOIN booking_project p ON p.id = b.project_id
+       LEFT JOIN booking_resource br ON br.id = b.resource_id
+      WHERE ${where}`
   ).get(...vals).n;
 
   const all = db.prepare(
-    `SELECT b.status, b.item_kind, b.start_time, b.booker_id, b.booker_student_no
-       FROM booking b JOIN booking_project p ON p.id = b.project_id WHERE ${where}`
+    `${borrowRecordSelect} WHERE ${where}`
   ).all(...vals);
-  const today = nowSlot().slice(0, 10);
+  const now = nowSlot();
+  const today = now.slice(0, 10);
+  const active = all.filter((x) => (
+    x.status === 'confirmed' && (
+      x.usage_type === 'temporary' || (x.start_time <= now && x.end_time > now)
+    )
+  )).length;
   const stats = {
     total: all.length,
+    active,
+    scheduled: all.filter((x) => x.usage_type === 'scheduled').length,
+    temporary: all.filter((x) => x.usage_type === 'temporary').length,
     device: all.filter((x) => x.item_kind === 'device').length,
     room: all.filter((x) => x.item_kind === 'room').length,
     today: all.filter((x) => x.start_time.slice(0, 10) === today).length,
@@ -705,19 +749,27 @@ r.get('/borrow-records/export', ah((req, res) => {
   requireLabAdmin(req);
   const { where, vals } = borrowRecordsWhere(req);
   const rows = db.prepare(
-    `SELECT b.*, p.name AS project_name FROM booking b
-       JOIN booking_project p ON p.id = b.project_id
-      WHERE ${where} ORDER BY b.start_time DESC, b.id DESC LIMIT 5000`
+    `${borrowRecordSelect} WHERE ${where} ORDER BY b.start_time DESC, b.id DESC LIMIT 5000`
   ).all(...vals);
 
-  const aoa = [['序号', '所属项目', '类型', '借用物品 / 教室', '姓名', '学号', '登记时间', '归还时间', '状态', '备注']];
+  const aoa = [['序号', '所属项目', '使用方式', '资源 / 物品', '姓名', '学号', '开始时间', '预约结束时间', '实际归还时间', '数量 / 人数', '状态', '备注']];
   rows.forEach((b, i) => aoa.push([
-    i + 1, b.project_name || '', REC_KIND[b.item_kind] || '', b.item_name || '', b.booker_name || '',
-    b.booker_student_no || '', b.start_time, b.return_time || '', REC_STATUS[b.status] || b.status, b.purpose || '',
+    i + 1,
+    b.project_name || '',
+    b.usage_type === 'temporary' ? '临时借用' : '预约使用',
+    b.resource_name || b.item_name || '',
+    b.booker_name || '',
+    b.booker_student_no || '',
+    b.start_time || '',
+    b.end_time || '',
+    b.return_time || '',
+    b.is_space ? `${b.headcount || 1} 人` : `×${b.qty || 1}${b.unit || ''}`,
+    REC_STATUS[b.status] || b.status,
+    b.purpose || '',
   ]));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 8 }, { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 24 }];
-  ws['!autofilter'] = { ref: `A1:J${aoa.length}` };
+  ws['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 10 }, { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 10 }, { wch: 24 }];
+  ws['!autofilter'] = { ref: `A1:L${aoa.length}` };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '借用记录');
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -1775,34 +1827,50 @@ r.get('/projects/:id/timeline', ah((req, res) => {
   });
 }));
 
-// 单资源借用时间轴：默认显示今天起 7 天，可翻到历史并包含已结束记录。
+// 单资源使用时间节点：只列正在使用和已经实际发生的预约/临时借用，不铺空白日期。
 r.get('/resources/:rid/timeline', ah((req, res) => {
   const rs = getResource(req.params.rid);
   if (!rs || rs.is_carrier) throw new HttpError(404, '资源不存在');
   const p = getProject(rs.project_id);
   requireViewProject(req, p);
-  const days = Math.min(31, Math.max(1, Number(req.query.days) || 7));
-  let from = String(req.query.from || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) from = nowSlot().slice(0, 10);
-  const winStart = `${from} 07:00`;
-  const endDate = parseSlot(`${from} 07:00`);
-  endDate.setUTCDate(endDate.getUTCDate() + days);
-  const winEnd = fmtSlot(endDate).slice(0, 10) + ' 22:00';
-  const includeAll = String(req.query.all) === '1';
-  const statusCond = includeAll ? '' : "AND b.status IN ('pending','confirmed')";
-  const bookings = db.prepare(
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number.parseInt(req.query.page_size, 10) || 20));
+  const mode = ['scheduled', 'temporary'].includes(String(req.query.mode || '')) ? String(req.query.mode) : '';
+  const now = nowSlot();
+  const where = [
+    'b.project_id = ?', 'b.resource_id = ?', "COALESCE(b.item_kind, '') = ''",
+    `(b.status = 'completed' OR (
+      b.status = 'confirmed'
+      AND (COALESCE(b.use_mode, 'scheduled') = 'temporary' OR b.start_time <= ?)
+    ))`,
+  ];
+  const vals = [p.id, rs.id, now];
+  if (mode) {
+    where.push("COALESCE(NULLIF(b.use_mode, ''), 'scheduled') = ?");
+    vals.push(mode);
+  }
+  const total = db.prepare(
+    `SELECT COUNT(*) AS n FROM booking b WHERE ${where.join(' AND ')}`
+  ).get(...vals).n;
+  const rows = db.prepare(
     `SELECT b.* FROM booking b
-      WHERE b.project_id = ? AND b.resource_id = ?
-        AND COALESCE(b.item_kind, '') = ''
-        AND b.start_time < ? AND b.end_time > ? ${statusCond}
-      ORDER BY b.start_time, b.id`
-  ).all(p.id, rs.id, winEnd, winStart).map((b) => timelineBookingOut(b, req));
+      WHERE ${where.join(' AND ')}
+      ORDER BY CASE WHEN b.status = 'confirmed' THEN 0 ELSE 1 END,
+               COALESCE(NULLIF(b.return_time, ''), b.start_time) DESC, b.id DESC
+      LIMIT ? OFFSET ?`
+  ).all(...vals, pageSize, (page - 1) * pageSize);
+  const nodes = rows.map((b) => ({
+    ...timelineBookingOut(b, req),
+    usage_type: (b.use_mode || 'scheduled') === 'temporary' ? 'temporary' : 'scheduled',
+    active: b.status === 'confirmed',
+    event_time: b.return_time || b.start_time,
+    return_time: b.return_time || '',
+  }));
   const occupancy = projectOccupancy(p.id);
   res.json({
     resource: withAvailability(rs, occupancy),
-    bookings,
-    from, days, win_start: winStart, win_end: winEnd,
-    slot_minutes: 30, open: '07:00', close: '22:00', slots_per_day: 30,
+    nodes,
+    total, page, page_size: pageSize, has_more: page * pageSize < total, mode,
     realtime: {
       server_now: occupancy.server_now,
       next_boundary_at: occupancy.next_boundary_at,

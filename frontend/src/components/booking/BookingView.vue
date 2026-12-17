@@ -87,6 +87,9 @@
             <td>
               <span v-if="isRegBooking(b)">{{ REG_KIND_META[b.item_kind]?.icon }} {{ b.item_name }}</span>
               <span v-else>{{ b.resource_name }}</span>
+              <el-tag v-if="isRegBooking(b) || b.use_mode === 'temporary'" size="small" type="warning" effect="plain" class="bk-type-tag">
+                临时借用
+              </el-tag>
             </td>
             <td class="dim">
               <template v-if="isRegBooking(b)">登记于 {{ b.start_time }}</template>
@@ -106,7 +109,10 @@
             <b>{{ isRegBooking(b) ? `${REG_KIND_META[b.item_kind]?.icon} ${b.item_name}` : b.resource_name }}</b>
             <el-tag :type="STATUS_META[b.status]?.type || 'info'" size="small">{{ STATUS_META[b.status]?.label || b.status }}</el-tag>
           </div>
-          <div class="rc-mid">{{ b.project_name }} · {{ isRegBooking(b) ? REG_KIND_META[b.item_kind]?.label : (b.is_space ? `${b.headcount} 人` : `×${b.qty}${b.unit || '件'}`) }}</div>
+          <div class="rc-mid">
+            {{ b.project_name }} · {{ isRegBooking(b) || b.use_mode === 'temporary' ? '临时借用' : '预约使用' }}
+            · {{ isRegBooking(b) ? REG_KIND_META[b.item_kind]?.label : (b.is_space ? `${b.headcount} 人` : `×${b.qty}${b.unit || '件'}`) }}
+          </div>
           <div class="rc-bot"><span class="dim">{{ isRegBooking(b) ? `登记于 ${b.start_time}` : `${b.start_time} ~ ${b.end_time}` }}</span></div>
         </div>
       </div>
@@ -290,6 +296,7 @@ onBeforeUnmount(() => clearTimeout(mineSearchTimer));
 .bp-go { margin-left: auto; color: var(--primary); font-weight: 600; }
 .bk-hit { font-size: 12px; white-space: nowrap; }
 .bk-more { display: flex; justify-content: center; padding-top: 12px; }
+.bk-type-tag { margin-left: 6px; }
 @media (max-width: 768px) {
   .rq-table { display: none; }   // 我的预约：窄屏改卡片
   .rq-cards { display: block; }

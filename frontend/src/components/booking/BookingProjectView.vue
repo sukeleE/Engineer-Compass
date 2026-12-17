@@ -191,7 +191,7 @@
 
     <!-- 单资源借用时间轴 -->
     <ResourceTimelineDrawer v-if="timelineResourceId" :project="project" :resource-id="timelineResourceId"
-      :initial-date="timelineDate" :realtime-key="realtimeKey" @close="timelineResourceId = 0"
+      :realtime-key="realtimeKey" @close="timelineResourceId = 0"
       @book="onDrawerBook" @borrow="onDrawerBorrow" @open-booking="openDetail" />
   </div>
 </template>
@@ -253,7 +253,6 @@ const bookingInitial = ref(null);
 const detailId = ref(null);
 const returnBooking = ref(null);
 const timelineResourceId = ref(0);
-const timelineDate = ref(new Date());
 const realtimeKey = ref(0);
 const rtStatus = ref('connecting');
 let realtimeClient = null;
@@ -411,7 +410,6 @@ function openDetail(v) {
 }
 function openResource(r) {
   timelineResourceId.value = typeof r === 'object' && r ? Number(r.id) : Number(r) || 0;
-  timelineDate.value = tab.value === 'week' ? weekFrom.value : new Date();
 }
 function onDrawerBook(r) {
   openBooking({ resource_id: r.id, manual: true });
