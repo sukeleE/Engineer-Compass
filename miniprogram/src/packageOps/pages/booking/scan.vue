@@ -25,7 +25,9 @@
           <view class="scan-resource-project">{{ resource.project_name }}</view>
           <view class="scan-resource-name">{{ resource.name }}</view>
           <view class="scan-resource-meta">
-            {{ resource.is_space ? '空间资源' : `可用库存 ${resource.available_qty} ${resource.unit}` }}
+            {{ resource.is_space
+              ? (resource.current_status === 'free' ? '当前空闲' : '当前使用中')
+              : `当前可用 ${resource.current_available || 0} / 可预约 ${resource.available_qty} ${resource.unit}` }}
             <text v-if="resource.location"> · {{ resource.location }}</text>
           </view>
         </view>
@@ -150,7 +152,7 @@
           <text class="v2-form-label">学号</text>
           <input v-model.trim="form.student_no" class="v2-input" maxlength="40" placeholder="请输入学号" />
 
-          <template v-if="mode === 'start' && !resource.is_space && Number(resource.available_qty) > 1">
+          <template v-if="mode === 'start' && !resource.is_space && Number(resource.current_available) > 1">
             <text class="v2-form-label">使用数量</text>
             <input v-model.number="form.qty" class="v2-input" type="number" placeholder="使用数量" />
           </template>
@@ -181,7 +183,8 @@
           <view v-if="errorMessage" class="scan-message error">{{ errorMessage }}</view>
           <view v-if="successMessage" class="scan-message success">{{ successMessage }}</view>
 
-          <button class="v2-button v2-button-primary v2-button-block scan-submit" :disabled="busy" @click="submit">
+          <button class="v2-button v2-button-primary v2-button-block scan-submit"
+            :disabled="busy || (mode === 'start' && !(Number(resource.current_available) > 0))" @click="submit">
             {{ busy ? '提交中…' : mode === 'start' ? '确认开始使用' : '确认使用完成' }}
           </button>
           <view class="scan-form-rule">姓名和学号用于匹配本次使用记录，两次扫码请保持一致。</view>

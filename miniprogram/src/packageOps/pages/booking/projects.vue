@@ -25,7 +25,7 @@
     <button v-if="canLab" class="booking-records" @click="goRecords">
       <view>
         <view class="booking-records-title">借用记录管理</view>
-        <view class="booking-records-note">跨项目登记与导出</view>
+        <view class="booking-records-note">预约与临时借用统一台账</view>
       </view>
       <text class="app-chevron right"></text>
     </button>
@@ -111,7 +111,7 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
 import SectionHeading from '../../../components/SectionHeading.vue';
 import StatusPill from '../../../components/StatusPill.vue';
 import { api } from '../../../utils/api.js';
@@ -191,6 +191,9 @@ async function submitCreate() {
 }
 
 onShow(load);
+onPullDownRefresh(async () => {
+  try { await load(); } finally { uni.stopPullDownRefresh(); }
+});
 </script>
 
 <style lang="scss" scoped>

@@ -5,15 +5,15 @@
       <SectionHeading title="借用记录" note="筛选、查看与导出资源使用记录" tone="green" />
       <view class="card filter-card">
         <view class="seg">
-          <view class="seg-item" :class="{ on: filter.kind === '' }" @click="setKind('')">全部</view>
-          <view class="seg-item" :class="{ on: filter.kind === 'device' }" @click="setKind('device')">设备</view>
-          <view class="seg-item" :class="{ on: filter.kind === 'room' }" @click="setKind('room')">教室</view>
+          <view class="seg-item" :class="{ on: filter.mode === '' }" @click="setMode('')">全部</view>
+          <view class="seg-item" :class="{ on: filter.mode === 'scheduled' }" @click="setMode('scheduled')">预约使用</view>
+          <view class="seg-item" :class="{ on: filter.mode === 'temporary' }" @click="setMode('temporary')">临时借用</view>
         </view>
         <view class="filter-row">
           <picker :range="statusLabels" :value="statusIndex" @change="onStatus">
             <view class="pick">{{ statusLabels[statusIndex] }}</view>
           </picker>
-          <input v-model="keyword" class="q-input" placeholder="物品/教室/姓名/学号" @confirm="onSearch" />
+          <input v-model="keyword" class="q-input" placeholder="编号/资源/姓名/学号/项目/用途" @confirm="onSearch" />
           <view class="mini-btn" @click="onSearch">搜索</view>
         </view>
         <view class="filter-row date-row">
@@ -33,14 +33,14 @@
       </view>
 
       <view v-if="stats" class="stat-grid">
-        <view class="stat-cell"><text class="stat-num">{{ stats.total }}</text><text class="stat-lbl">登记总数</text></view>
-        <view class="stat-cell"><text class="stat-num">{{ stats.device }}</text><text class="stat-lbl">设备</text></view>
-        <view class="stat-cell"><text class="stat-num">{{ stats.room }}</text><text class="stat-lbl">教室</text></view>
-        <view class="stat-cell"><text class="stat-num">{{ stats.today }}</text><text class="stat-lbl">今日</text></view>
-        <view class="stat-cell"><text class="stat-num">{{ stats.people }}</text><text class="stat-lbl">借用人数</text></view>
+        <view class="stat-cell"><text class="stat-num">{{ stats.total }}</text><text class="stat-lbl">累计记录</text></view>
+        <view class="stat-cell"><text class="stat-num">{{ stats.active || 0 }}</text><text class="stat-lbl">使用中</text></view>
+        <view class="stat-cell"><text class="stat-num">{{ stats.scheduled || 0 }}</text><text class="stat-lbl">预约使用</text></view>
+        <view class="stat-cell"><text class="stat-num">{{ stats.temporary || 0 }}</text><text class="stat-lbl">临时借用</text></view>
+        <view class="stat-cell"><text class="stat-num">{{ stats.people }}</text><text class="stat-lbl">涉及人数</text></view>
       </view>
 
-      <EmptyState v-if="!loading && !records.length" icon="🗂️" text="当前筛选下没有临时借用记录" />
+      <EmptyState v-if="!loading && !records.length" icon="🗂️" text="当前筛选下没有资源使用记录" />
       <view v-for="b in records" :key="b.id" class="card rec-card">
         <view v-if="b.item_thumb || b.return_thumb" class="rec-photos">
           <image v-if="b.item_thumb" :src="b.item_thumb" class="rec-thumb" mode="aspectFill" @click="viewImage(b)" />
@@ -50,14 +50,21 @@
           <view class="rec-head">
             <text class="rec-name">{{ b.item_name }}</text>
             <view class="rec-tags">
-              <text class="tag" :class="b.kind === 'room' ? 'tag-purple' : 'tag-blue'">{{ b.kind === 'room' ? '教室' : '设备' }}</text>
+              <text class="tag" :class="b.usage_type === 'temporary' ? 'tag-amber' : 'tag-blue'">
+                {{ b.usage_type === 'temporary' ? '临时借用' : '预约使用' }}
+              </text>
               <text class="tag" :class="statusCls(b.status)">{{ statusLabel(b.status) }}</text>
             </view>
           </view>
-          <view class="rec-line">登记人：{{ b.booker_name }}<text v-if="b.booker_student_no">（{{ b.booker_student_no }}）</text></view>
+          <view class="rec-line">使用人：{{ b.booker_name }}<text v-if="b.booker_student_no">（{{ b.booker_student_no }}）</text></view>
           <view class="rec-line">项目：{{ b.project_name }}</view>
-          <view class="rec-line">登记于：{{ b.start_time }}</view>
-          <view v-if="b.return_time" class="rec-line return-time">归还于：{{ b.return_time }}</view>
+          <view class="rec-line">
+            {{ b.usage_type === 'temporary' ? '借用于：' + b.start_time : '预约时段：' + b.start_time + ' ~ ' + b.end_time }}
+          </view>
+          <view v-if="b.usage_type !== 'temporary' && b.is_space" class="rec-line">人数：{{ b.headcount || 1 }} 人</view>
+          <view v-else-if="b.usage_type !== 'temporary'" class="rec-line">数量：×{{ b.qty || 1 }}{{ b.unit ? ' ' + b.unit : '' }}</view>
+          <view v-if="b.return_time" class="rec-line return-time">实际归还：{{ b.return_time }}</view>
+          <view v-if="b.item_kind" class="rec-line">来源：拍照登记临时借用</view>
           <view v-if="b.purpose" class="rec-line remark">备注：{{ b.purpose }}</view>
           <view v-if="b.has_image && !b.item_thumb" class="rec-line photo-link" @click="viewImage(b)">查看现场照片</view>
           <view v-if="b.has_return_image && !b.return_thumb" class="rec-line photo-link" @click="viewImage(b, 'return')">查看归还照片</view>
@@ -69,7 +76,7 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { qs } from '../../../utils/request.js';
 import { toast } from '../../../utils/guard.js';
@@ -85,7 +92,7 @@ const stats = ref(null);
 const loading = ref(false);
 const exporting = ref(false);
 const keyword = ref('');
-const filter = reactive({ kind: '', status: '', from: '', to: '' });
+const filter = reactive({ mode: '', status: '', from: '', to: '' });
 const statusLabels = ['全部状态', '待审批', '使用中', '使用完成', '已驳回', '已取消'];
 const statusKeys = ['', 'pending', 'confirmed', 'completed', 'rejected', 'canceled'];
 const statusIndex = ref(0);
@@ -98,7 +105,7 @@ function statusCls(s) {
 }
 function buildParams() {
   const p = {};
-  if (filter.kind) p.kind = filter.kind;
+  if (filter.mode) p.mode = filter.mode;
   if (filter.status) p.status = filter.status;
   if (filter.from) p.from = filter.from;
   if (filter.to) p.to = filter.to;
@@ -117,8 +124,8 @@ async function load() {
     loading.value = false;
   }
 }
-function setKind(k) {
-  filter.kind = k;
+function setMode(k) {
+  filter.mode = k;
   load();
 }
 function onStatus(e) {
@@ -164,6 +171,9 @@ async function doExport() {
   }
 }
 onShow(load);
+onPullDownRefresh(async () => {
+  try { await load(); } finally { uni.stopPullDownRefresh(); }
+});
 </script>
 
 <style lang="scss" scoped>
@@ -178,8 +188,8 @@ onShow(load);
 .mini-btn.ghost { background: #f1f5f9; color: #64748b; }
 .tilde { color: #94a3b8; }
 .half { flex: 1; height: 76rpx; font-size: 26rpx; }
-.stat-grid { display: flex; gap: 12rpx; margin-bottom: 20rpx; }
-.stat-cell { flex: 1; background: #fff; border: 1rpx solid #e2e8f0; border-radius: 16rpx; padding: 16rpx 0; display: flex; flex-direction: column; align-items: center; }
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; margin-bottom: 20rpx; }
+.stat-cell { background: #fff; border: 1rpx solid #e2e8f0; border-radius: 16rpx; padding: 16rpx 0; display: flex; flex-direction: column; align-items: center; }
 .stat-num { font-size: 34rpx; font-weight: 800; color: #2563eb; }
 .stat-lbl { font-size: 21rpx; color: #94a3b8; margin-top: 4rpx; }
 .rec-card { display: flex; gap: 18rpx; }

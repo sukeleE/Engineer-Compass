@@ -1,29 +1,47 @@
 <template>
   <view class="page-wrap">
-    <SectionHeading title="我的预约" :note="`${rows.length} 条记录`" tone="green" />
+    <SectionHeading title="我的预约" :note="`${total} 条记录`" tone="green" />
 
     <view class="booking-overview">
       <view class="booking-metric">
-        <text class="booking-metric-value">{{ statusCount('pending') }}</text>
-        <text class="booking-metric-label">待审批</text>
+        <text class="booking-metric-value">{{ summary.active }}</text>
+        <text class="booking-metric-label">进行中</text>
       </view>
       <view class="booking-metric">
-        <text class="booking-metric-value">{{ statusCount('confirmed') }}</text>
-        <text class="booking-metric-label">使用中</text>
+        <text class="booking-metric-value">{{ summary.involved }}</text>
+        <text class="booking-metric-label">累计参与</text>
       </view>
       <view class="booking-metric">
-        <text class="booking-metric-value">{{ statusCount('completed') }}</text>
-        <text class="booking-metric-label">已完成</text>
+        <text class="booking-metric-value">{{ total }}</text>
+        <text class="booking-metric-label">当前结果</text>
       </view>
     </view>
 
     <scroll-view scroll-x class="chips" :show-scrollbar="false">
-      <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="status = s.key">{{ s.label }}</view>
+      <view v-for="s in statuses" :key="s.key" class="chip" :class="{ on: status === s.key }" @click="setStatus(s.key)">{{ s.label }}</view>
     </scroll-view>
 
-    <EmptyState v-if="!filtered.length" icon="📅" text="暂无预约记录" />
+    <view class="card mine-filter">
+      <view class="mf-search-row">
+        <input v-model="keyword" class="mf-input" placeholder="搜索项目 / 资源 / 编号 / 用途" confirm-type="search"
+          @input="onKeywordInput" @confirm="load()" />
+        <text class="mf-clear" @click="clearKeyword">搜索</text>
+      </view>
+      <view class="mf-date-row">
+        <picker mode="date" :value="fromDate" @change="onFrom">
+          <view class="mf-pick">{{ fromDate || '开始日期' }}</view>
+        </picker>
+        <text class="mf-tilde">~</text>
+        <picker mode="date" :value="toDate" @change="onTo">
+          <view class="mf-pick">{{ toDate || '结束日期' }}</view>
+        </picker>
+        <text v-if="fromDate || toDate" class="mf-reset" @click="clearDate">清除</text>
+      </view>
+    </view>
 
-    <view v-for="b in filtered" :key="b.id" class="card booking" @click="openOne(b)">
+    <EmptyState v-if="!loading && !rows.length" icon="📅" text="当前筛选下暂无预约记录" />
+
+    <view v-for="b in rows" :key="b.id" class="card booking" @click="openOne(b)">
       <view class="b-head">
         <text class="b-res">{{ isReg(b) ? b.item_name : b.resource_name }}</text>
         <view class="b-tags">
@@ -49,6 +67,9 @@
         <view class="mini-btn danger" @click="cancel(b)">取消预约</view>
       </view>
     </view>
+    <button v-if="rows.length < total" class="btn btn-ghost mine-more" :disabled="loadingMore" @click="load(true)">
+      {{ loadingMore ? '加载中…' : '加载更多（已显示 ' + rows.length + ' / ' + total + '）' }}
+    </button>
 
     <view v-if="bkOpen" class="modal-mask" @click="bkOpen = false">
       <view class="modal" @click.stop>
@@ -101,8 +122,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { reactive, ref } from 'vue';
+import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import EmptyState from '../../../components/EmptyState.vue';
@@ -119,10 +140,15 @@ const statuses = [
 ];
 const status = ref('');
 const rows = ref([]);
-const filtered = computed(() => (status.value ? rows.value.filter((b) => b.status === status.value) : rows.value));
-function statusCount(key) {
-  return rows.value.filter((b) => b.status === key).length;
-}
+const keyword = ref('');
+const fromDate = ref('');
+const toDate = ref('');
+const total = ref(0);
+const loading = ref(false);
+const loadingMore = ref(false);
+const summary = reactive({ active: 0, involved: 0 });
+const PAGE_SIZE = 50;
+let searchTimer = null;
 
 function bkLabel(s) { return { pending: '待审批', confirmed: '使用中', completed: '使用完成', rejected: '已驳回', canceled: '已取消' }[s] || s; }
 function bkCls(s) { return { pending: 'tag-amber', confirmed: 'tag-green', completed: 'tag-gray', rejected: 'tag-red', canceled: 'tag-gray' }[s] || 'tag-gray'; }
@@ -131,8 +157,59 @@ function regLabel(b) { return b && b.item_kind === 'room' ? '教室登记' : '�
 function previewImg(url) { uni.previewImage({ urls: [url] }); }
 
 async function load() {
-  const r = await api.bookingMine();
-  rows.value = r.bookings || [];
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    const params = { page: 1, page_size: PAGE_SIZE };
+    if (status.value) params.status = status.value;
+    if (keyword.value.trim()) params.q = keyword.value.trim();
+    if (fromDate.value) params.from = fromDate.value;
+    if (toDate.value) params.to = toDate.value;
+    const r = await api.bookingMine(params);
+    rows.value = r.bookings || [];
+    total.value = Number(r.total || rows.value.length);
+    if (r.summary) {
+      summary.active = Number(r.summary.active || 0);
+      summary.involved = Number(r.summary.involved || 0);
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+async function loadMore() {
+  if (loadingMore.value || rows.value.length >= total.value) return;
+  loadingMore.value = true;
+  try {
+    const params = { page: Math.floor(rows.value.length / PAGE_SIZE) + 1, page_size: PAGE_SIZE };
+    if (status.value) params.status = status.value;
+    if (keyword.value.trim()) params.q = keyword.value.trim();
+    if (fromDate.value) params.from = fromDate.value;
+    if (toDate.value) params.to = toDate.value;
+    const r = await api.bookingMine(params);
+    rows.value = rows.value.concat(r.bookings || []);
+    total.value = Number(r.total || total.value);
+  } finally {
+    loadingMore.value = false;
+  }
+}
+function setStatus(v) {
+  status.value = v;
+  load();
+}
+function onKeywordInput() {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => load(), 350);
+}
+function clearKeyword() {
+  keyword.value = '';
+  load();
+}
+function onFrom(e) { fromDate.value = e.detail.value; load(); }
+function onTo(e) { toDate.value = e.detail.value; load(); }
+function clearDate() {
+  fromDate.value = '';
+  toDate.value = '';
+  load();
 }
 async function cancel(b) {
   if (!(await confirm('确认取消该预约？'))) return;
@@ -172,6 +249,10 @@ async function openOne(b) {
 }
 
 onShow(load);
+onPullDownRefresh(async () => {
+  try { await load(); } finally { uni.stopPullDownRefresh(); }
+});
+onReachBottom(loadMore);
 </script>
 
 <style lang="scss" scoped>
@@ -210,4 +291,13 @@ onShow(load);
 .log-meta { font-size: 22rpx; color: #94a3b8; }
 .log-comment { width: 100%; font-size: 23rpx; color: #475569; }
 .loading-text { text-align: center; color: #94a3b8; padding: 60rpx 0; font-size: 26rpx; }
+.mine-filter { margin-bottom: 16rpx; padding: 18rpx 20rpx; }
+.mf-search-row { display: flex; align-items: center; gap: 12rpx; }
+.mf-input { flex: 1; min-width: 0; padding: 14rpx 18rpx; border: 1rpx solid #e2e8f0; border-radius: 12rpx; background: #f8fafc; color: #172033; font-size: 24rpx; }
+.mf-clear { padding: 12rpx 20rpx; border-radius: 20rpx; background: #eff6ff; color: #2563eb; font-size: 23rpx; }
+.mf-date-row { display: flex; align-items: center; gap: 10rpx; margin-top: 12rpx; }
+.mf-pick { min-width: 180rpx; padding: 12rpx 16rpx; border: 1rpx solid #e2e8f0; border-radius: 12rpx; background: #f8fafc; color: #586376; font-size: 23rpx; }
+.mf-tilde { color: #94a3b8; }
+.mf-reset { margin-left: auto; color: #64748b; font-size: 23rpx; }
+.mine-more { width: 100%; height: 76rpx; margin-top: 12rpx; font-size: 25rpx; }
 </style>

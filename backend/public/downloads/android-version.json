@@ -1,18 +1,18 @@
 {
   "platform": "android",
   "packageName": "xyz.gkjsdh.compass",
-  "latestVersion": "1.7.6",
-  "versionCode": 176,
+  "latestVersion": "1.7.7",
+  "versionCode": 177,
   "downloadUrl": "https://gkjsdh.xyz/api/app/download/latest.apk",
-  "sha256": "BFD7B0E259B2B47BA84DF0EB762B8400EC441DF0D4356CF95235784C2C26032A",
-  "sizeBytes": 19395014,
+  "sha256": "BD3C150AD0476929CDCBB67B2FACCD282F2F57D98537BA52488426B51FFAB34C",
+  "sizeBytes": 19403329,
   "force": false,
-  "publishedAt": "2026-12-17T14:10:41+08:00",
+  "publishedAt": "2026-12-18T07:55:31+08:00",
   "notes": [
-    "修复部分安卓手机应用内更新无法安装的问题",
-    "更新前检查并引导开启“安装未知应用”权限，返回后自动继续",
-    "使用原生下载器保存完整 APK，并显示实时下载进度",
-    "优化安装失败时的提示与浏览器下载兜底",
-    "提升应用内更新的稳定性与兼容性"
+    "App 资源预约同步实时占用、当前可用与自动刷新",
+    "新增资源使用时间轴页面，只展示实际使用节点",
+    "预约与临时借用统一进入借用记录，可搜索筛选和导出",
+    "项目预约记录和我的预约支持服务端搜索与加载更多",
+    "扫码临时使用读取实时库存，前台每 8 秒自动同步"
   ]
 }

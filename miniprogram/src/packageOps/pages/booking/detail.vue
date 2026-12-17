@@ -9,7 +9,7 @@
       <view v-if="project.description" class="h-desc">{{ project.description }}</view>
     </view>
 
-    <Tabs v-model="tab" :tabs="[{ key: 'resources', label: '资源', badge: resources.length }, { key: 'bookings', label: '预约记录', badge: bookings.length }, { key: 'timeline', label: '时段总览' }, { key: 'teams', label: '组队' }]" />
+    <Tabs v-model="tab" :tabs="[{ key: 'resources', label: '资源', badge: resources.length }, { key: 'bookings', label: '预约记录', badge: bookingTotal || bookings.length }, { key: 'timeline', label: '时段总览' }, { key: 'teams', label: '组队' }]" />
 
     <block v-if="tab === 'resources'">
       <view v-if="canManage" class="res-admin-row">
@@ -37,25 +37,45 @@
             @click="openGroupNature(grp)">设置性质</text>
           <text v-if="canManage && grp.name" class="mini-btn rg-rename" @click="renameResGroup(grp)">重命名</text>
         </view>
-        <view v-for="r in grp.list" :key="r.id" class="card res">
+        <view v-for="r in grp.list" :key="r.id" class="card res" @click="openResourceTimeline(r)">
           <view class="r-head">
             <text class="r-icon">{{ r.is_space ? '空间' : '物品' }}</text>
             <view class="r-main">
               <text class="r-name">{{ r.name }}</text>
               <text class="r-sub">{{ r.kind_label }}{{ r.location ? ' · ' + r.location : '' }}{{ r.spec ? ' · ' + r.spec : '' }}</text>
             </view>
-            <text class="tag" :class="r.status === 'active' ? 'tag-blue' : 'tag-gray'">{{ r.status === 'active' ? '可用' : '已归档' }}</text>
+            <view class="r-tags">
+              <text class="tag" :class="resStatusCls(r)">{{ resStatusLabel(r) }}</text>
+              <text v-if="r.status !== 'active'" class="tag tag-gray">已归档</text>
+            </view>
           </view>
           <view class="r-meta">
-            <text v-if="r.is_space">容纳 {{ r.capacity }} 人</text>
+            <text v-if="r.is_space">容量 {{ r.capacity }} 人</text>
+            <text v-if="r.is_space" class="live-text" :class="{ busy: r.current_status !== 'free' }">
+              {{ r.current_status === 'free' ? '当前空闲' : '当前占用中' }}
+            </text>
             <template v-else>
               <text>总库存 {{ r.quantity }}{{ r.unit ? ' ' + r.unit : '' }}</text>
               <text v-if="r.consumed_qty">已使用 {{ r.consumed_qty }}</text>
-              <text>可用 {{ r.available_qty }}</text>
+              <text class="live-text" :class="{ busy: Number(r.current_available) <= 0 }">当前可用 {{ r.current_available || 0 }}</text>
+              <text>可预约 {{ r.available_qty }}</text>
               <text v-if="r.usage_kind === 'consumable'" class="usage-tag consumable">一次性耗材</text>
               <text v-else class="usage-tag tool">工具{{ r.allow_temporary ? ' · 可临时借用' : '' }}</text>
             </template>
             <text class="mode">{{ r.approve_mode === 'first_come' ? '先到先得' : '需审批' }}</text>
+          </view>
+          <view class="r-live-line">
+            <text v-if="r.current_booking && r.current_booking.use_mode !== 'temporary'">
+              当前占用至 {{ shortSlot(r.current_booking.end_time) }} · {{ r.current_booking.booker_name }}
+            </text>
+            <text v-else-if="r.next_booking">
+              下一占用 {{ shortSlot(r.next_booking.start_time) }}–{{ shortSlot(r.next_booking.end_time) }}
+            </text>
+            <text v-else-if="!r.current_booking">当前没有占用</text>
+            <text v-if="r.next_booking && r.current_booking" class="r-next-sep">
+              下一占用 {{ shortSlot(r.next_booking.start_time) }}
+            </text>
+            <text class="r-timeline-link" @click.stop="openResourceTimeline(r)">使用时间轴 ›</text>
           </view>
           <view v-if="r.status === 'active' && project.status === 'open'" class="borrow-actions">
             <button v-if="!r.is_space && r.usage_kind === 'consumable'" class="btn btn-primary btn-sm"
@@ -81,7 +101,31 @@
     </block>
 
     <block v-else-if="tab === 'bookings'">
-      <EmptyState v-if="!bookings.length" icon="📅" text="暂无预约记录" />
+      <view class="card bk-filter-card">
+        <view class="bk-search-row">
+          <input v-model="bookingKeyword" class="bk-search-input" placeholder="搜索资源 / 预约人 / 学号 / 用途 / 编号"
+            confirm-type="search" @input="onBookingSearchInput" @confirm="loadBookings()" />
+          <text class="bk-search-btn" @click="loadBookings()">搜索</text>
+        </view>
+        <scroll-view scroll-x :show-scrollbar="false" class="bk-status-row">
+          <text v-for="s in bookingStatusOptions" :key="s.key" class="bk-filter-chip"
+            :class="{ on: bookingStatus === s.key }" @click="setBookingStatus(s.key)">{{ s.label }}</text>
+        </scroll-view>
+        <view class="bk-filter-row">
+          <picker :range="bookingModeLabels" :value="bookingModeIndex" @change="onBookingMode">
+            <view class="bk-pick">{{ bookingModeLabels[bookingModeIndex] }}</view>
+          </picker>
+          <picker mode="date" :value="bookingFrom" @change="onBookingFrom">
+            <view class="bk-pick">{{ bookingFrom || '开始日期' }}</view>
+          </picker>
+          <text class="bk-tilde">~</text>
+          <picker mode="date" :value="bookingTo" @change="onBookingTo">
+            <view class="bk-pick">{{ bookingTo || '结束日期' }}</view>
+          </picker>
+          <text v-if="bookingFrom || bookingTo" class="bk-clear" @click="clearBookingDate">清除</text>
+        </view>
+      </view>
+      <EmptyState v-if="!bookingLoading && !bookings.length" icon="📅" text="当前筛选下暂无预约记录" />
       <view v-for="b in bookings" :key="b.id" class="card booking" @click="openBookingOne(b)">
         <view class="b-head">
           <text class="b-res">{{ isReg(b) ? b.item_name : b.resource_name }}</text>
@@ -109,6 +153,9 @@
           <view v-if="b.perm.canCancel" class="mini-btn danger" @click="cancel(b)">取消</view>
         </view>
       </view>
+      <button v-if="bookings.length < bookingTotal" class="btn btn-ghost bk-more" :disabled="bookingLoadingMore" @click="loadBookings(true)">
+        {{ bookingLoadingMore ? '加载中…' : '加载更多（已显示 ' + bookings.length + ' / ' + bookingTotal + '）' }}
+      </button>
     </block>
 
     <block v-else-if="tab === 'timeline'">
@@ -242,12 +289,14 @@
         <view class="modal-title">申请使用「{{ usageChoiceRes ? usageChoiceRes.name : '' }}」</view>
         <view class="f-hint">请选择本次使用方式</view>
         <view class="use-choice-list">
-          <button class="use-choice" :disabled="!usageChoiceRes || !usageChoiceRes.allow_temporary || !usageChoiceRes.available_qty"
+          <button class="use-choice" :disabled="!usageChoiceRes || !usageChoiceRes.allow_temporary || !(Number(usageChoiceRes.current_available) > 0)"
             @click="chooseTemporary">
             <text class="use-choice-title">临时借用</text>
-            <text class="use-choice-desc">{{ usageChoiceRes && usageChoiceRes.allow_temporary
-              ? '立即开始使用，使用完成后登记归还'
-              : '管理员已关闭该资源的临时借用' }}</text>
+            <text class="use-choice-desc">{{ !usageChoiceRes || !usageChoiceRes.allow_temporary
+              ? '管理员已关闭该资源的临时借用'
+              : (Number(usageChoiceRes.current_available) > 0
+                ? '当前可立即借用 ' + usageChoiceRes.current_available + ' ' + (usageChoiceRes.unit || '件') + '，使用完成后登记归还'
+                : '当前已被占用，可预约未来时段') }}</text>
           </button>
           <button class="use-choice" @click="chooseReservation">
             <text class="use-choice-title">预约使用</text>
@@ -284,7 +333,7 @@
         <view class="modal-title">临时借用「{{ tempRes ? tempRes.name : '' }}」</view>
         <view class="temporary-tip">立即开始使用，无需选择预约时间。使用结束后请在预约记录中点击「使用完成」登记归还，照片可选。</view>
         <template v-if="tempRes && !tempRes.is_space">
-          <view class="f-label">借用数量（可用 {{ tempRes.available_qty }} {{ tempRes.unit || '件' }}）</view>
+          <view class="f-label">借用数量（当前可借 {{ tempRes.current_available }} {{ tempRes.unit || '件' }}）</view>
           <input v-model.number="tempQty" class="modal-input" type="number" placeholder="数量" />
         </template>
         <view class="f-label">用途（选填）</view>
@@ -527,7 +576,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue';
-import { onLoad, onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app';
 import { api } from '../../../utils/api.js';
 import { confirm, toast } from '../../../utils/guard.js';
 import { requestSubscribe } from '../../../utils/subscribe.js';
@@ -546,6 +595,31 @@ const initialOpened = ref(false);
 const project = ref(null);
 const resources = ref([]);
 const bookings = ref([]);
+const bookingKeyword = ref('');
+const bookingStatus = ref('');
+const bookingModeIndex = ref(0);
+const bookingFrom = ref('');
+const bookingTo = ref('');
+const bookingTotal = ref(0);
+const bookingLoading = ref(false);
+const bookingLoadingMore = ref(false);
+const bookingPage = ref(1);
+const BOOKING_PAGE_SIZE = 50;
+const bookingStatusOptions = [
+  { key: '', label: '全部' },
+  { key: 'pending', label: '待审批' },
+  { key: 'confirmed', label: '使用中' },
+  { key: 'completed', label: '使用完成' },
+  { key: 'rejected', label: '已驳回' },
+  { key: 'canceled', label: '已取消' },
+];
+const bookingModeLabels = ['全部方式', '预约使用', '临时借用'];
+const bookingModeKeys = ['', 'scheduled', 'temporary'];
+let bookingSearchTimer = null;
+let pollTimer = null;
+let boundaryTimer = null;
+let pageVisible = false;
+let pendingResourceAction = null;
 const tab = ref('resources');
 const canManage = computed(() => !!project.value && project.value.canManage);
 // 资源搜索 + 分组切换：关键字匹配名称/规格/位置/分组，规则与网页端周视图一致（≥2 个真实分组才显示标签栏）
@@ -588,6 +662,7 @@ watch(groupTabs, (tabs) => {
 });
 // 切入「时段总览」即拉取（页面无 tab 切换生命周期，watch 兜底；每次切入都刷新，避免在其他 tab 下单/审批后看到旧时段数据）
 watch(tab, (v) => {
+  if (v === 'bookings') loadBookings();
   if (v === 'timeline') loadTimeline();
 });
 const groupOptions = computed(() => [...new Set(resources.value.map((r) => r.group_name).filter(Boolean))]);
@@ -608,16 +683,120 @@ function snap30(hhmm) {
   return h + ':' + (m < 30 ? '00' : '30');
 }
 
+function resStatusLabel(r) {
+  if (r.current_status === 'occupied') return r.is_space ? '使用中' : '已占满';
+  if (r.current_status === 'partial') return '部分占用';
+  if (r.current_status === 'pending') return '待审批占位';
+  if (r.current_status === 'empty') return '暂无库存';
+  return '当前空闲';
+}
+function resStatusCls(r) {
+  if (r.current_status === 'occupied' || r.current_status === 'empty') return 'tag-red';
+  if (r.current_status === 'partial' || r.current_status === 'pending') return 'tag-amber';
+  return 'tag-green';
+}
+function shortSlot(v) {
+  const s = String(v || '');
+  return s.slice(0, 10) === today ? s.slice(11, 16) : s.slice(5, 16).replace('-', '/');
+}
+function parseSlotDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(v || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
+}
+function scheduleBoundary(at) {
+  if (boundaryTimer) clearTimeout(boundaryTimer);
+  const target = parseSlotDate(at);
+  if (!target) return;
+  const delay = Math.max(350, Math.min(target.getTime() - Date.now() + 500, 6 * 60 * 60 * 1000));
+  boundaryTimer = setTimeout(() => { if (pageVisible && !bookOpen.value) silentRefresh(); }, delay);
+}
+
+function bookingParams(page) {
+  const p = { page, page_size: BOOKING_PAGE_SIZE };
+  if (bookingStatus.value) p.status = bookingStatus.value;
+  const mode = bookingModeKeys[bookingModeIndex.value];
+  if (mode) p.mode = mode;
+  if (bookingKeyword.value.trim()) p.q = bookingKeyword.value.trim();
+  if (bookingFrom.value) p.from = bookingFrom.value;
+  if (bookingTo.value) p.to = bookingTo.value;
+  return p;
+}
+async function loadBookings(append = false, silent = false) {
+  if (!id.value || bookingLoading.value || bookingLoadingMore.value) return;
+  const targetPage = append ? bookingPage.value + 1 : 1;
+  if (append) bookingLoadingMore.value = true;
+  else if (!silent) bookingLoading.value = true;
+  try {
+    const d = await api.bookingList(id.value, bookingParams(targetPage));
+    bookings.value = append ? bookings.value.concat(d.bookings || []) : (d.bookings || []);
+    bookingTotal.value = Number(d.total || bookings.value.length);
+    bookingPage.value = targetPage;
+  } catch (e) {
+    if (!silent) toast(e.message || '预约记录加载失败');
+  } finally {
+    bookingLoading.value = false;
+    bookingLoadingMore.value = false;
+  }
+}
+function setBookingStatus(key) {
+  if (bookingStatus.value === key) return;
+  bookingStatus.value = key;
+  loadBookings();
+}
+function onBookingMode(e) {
+  bookingModeIndex.value = Number(e.detail.value);
+  loadBookings();
+}
+function onBookingFrom(e) { bookingFrom.value = e.detail.value; loadBookings(); }
+function onBookingTo(e) { bookingTo.value = e.detail.value; loadBookings(); }
+function clearBookingDate() {
+  bookingFrom.value = '';
+  bookingTo.value = '';
+  loadBookings();
+}
+function onBookingSearchInput() {
+  if (bookingSearchTimer) clearTimeout(bookingSearchTimer);
+  bookingSearchTimer = setTimeout(() => loadBookings(), 350);
+}
+
+function openResourceTimeline(r) {
+  if (!r) return;
+  uni.navigateTo({
+    url: '/packageOps/pages/booking/resource-timeline?id=' + r.id + '&project=' + id.value,
+  });
+}
+function handlePendingResourceAction() {
+  if (!pendingResourceAction) {
+    const saved = uni.getStorageSync('ec_booking_resource_action');
+    if (saved && Number(saved.projectId) === Number(id.value)) {
+      pendingResourceAction = saved;
+      uni.removeStorageSync('ec_booking_resource_action');
+    }
+  }
+  if (!pendingResourceAction) return;
+  const act = pendingResourceAction;
+  pendingResourceAction = null;
+  const target = resources.value.find((r) => Number(r.id) === Number(act.resourceId));
+  if (!target) return;
+  if (act.mode === 'temporary' && target.allow_temporary && Number(target.current_available) > 0) {
+    openTempBorrow(target);
+  } else if (act.mode === 'scheduled') {
+    openBook(target);
+  } else {
+    openUsageChoice(target);
+  }
+}
+
 async function load() {
-  const [p, rs, bs, ts] = await Promise.all([
+  const [p, rs, ts] = await Promise.all([
     api.bookingProject(id.value),
     api.bookingResources(id.value),
-    api.bookingList(id.value),
     api.bookingTeams(id.value),
   ]);
   project.value = p.project;
   resources.value = rs.resources || [];
-  bookings.value = bs.bookings || [];
+  scheduleBoundary(rs.realtime && rs.realtime.next_boundary_at);
+  await loadBookings(false, true);
   if (!initialOpened.value && initialResourceId.value && initialUse.value) {
     initialOpened.value = true;
     const target = resources.value.find((r) => r.id === initialResourceId.value);
@@ -629,6 +808,36 @@ async function load() {
   const me = auth.user ? auth.user.id : null;
   myTeams.value = (ts.teams || []).filter((x) => x.owner_id === me);
   if (tab.value === 'timeline') loadTimeline();
+  handlePendingResourceAction();
+}
+
+async function silentRefresh() {
+  if (!pageVisible || !id.value) return;
+  try {
+    const [p, rs] = await Promise.all([
+      api.bookingProject(id.value),
+      api.bookingResources(id.value),
+    ]);
+    project.value = p.project;
+    resources.value = rs.resources || [];
+    scheduleBoundary(rs.realtime && rs.realtime.next_boundary_at);
+    if (tab.value === 'bookings') await loadBookings(false, true);
+    if (bookOpen.value) checkConflict();
+    if (tempOpen.value && tempRes.value) {
+      const fresh = resources.value.find((r) => Number(r.id) === Number(tempRes.value.id));
+      if (fresh) tempRes.value = fresh;
+    }
+  } catch (e) { /* 静默轮询失败不打扰页面 */ }
+}
+function startPolling() {
+  pageVisible = true;
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (pageVisible) silentRefresh(); }, 8000);
+}
+function stopPolling() {
+  pageVisible = false;
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
 }
 
 // ============ 新建预约（跨天 + 参与人 + 实时冲突预检） ============
@@ -712,6 +921,7 @@ async function submitConsume() {
 }
 function openTempBorrow(r) {
   if (!r.is_space && !r.allow_temporary) return toast('该资源不允许临时借用');
+  if (!(Number(r.current_available) > 0)) return toast('该资源当前已被占用，可预约未来时段');
   tempRes.value = r;
   tempQty.value = 1;
   tempPurpose.value = '';
@@ -720,8 +930,8 @@ function openTempBorrow(r) {
 async function submitTempBorrow() {
   if (!tempRes.value || tempBusy.value) return;
   const qty = tempRes.value.is_space ? 1 : Number(tempQty.value);
-  if (!tempRes.value.is_space && (!Number.isInteger(qty) || qty < 1 || qty > tempRes.value.available_qty)) {
-    return toast('借用数量须为 1–' + tempRes.value.available_qty + ' 的整数');
+  if (!tempRes.value.is_space && (!Number.isInteger(qty) || qty < 1 || qty > tempRes.value.current_available)) {
+    return toast('当前可借数量为 1–' + tempRes.value.current_available + ' 的整数');
   }
   tempBusy.value = true;
   try {
@@ -1207,6 +1417,22 @@ onShow(() => {
   if (!id.value) return;
   load();
   if (tab.value === 'timeline') loadTimeline();
+  startPolling();
+});
+onHide(() => stopPolling());
+onUnload(() => {
+  stopPolling();
+  if (boundaryTimer) clearTimeout(boundaryTimer);
+  if (bookingSearchTimer) clearTimeout(bookingSearchTimer);
+});
+onPullDownRefresh(async () => {
+  try {
+    await load();
+    if (tab.value === 'timeline') await loadTimeline();
+  } finally { uni.stopPullDownRefresh(); }
+});
+onReachBottom(() => {
+  if (tab.value === 'bookings') loadBookings(true);
 });
 </script>
 
@@ -1340,4 +1566,22 @@ onShow(() => {
 .res-admin-row .half { flex: 1; height: 76rpx; font-size: 26rpx; }
 .join-seg { margin-top: 4rpx; }
 .f-hint { font-size: 22rpx; color: #94a3b8; line-height: 1.6; margin-top: 10rpx; }
+.r-tags { display: flex; gap: 6rpx; flex-wrap: wrap; justify-content: flex-end; }
+.r-meta .live-text { color: #16836b; font-weight: 650; }
+.r-meta .live-text.busy { color: #b91c1c; }
+.r-live-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8rpx 12rpx; margin: -2rpx 0 12rpx; color: #687386; font-size: 21rpx; }
+.r-next-sep { color: #64748b; }
+.r-timeline-link { margin-left: auto; color: #2563eb; font-weight: 650; }
+.bk-filter-card { padding: 20rpx; margin-bottom: 16rpx; }
+.bk-search-row { display: flex; align-items: center; gap: 12rpx; }
+.bk-search-input { flex: 1; min-width: 0; height: 68rpx; padding: 0 18rpx; border: 1rpx solid #e2e8f0; border-radius: 12rpx; background: #f8fafc; color: #172033; font-size: 23rpx; }
+.bk-search-btn { padding: 13rpx 20rpx; border-radius: 20rpx; background: #eff6ff; color: #2563eb; font-size: 23rpx; }
+.bk-status-row { white-space: nowrap; margin-top: 14rpx; }
+.bk-filter-chip { display: inline-block; padding: 9rpx 18rpx; margin-right: 8rpx; border: 1rpx solid #dfe4eb; border-radius: 9rpx; background: #fff; color: #586376; font-size: 21rpx; }
+.bk-filter-chip.on { border-color: #9fcbbb; background: #e8f4f0; color: #126b58; font-weight: 700; }
+.bk-filter-row { display: flex; align-items: center; gap: 8rpx; margin-top: 12rpx; flex-wrap: wrap; }
+.bk-pick { padding: 11rpx 14rpx; border: 1rpx solid #e2e8f0; border-radius: 11rpx; background: #f8fafc; color: #586376; font-size: 21rpx; }
+.bk-tilde { color: #94a3b8; }
+.bk-clear { color: #64748b; font-size: 21rpx; }
+.bk-more { width: 100%; height: 76rpx; margin-top: 10rpx; font-size: 25rpx; }
 </style>

@@ -2130,6 +2130,12 @@ function getPublicResource(token) {
   return row;
 }
 function publicResourceOut(rs) {
+  const occupancy = projectOccupancy(rs.project_id);
+  const live = withAvailability(rs, occupancy);
+  const publicBooking = (b) => (b ? {
+    status: b.status, use_mode: b.use_mode,
+    start_time: b.start_time, end_time: b.end_time,
+  } : null);
   return {
     project_id: rs.project_id,
     project_name: rs.project_name,
@@ -2140,7 +2146,11 @@ function publicResourceOut(rs) {
     unit: rs.unit || '件',
     is_space: !!rs.is_space,
     quantity: rs.quantity,
-    available_qty: resourceStock(rs),
+    available_qty: live.available_qty,
+    current_available: live.current_available,
+    current_status: live.current_status,
+    current_booking: publicBooking(live.current_booking),
+    next_booking: publicBooking(live.next_booking),
     form_fields: parsePublicFields(rs.public_form_fields),
     expire_hours: GUEST_USE_HOURS,
   };

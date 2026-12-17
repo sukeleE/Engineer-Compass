@@ -87,11 +87,12 @@
         { "path": "pages/purchase/project", "style": { "navigationBarTitleText": "采购项目" } },
         { "path": "pages/purchase/detail", "style": { "navigationBarTitleText": "采购申请详情" } },
         { "path": "pages/purchase/create", "style": { "navigationBarTitleText": "新建采购申请" } },
-        { "path": "pages/booking/projects", "style": { "navigationBarTitleText": "资源预约" } },
+        { "path": "pages/booking/projects", "style": { "navigationBarTitleText": "资源预约", "enablePullDownRefresh": true } },
         { "path": "pages/booking/scan", "style": { "navigationBarTitleText": "扫码使用资源" } },
-        { "path": "pages/booking/detail", "style": { "navigationBarTitleText": "预约台账" } },
-        { "path": "pages/booking/mine", "style": { "navigationBarTitleText": "我的预约" } },
-        { "path": "pages/booking/records", "style": { "navigationBarTitleText": "借用记录" } }
+        { "path": "pages/booking/detail", "style": { "navigationBarTitleText": "预约台账", "enablePullDownRefresh": true } },
+        { "path": "pages/booking/resource-timeline", "style": { "navigationBarTitleText": "资源使用时间轴", "enablePullDownRefresh": true } },
+        { "path": "pages/booking/mine", "style": { "navigationBarTitleText": "我的预约", "enablePullDownRefresh": true } },
+        { "path": "pages/booking/records", "style": { "navigationBarTitleText": "借用记录", "enablePullDownRefresh": true } }
       ]
     },
     {

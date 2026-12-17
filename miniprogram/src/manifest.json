@@ -2,8 +2,8 @@
     "name" : "工科竞赛助手",
     "appid" : "__UNI__33256C0",
     "description" : "Engineer-Compass 工科竞赛导航：竞赛、备赛、小组协作、资源分享与运营管理",
-    "versionName" : "1.7.6",
-    "versionCode" : "176",
+    "versionName" : "1.7.7",
+    "versionCode" : "177",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
