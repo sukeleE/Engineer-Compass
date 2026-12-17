@@ -4,10 +4,11 @@ import { getRuntimeOS } from './platform.js';
 const UPDATE_URL = `${API_BASE}/app/version`;
 const LAST_CHECK_KEY = 'ec_android_update_last_check';
 const SNOOZE_KEY = 'ec_android_update_snooze';
-const FALLBACK_VERSION_NAME = '1.7.5';
-const FALLBACK_VERSION_CODE = 175;
+const FALLBACK_VERSION_NAME = '1.7.6';
+const FALLBACK_VERSION_CODE = 176;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SNOOZE_MS = 24 * 60 * 60 * 1000;
+let pendingUpdateResume = null;
 
 export function getCurrentAppVersion() {
   let versionName = FALLBACK_VERSION_NAME;
@@ -76,6 +77,176 @@ function openDownloadFallback(url) {
   });
 }
 
+function hasAndroidInstallPermission() {
+  // #ifdef APP-PLUS
+  try {
+    const Build = plus.android.importClass('android.os.Build');
+    const sdkInt = Number(Build.VERSION.SDK_INT || 0);
+    if (!sdkInt || sdkInt < 26) return true;
+    const activity = plus.android.runtimeMainActivity();
+    const packageManager = activity.getPackageManager();
+    return !!packageManager.canRequestPackageInstalls();
+  } catch (error) {
+    return true;
+  }
+  // #endif
+  return false;
+}
+
+function openAndroidInstallPermissionSettings() {
+  // #ifdef APP-PLUS
+  try {
+    const activity = plus.android.runtimeMainActivity();
+    const Intent = plus.android.importClass('android.content.Intent');
+    const Settings = plus.android.importClass('android.provider.Settings');
+    const Uri = plus.android.importClass('android.net.Uri');
+    const intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+    intent.setData(Uri.parse(`package:${activity.getPackageName()}`));
+    intent.addFlags(0x10000000);
+    activity.startActivity(intent);
+    return true;
+  } catch (error) {
+    return false;
+  }
+  // #endif
+  return false;
+}
+
+function promptInstallPermission(resumeCallback, url) {
+  pendingUpdateResume = resumeCallback;
+  uni.showModal({
+    title: '需要开启安装权限',
+    content: '请在系统设置中允许“工科竞赛助手”安装应用。开启后返回，应用会自动继续更新。',
+    confirmText: '去设置',
+    cancelText: '取消',
+    success: (modal) => {
+      if (!modal.confirm) {
+        pendingUpdateResume = null;
+        return;
+      }
+      if (!openAndroidInstallPermissionSettings()) {
+        pendingUpdateResume = null;
+        uni.showModal({
+          title: '无法打开系统设置',
+          content: '请在系统设置中手动允许安装未知应用，或改用浏览器下载安装包。',
+          confirmText: '浏览器下载',
+          cancelText: '取消',
+          success: (fallback) => {
+            if (fallback.confirm) openDownloadFallback(url);
+          },
+        });
+      }
+    },
+  });
+}
+
+export function resumePendingAndroidUpdate() {
+  // #ifdef APP-PLUS
+  if (!pendingUpdateResume) return;
+  const resume = pendingUpdateResume;
+  pendingUpdateResume = null;
+  if (!hasAndroidInstallPermission()) {
+    uni.showToast({ title: '安装权限尚未开启，请重新检查更新', icon: 'none' });
+    return;
+  }
+  resume();
+  // #endif
+}
+
+function downloadAndroidApk(url) {
+  return new Promise((resolve, reject) => {
+    // #ifdef APP-PLUS
+    const fullUrl = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    let task;
+    try {
+      task = plus.downloader.createDownload(
+        fullUrl,
+        {
+          filename: `_downloads/EngineerCompass-Update-${Date.now()}.apk`,
+          retry: 2,
+          retryInterval: 1,
+          timeout: 120,
+        },
+        (download, status) => {
+          if (status === 200 && download && download.filename) {
+            resolve(download);
+            return;
+          }
+          reject(new Error(`安装包下载失败（${status}）`));
+        },
+      );
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    if (task && typeof task.addEventListener === 'function') {
+      let lastPercent = 0;
+      task.addEventListener('statechanged', () => {
+        const total = Number(task.totalSize || 0);
+        const downloaded = Number(task.downloadedSize || 0);
+        if (!total || !downloaded) return;
+        const percent = Math.min(99, Math.floor((downloaded * 100) / total));
+        if (percent >= lastPercent + 10) {
+          lastPercent = percent;
+          uni.showLoading({ title: `正在下载 ${percent}%`, mask: true });
+        }
+      });
+    }
+    task.start();
+    // #endif
+  });
+}
+
+function openDownloadedApk(filePath, url) {
+  // #ifdef APP-PLUS
+  if (!hasAndroidInstallPermission()) {
+    promptInstallPermission(() => openDownloadedApk(filePath, url), url);
+    return;
+  }
+  plus.runtime.install(
+    filePath,
+    { force: false },
+    () => uni.showToast({ title: '安装程序已打开', icon: 'none' }),
+    () => {
+      uni.showModal({
+        title: '无法自动安装',
+        content: '安装包已下载，但系统未能打开安装器。可重新检查更新，或改用浏览器下载。',
+        confirmText: '浏览器下载',
+        cancelText: '取消',
+        success: (modal) => {
+          if (modal.confirm) openDownloadFallback(url);
+        },
+      });
+    },
+  );
+  // #endif
+}
+
+function startAndroidUpdateDownload(url) {
+  uni.showLoading({ title: '正在准备更新…', mask: true });
+  downloadAndroidApk(url)
+    .then((download) => {
+      uni.hideLoading();
+      const size = Number(download.totalSize || 0);
+      if (size > 0 && size < 1024 * 1024) {
+        throw new Error('安装包下载不完整');
+      }
+      openDownloadedApk(download.filename, url);
+    })
+    .catch((error) => {
+      uni.hideLoading();
+      uni.showModal({
+        title: '更新下载失败',
+        content: `${error?.message || '请检查网络后重试'}\n是否改用浏览器下载安装包？`,
+        confirmText: '浏览器下载',
+        cancelText: '取消',
+        success: (modal) => {
+          if (modal.confirm) openDownloadFallback(url);
+        },
+      });
+    });
+}
+
 function installAndroidUpdate(url) {
   if (getRuntimeOS() !== 'android') {
     uni.showToast({ title: '当前系统不支持安装 Android 安装包', icon: 'none' });
@@ -86,63 +257,11 @@ function installAndroidUpdate(url) {
     return;
   }
   // #ifdef APP-PLUS
-  uni.showLoading({ title: '正在下载更新…', mask: true });
-  const task = uni.downloadFile({
-    url: `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`,
-    timeout: 300000,
-    success: (result) => {
-      uni.hideLoading();
-      if (result.statusCode !== 200) {
-        uni.showModal({
-          title: '下载失败',
-          content: '安装包下载失败，是否改用浏览器打开？',
-          confirmText: '浏览器打开',
-          success: (modal) => {
-            if (modal.confirm) openDownloadFallback(url);
-          },
-        });
-        return;
-      }
-      plus.runtime.install(
-        result.tempFilePath,
-        { force: false },
-        () => uni.showToast({ title: '安装程序已打开', icon: 'none' }),
-        () => {
-          uni.showModal({
-            title: '无法自动安装',
-            content: '请允许安装未知来源应用，或在浏览器中打开下载地址。',
-            confirmText: '浏览器打开',
-            cancelText: '取消',
-            success: (modal) => {
-              if (modal.confirm) openDownloadFallback(url);
-            },
-          });
-        },
-      );
-    },
-    fail: () => {
-      uni.hideLoading();
-      uni.showModal({
-        title: '下载失败',
-        content: '请检查网络后重试，或改用浏览器下载。',
-        confirmText: '浏览器打开',
-        cancelText: '取消',
-        success: (modal) => {
-          if (modal.confirm) openDownloadFallback(url);
-        },
-      });
-    },
-  });
-  if (task && typeof task.onProgressUpdate === 'function') {
-    let lastPercent = 0;
-    task.onProgressUpdate((progress) => {
-      const percent = Number(progress.progress || 0);
-      if (percent >= lastPercent + 10) {
-        lastPercent = percent;
-        uni.showLoading({ title: `正在下载 ${percent}%`, mask: true });
-      }
-    });
+  if (!hasAndroidInstallPermission()) {
+    promptInstallPermission(() => startAndroidUpdateDownload(url), url);
+    return;
   }
+  startAndroidUpdateDownload(url);
   // #endif
 }
 

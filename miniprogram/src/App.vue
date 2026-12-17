@@ -1,6 +1,6 @@
 <script>
 import { loadSubscribeConfig } from './utils/subscribe.js';
-import { checkForAndroidUpdate } from './utils/appUpdate.js';
+import { checkForAndroidUpdate, resumePendingAndroidUpdate } from './utils/appUpdate.js';
 import { startAppNotificationWatcher, stopAppNotificationWatcher } from './utils/appNotifications.js';
 import { maybeShowAppPromotionNotice } from './utils/appPromotion.js';
 
@@ -35,6 +35,9 @@ export default {
     if (!uni.getStorageSync('ec_app_privacy_accepted_v1')) return;
     // #endif
     startAppNotificationWatcher();
+    // #ifdef APP-PLUS
+    resumePendingAndroidUpdate();
+    // #endif
     setTimeout(() => {
       maybeShowAppPromotionNotice();
     }, 700);
