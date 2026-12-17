@@ -39,7 +39,7 @@
         </el-select>
         <el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始日期"
           end-placeholder="结束日期" value-format="YYYY-MM-DD" style="width: 250px" @change="load" />
-        <el-input v-model="f.q" placeholder="物品 / 教室 / 姓名 / 学号 / 项目" clearable style="width: 220px"
+        <el-input v-model="f.q" placeholder="编号 / 物品 / 教室 / 姓名 / 学号 / 项目" clearable style="width: 240px"
           @keyup.enter="load" @clear="load" />
         <el-button @click="load">查询</el-button>
         <el-button @click="resetFilter">重置</el-button>

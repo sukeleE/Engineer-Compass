@@ -56,7 +56,11 @@
               :title="`${metaOf(row.resource).icon} ${row.resource.name}（${
               row.resource.is_space ? '容量' + row.resource.capacity : '库存' + row.resource.quantity
             }）`">{{ metaOf(row.resource).icon }} {{ row.resource.name }}</span>
-            <i class="wg-nmeta">{{ row.resource.is_space ? `容量${row.resource.capacity}` : `库存${row.resource.quantity}` }}</i>
+            <i class="wg-nmeta">
+              {{ row.resource.is_space
+                ? (row.resource.current_status === 'free' ? `空闲 ${row.resource.capacity}人` : '当前使用中')
+                : `当前 ${row.resource.current_available}/${row.resource.available_qty}` }}
+            </i>
             <el-button v-if="project.status === 'open'" link type="primary" size="small" class="wg-nadd"
               @click="quickBook(row.resource)">＋</el-button>
           </div>
@@ -101,7 +105,11 @@
         <el-collapse-item v-for="row in rows" :key="row.resource.id" :name="row.resource.id">
           <template #title>
             <span class="wg-m-name">{{ metaOf(row.resource).icon }} {{ row.resource.name }}
-              <i class="wg-nmeta">{{ row.resource.is_space ? `容量${row.resource.capacity}` : `库存${row.resource.quantity}` }}</i>
+              <i class="wg-nmeta">
+                {{ row.resource.is_space
+                  ? (row.resource.current_status === 'free' ? `空闲 ${row.resource.capacity}人` : '使用中')
+                  : `当前可用 ${row.resource.current_available}/${row.resource.available_qty}` }}
+              </i>
             </span>
           </template>
           <div v-if="dayItems(row.resource).length" class="wg-m-list">

@@ -65,11 +65,17 @@
     <!-- ============ 我的预约 ============ -->
     <div v-show="tab === 'mine'" class="card">
       <div class="filter-bar">
-        <el-select v-model="mineStatus" placeholder="全部状态" clearable style="width: 130px" @change="loadMine">
+        <el-select v-model="mineStatus" placeholder="全部状态" clearable style="width: 130px" @change="loadMine()">
           <el-option v-for="(m, k) in STATUS_META" :key="k" :value="k" :label="m.label" />
         </el-select>
+        <el-input v-model="mineQ" clearable placeholder="搜索项目、资源、预约编号或用途" style="width: 250px"
+          @input="onMineSearchInput" @keyup.enter="loadMine()" @clear="loadMine()" />
+        <el-date-picker v-model="mineRange" type="daterange" range-separator="至" start-placeholder="开始日期"
+          end-placeholder="结束日期" value-format="YYYY-MM-DD" style="width: 250px" @change="loadMine()" />
+        <el-button v-if="mineQ || mineStatus || mineRange" @click="resetMineFilters">重置</el-button>
         <span class="spacer"></span>
-        <el-button @click="loadAll">刷新</el-button>
+        <span v-if="mineQ.trim() || mineStatus || mineRange" class="bk-hit dim">共 {{ mineTotal }} 条</span>
+        <el-button @click="loadMine()">刷新</el-button>
       </div>
       <table v-if="mineList.length" class="rq-table">
         <thead>
@@ -104,6 +110,9 @@
           <div class="rc-bot"><span class="dim">{{ isRegBooking(b) ? `登记于 ${b.start_time}` : `${b.start_time} ~ ${b.end_time}` }}</span></div>
         </div>
       </div>
+      <div v-if="mineList.length < mineTotal" class="bk-more">
+        <el-button :loading="mineLoading" @click="loadMine(true)">加载更多（已显示 {{ mineList.length }} / {{ mineTotal }}）</el-button>
+      </div>
     </div>
 
     <!-- 创建项目 -->
@@ -134,7 +143,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Building2, Plus } from '@lucide/vue';
@@ -156,28 +165,66 @@ const projects = ref([]);
 const managed = ref([]);
 const mineList = ref([]);
 const mineStatus = ref('');
+const mineQ = ref('');
+const mineRange = ref(null);
+const mineTotal = ref(0);
+const mineLoading = ref(false);
+const mineSummary = ref({ active: 0, involved: 0 });
+const MINE_PAGE_SIZE = 50;
+let mineSearchTimer = null;
 const createOpen = ref(false);
 const saving = ref(false);
 const detailId = ref(null);
 const form = ref({ name: '', description: '', default_approve_mode: 'approval' });
 
 const shownProjects = computed(() => (tab.value === 'managed' ? managed.value : projects.value));
-const mineActive = computed(() => mineList.value.filter((b) => b.status === 'pending' || b.status === 'confirmed').length);
-const mineInvolved = computed(() => mineList.value.length);
+const mineActive = computed(() => mineSummary.value.active);
+const mineInvolved = computed(() => mineSummary.value.involved);
 const managedPending = computed(() => managed.value.reduce((s, p) => s + (p.pending_count || 0), 0));
 
 async function loadAll() {
-  const [all, man, mine] = await Promise.all([
+  const [all, man] = await Promise.all([
     api.bookingProjects('all'),
     api.bookingProjects('managed'),
-    api.bookingMine(mineStatus.value || undefined),
   ]);
   projects.value = all.projects;
   managed.value = man.projects;
-  mineList.value = mine.bookings;
+  await loadMine();
 }
-async function loadMine() {
-  mineList.value = (await api.bookingMine(mineStatus.value || undefined)).bookings;
+function onMineSearchInput() {
+  clearTimeout(mineSearchTimer);
+  mineSearchTimer = setTimeout(() => loadMine(), 300);
+}
+function resetMineFilters() {
+  mineStatus.value = '';
+  mineQ.value = '';
+  mineRange.value = null;
+  loadMine();
+}
+async function loadMine(append = false) {
+  if (mineLoading.value) return;
+  mineLoading.value = true;
+  try {
+    const page = append ? Math.floor(mineList.value.length / MINE_PAGE_SIZE) + 1 : 1;
+    const params = {
+      status: mineStatus.value || undefined,
+      q: mineQ.value.trim() || undefined,
+      page,
+      page_size: MINE_PAGE_SIZE,
+    };
+    if (mineRange.value?.length === 2) {
+      params.from = mineRange.value[0];
+      params.to = mineRange.value[1];
+    }
+    const d = await api.bookingMine(params);
+    mineList.value = append ? [...mineList.value, ...(d.bookings || [])] : (d.bookings || []);
+    mineTotal.value = Number(d.total || mineList.value.length);
+    if (d.summary) mineSummary.value = d.summary;
+  } catch (e) {
+    ElMessage.error(e.message || '预约记录加载失败');
+  } finally {
+    mineLoading.value = false;
+  }
 }
 function switchTab(t) {
   tab.value = t;
@@ -210,6 +257,7 @@ function openDetail(id) {
   detailId.value = id;
 }
 onMounted(() => { if (auth.token) loadAll(); });
+onBeforeUnmount(() => clearTimeout(mineSearchTimer));
 </script>
 
 <style lang="scss" scoped>
@@ -240,6 +288,8 @@ onMounted(() => { if (auth.token) loadAll(); });
   &.warn { color: var(--badge-fg); font-weight: 600; }
 }
 .bp-go { margin-left: auto; color: var(--primary); font-weight: 600; }
+.bk-hit { font-size: 12px; white-space: nowrap; }
+.bk-more { display: flex; justify-content: center; padding-top: 12px; }
 @media (max-width: 768px) {
   .rq-table { display: none; }   // 我的预约：窄屏改卡片
   .rq-cards { display: block; }

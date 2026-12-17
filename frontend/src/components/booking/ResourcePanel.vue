@@ -46,6 +46,9 @@
               <img v-if="r.image" :src="r.image" class="rs-photo" alt="资源照片" @click="openDetail(r)" />
               <div class="rs-main">
                 <b class="rs-name" @click="openDetail(r)">{{ r.name }}</b>
+                <el-tag size="small" :type="currentStatus(r).type" effect="light">
+                  {{ currentStatus(r).label }}
+                </el-tag>
                 <el-tag size="small" :type="r.approve_mode === 'first_come' ? 'success' : 'warning'" effect="plain">
                   {{ MODE_ZH[r.approve_mode] }}
                 </el-tag>
@@ -57,16 +60,28 @@
               <div class="rs-meta">
                 <template v-if="r.is_space">
                   <span><UsersRound :size="13" />容量 {{ r.capacity }} 人</span>
+                  <span class="rs-live" :class="{ busy: r.current_status !== 'free' }">
+                    {{ r.current_status === 'free' ? '当前空闲' : '当前占用中' }}
+                  </span>
                   <span v-if="r.location"><MapPin :size="13" />{{ r.location }}</span>
                   <span v-for="e in r.params?.equipment" :key="e" class="rs-tag"><Wrench :size="12" />{{ e }}</span>
                 </template>
                 <template v-else>
                   <span><Package :size="13" />总库存 {{ r.quantity }} {{ r.unit }}</span>
                   <span v-if="r.consumed_qty">已使用 {{ r.consumed_qty }} {{ r.unit }}</span>
-                  <span>可用 {{ r.available_qty }} {{ r.unit }}</span>
+                  <span class="rs-live" :class="{ busy: r.current_available <= 0 }">
+                    当前可用 {{ r.current_available }} {{ r.unit }}
+                  </span>
+                  <span>可预约库存 {{ r.available_qty }} {{ r.unit }}</span>
                   <span v-if="r.spec"><Ruler :size="13" />{{ r.spec }}</span>
                   <span v-if="r.location"><MapPin :size="13" />{{ r.location }}</span>
                 </template>
+                <span v-if="r.current_booking && r.current_booking.use_mode !== 'temporary'" class="rs-next">
+                  当前占用至 {{ shortSlot(r.current_booking.end_time) }} · {{ r.current_booking.booker_name }}
+                </span>
+                <span v-else-if="r.next_booking" class="rs-next">
+                  下一占用 {{ shortSlot(r.next_booking.start_time) }}–{{ shortSlot(r.next_booking.end_time) }}
+                </span>
               </div>
               <div v-if="r.status === 'active' && project.status === 'open'" class="rs-book-actions">
                 <el-button v-if="!r.is_space && r.usage_kind === 'consumable'" type="primary" size="small"
@@ -81,7 +96,7 @@
                 </template>
               </div>
               <div v-if="project.canManage" class="rs-actions">
-                <el-button link type="primary" size="small" @click="openDetail(r)">详情</el-button>
+                <el-button link type="primary" size="small" @click="openDetail(r)">时间轴与详情</el-button>
                 <el-button link type="primary" size="small" @click="edit(r)">编辑</el-button>
                 <el-button v-if="r.status === 'active' && canGenerateQr(r)" link type="success" size="small" @click="openQr(r)">二维码</el-button>
                 <el-button v-if="r.status === 'active'" link type="warning" size="small" @click="archive(r)">归档</el-button>
@@ -100,7 +115,6 @@
     <ResourceImportDialog v-if="importOpen" :model-value="importOpen" :project="project"
       :existing-names="resources.map((r) => r.name)" :location-options="locationOptions"
       @close="importOpen = false" @saved="onSaved" />
-    <ResourceDetailDialog v-if="detailRes" :resource="detailRes" @close="detailRes = null" />
     <BookingReturnDialog v-if="returnBooking" :booking="returnBooking" @close="returnBooking = null"
       @done="onReturnDone" />
 
@@ -108,10 +122,16 @@
       width="440px" append-to-body>
       <p class="use-choice-tip">请选择本次使用方式。</p>
       <div class="use-choice-list">
-        <button type="button" class="use-choice" :disabled="!usageChoiceRes?.allow_temporary || !usageChoiceRes?.available_qty"
+        <button type="button" class="use-choice" :disabled="!usageChoiceRes?.allow_temporary || !(usageChoiceRes?.current_available > 0)"
           @click="chooseTemporary">
           <b><Zap :size="16" />临时借用</b>
-          <span>{{ usageChoiceRes?.allow_temporary ? '立即开始使用，使用完成后登记归还' : '管理员已关闭该资源的临时借用' }}</span>
+          <span>{{
+            !usageChoiceRes?.allow_temporary
+              ? '管理员已关闭该资源的临时借用'
+              : (usageChoiceRes?.current_available > 0
+                ? `当前可立即借用 ${usageChoiceRes.current_available} ${usageChoiceRes.unit || '件'}，用完登记归还`
+                : '当前已被占用，可预约未来时段')
+          }}</span>
         </button>
         <button type="button" class="use-choice" @click="chooseReservation">
           <b><CalendarDays :size="16" />预约使用</b>
@@ -228,7 +248,6 @@ import { api } from '../../api.js';
 import { KINDS, MODE_ZH } from '../../utils/booking.js';
 import ResourceFormDialog from './ResourceFormDialog.vue';
 import ResourceImportDialog from './ResourceImportDialog.vue';
-import ResourceDetailDialog from './ResourceDetailDialog.vue';
 import BookingReturnDialog from './BookingReturnDialog.vue';
 
 const props = defineProps({
@@ -236,7 +255,7 @@ const props = defineProps({
   initialResourceId: { type: Number, default: 0 },
   initialUse: { type: Boolean, default: false },
 });
-const emit = defineEmits(['changed', 'book']);
+const emit = defineEmits(['changed', 'book', 'timeline']);
 
 const resources = ref([]);
 const loading = ref(false);
@@ -255,7 +274,6 @@ const showStatus = ref('active');
 const formOpen = ref(false);
 const importOpen = ref(false);
 const editing = ref(null);
-const detailRes = ref(null);
 const usageChoiceOpen = ref(false);
 const usageChoiceRes = ref(null);
 const returnBooking = ref(null);
@@ -280,7 +298,19 @@ const tempRes = ref(null);
 const tempQty = ref(1);
 const tempPurpose = ref('');
 const tempSubmitting = ref(false);
-function openDetail(r) { detailRes.value = r; }
+function openDetail(r) { emit('timeline', r); }
+function currentStatus(r) {
+  if (r.current_status === 'occupied') return { label: r.is_space ? '使用中' : '已占满', type: 'danger' };
+  if (r.current_status === 'partial') return { label: '部分占用', type: 'warning' };
+  if (r.current_status === 'pending') return { label: '待审批占位', type: 'warning' };
+  if (r.current_status === 'empty') return { label: '暂无库存', type: 'info' };
+  return { label: '空闲', type: 'success' };
+}
+function shortSlot(s) {
+  const v = String(s || '');
+  const today = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+  return v.slice(0, 10) === today ? v.slice(11, 16) : v.slice(5, 16).replace('-', '/');
+}
 function canGenerateQr(r) {
   return r.is_space || (r.usage_kind === 'tool' && r.allow_temporary);
 }
@@ -416,8 +446,8 @@ const groupOptions = computed(() => [...new Set(resources.value.map((r) => r.gro
 // 存放位置记忆：项目内已保存过的位置去重后作为下拉候选；首次没有候选时手动输入，保存后下次即可选
 const locationOptions = computed(() => [...new Set(resources.value.map((r) => r.location).filter(Boolean))]);
 
-async function load() {
-  loading.value = true;
+async function load(options = {}) {
+  if (!options.silent) loading.value = true;
   try {
     resources.value = (await api.bookingResources(props.project.id, { status: showStatus.value })).resources;
     if (!initialHandled.value && props.initialResourceId && props.initialUse) {
@@ -426,7 +456,7 @@ async function load() {
       if (target && target.status === 'active' && target.usage_kind !== 'consumable') openUsageChoice(target);
     }
   } finally {
-    loading.value = false;
+    if (!options.silent) loading.value = false;
   }
 }
 function onSaved() {
@@ -514,7 +544,14 @@ async function remove(r) {
 }
 watch(showStatus, load);
 onMounted(load);
-defineExpose({ reload: load });
+function openTemporaryById(resourceId) {
+  const target = resources.value.find((r) => r.id === Number(resourceId));
+  if (!target) return;
+  if (!target.allow_temporary) return ElMessage.warning('该资源不允许临时借用');
+  if (!(target.current_available > 0)) return ElMessage.warning('该资源当前已被占用，请选择预约时段');
+  openTemporary(target);
+}
+defineExpose({ reload: load, openTemporaryById });
 </script>
 
 <style lang="scss" scoped>
@@ -548,6 +585,8 @@ defineExpose({ reload: load });
 .rs-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--text-2);
   > span { display: inline-flex; align-items: center; gap: 4px; }
 }
+.rs-live { color: var(--success-fg); font-weight: 650; &.busy { color: var(--danger-fg); } }
+.rs-next { flex-basis: 100%; color: var(--primary); font-size: 11.5px; }
 .rs-book-actions { display: flex; gap: 8px; }
 .use-choice-tip { margin: 0 0 12px; color: var(--text-3); font-size: 13px; }
 .use-choice-list { display: grid; gap: 10px; }

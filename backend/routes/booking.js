@@ -20,6 +20,7 @@ import {
 } from '../lib/bookingImport.js';
 import { aiParseMixedBooking, autoParseMixedBooking } from '../lib/bookingAiImport.js';
 import { pushToUsers, templateKeyForNotice } from '../lib/wechatPush.js';
+import { publishBookingProject, subscribeBookingProject } from '../lib/bookingEvents.js';
 
 const r = Router();
 r.use(authRequired);
@@ -206,8 +207,86 @@ const resourceOut = (rs) => {
   };
 };
 
+// 项目级“此刻占用”快照：与 findConflicts/findCurrentConflicts 使用同一口径。
+// pending 预约同样占位；临时借用 start=end 但在归还前持续有效。
+function projectOccupancy(projectId, now = nowSlot()) {
+  const currentRows = db.prepare(
+    `SELECT b.id, b.resource_id, b.status, COALESCE(b.use_mode, 'scheduled') AS use_mode,
+            b.start_time, b.end_time, b.qty, b.headcount, b.booker_name, b.purpose
+       FROM booking b
+      WHERE b.project_id = ? AND COALESCE(b.item_kind, '') = ''
+        AND b.status IN ('pending','confirmed')
+        AND (
+          (COALESCE(b.use_mode, 'scheduled') = 'temporary' AND b.start_time <= ?)
+          OR (COALESCE(b.use_mode, 'scheduled') = 'scheduled' AND b.start_time <= ? AND b.end_time > ?)
+        )
+      ORDER BY CASE b.status WHEN 'confirmed' THEN 0 ELSE 1 END, b.start_time, b.id`
+  ).all(projectId, now, now, now);
+  const nextRows = db.prepare(
+    `SELECT b.id, b.resource_id, b.status, COALESCE(b.use_mode, 'scheduled') AS use_mode,
+            b.start_time, b.end_time, b.qty, b.headcount, b.booker_name, b.purpose
+       FROM booking b
+      WHERE b.project_id = ? AND COALESCE(b.item_kind, '') = ''
+        AND b.status IN ('pending','confirmed')
+        AND COALESCE(b.use_mode, 'scheduled') = 'scheduled'
+        AND b.start_time > ?
+      ORDER BY b.start_time, b.id`
+  ).all(projectId, now);
+  const current = new Map();
+  const next = new Map();
+  let nextBoundary = '';
+  for (const row of currentRows) {
+    if (!current.has(row.resource_id)) current.set(row.resource_id, []);
+    current.get(row.resource_id).push(row);
+    if (row.use_mode !== 'temporary' && row.end_time > now && (!nextBoundary || row.end_time < nextBoundary)) {
+      nextBoundary = row.end_time;
+    }
+  }
+  for (const row of nextRows) {
+    if (!next.has(row.resource_id)) next.set(row.resource_id, row);
+    if (!nextBoundary || row.start_time < nextBoundary) nextBoundary = row.start_time;
+  }
+  return { server_now: now, current, next, next_boundary_at: nextBoundary };
+}
+
+function bookingBrief(row) {
+  if (!row) return null;
+  return {
+    id: row.id, status: row.status, use_mode: row.use_mode,
+    start_time: row.start_time, end_time: row.end_time,
+    qty: row.qty, headcount: row.headcount,
+    booker_name: row.booker_name || '', purpose: row.purpose || '',
+  };
+}
+
+function withAvailability(rs, occupancy) {
+  const rows = occupancy.current.get(rs.id) || [];
+  const stock = resourceStock(rs);
+  const occupied = rs.is_space
+    ? (rows.length ? 1 : 0)
+    : rows.reduce((sum, row) => sum + Number(row.qty || 0), 0);
+  const availableNow = rs.is_space
+    ? (rows.length ? 0 : Math.max(0, Number(rs.capacity || 1)))
+    : Math.max(0, stock - occupied);
+  const confirmed = rows.some((row) => row.status === 'confirmed');
+  const pending = rows.some((row) => row.status === 'pending');
+  let currentStatus = 'free';
+  if (confirmed) currentStatus = availableNow <= 0 ? 'occupied' : 'partial';
+  else if (pending) currentStatus = 'pending';
+  else if (!rs.is_space && stock <= 0) currentStatus = 'empty';
+  return {
+    ...resourceOut(rs),
+    current_occupied: occupied,
+    current_available: availableNow,
+    current_status: currentStatus,
+    current_pending: pending,
+    current_booking: bookingBrief(rows[0]),
+    next_booking: bookingBrief(occupancy.next.get(rs.id)),
+  };
+}
+
 // 资源列表附带当前用户尚未归还、且可立即登记归还的借用记录。
-function resourceListOut(rows, p, req) {
+function resourceListOut(rows, p, req, occupancy = projectOccupancy(p.id)) {
   const active = db.prepare(
     `SELECT b.id, b.resource_id, b.use_mode, b.start_time, b.end_time
      FROM booking b
@@ -215,14 +294,17 @@ function resourceListOut(rows, p, req) {
        AND (b.booker_id = ? OR EXISTS (
          SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?
        ))
-       AND (b.use_mode = 'temporary' OR b.start_time <= ?)
+       AND (b.use_mode = 'temporary' OR (b.start_time <= ? AND b.end_time > ?))
      ORDER BY b.start_time DESC, b.id DESC`
-  ).all(p.id, req.user.id, req.user.id, nowSlot());
+  ).all(p.id, req.user.id, req.user.id, occupancy.server_now, occupancy.server_now);
   const mine = new Map();
   for (const row of active) {
     if (!mine.has(row.resource_id)) mine.set(row.resource_id, row);
   }
-  return rows.map((rs) => ({ ...resourceOut(rs), my_active_booking: mine.get(rs.id) || null }));
+  return rows.map((rs) => ({
+    ...withAvailability(rs, occupancy),
+    my_active_booking: mine.get(rs.id) || null,
+  }));
 }
 
 function projectOut(p, req) {
@@ -544,6 +626,7 @@ r.post('/projects/:id/borrow-registrations', ah((req, res) => {
     return info.lastInsertRowid;
   });
   logAudit(req, 'booking-borrow-register', `${p.name}/${itemName}`, { booking_id: bId, kind });
+  publishBookingProject(p.id, 'borrow-registered', [], { booking_id: bId });
   res.status(201).json({ booking: bookingOut(getBooking(bId), req), message: `${meta.label}临时借用成功，使用完成后请登记归还` });
 }));
 
@@ -572,8 +655,10 @@ function borrowRecordsWhere(req) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(to)) { where.push('b.start_time <= ?'); vals.push(`${to} 23:59`); }
   const q = trim(req.query.q).slice(0, 40);
   if (q) {
-    where.push('(b.item_name LIKE ? OR b.booker_name LIKE ? OR b.booker_student_no LIKE ? OR p.name LIKE ?)');
-    vals.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+    const like = `%${q}%`;
+    where.push(`(CAST(b.id AS TEXT) = ? OR b.item_name LIKE ? OR b.booker_name LIKE ?
+      OR b.booker_student_no LIKE ? OR p.name LIKE ? OR COALESCE(b.purpose, '') LIKE ?)`);
+    vals.push(q, like, like, like, like, like);
   }
   return { where: where.join(' AND '), vals };
 }
@@ -799,7 +884,41 @@ r.get('/projects/:id/resources', ah((req, res) => {
   rows = rows.filter((x) => !x.is_carrier); // 借用登记占位资源不进台账
   if (status !== 'all') rows = rows.filter((x) => x.status === status);
   if (KINDS.has(kind)) rows = rows.filter((x) => x.kind === kind);
-  res.json({ resources: resourceListOut(rows, p, req), canManage: canManageProject(req, p) });
+  const occupancy = projectOccupancy(p.id);
+  res.json({
+    resources: resourceListOut(rows, p, req, occupancy),
+    canManage: canManageProject(req, p),
+    realtime: {
+      server_now: occupancy.server_now,
+      next_boundary_at: occupancy.next_boundary_at,
+    },
+  });
+}));
+
+r.get('/projects/:id/events', ah((req, res) => {
+  const p = getProject(req.params.id);
+  requireViewProject(req, p);
+  res.status(200);
+  res.set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders?.();
+  res.write('retry: 3000\nevent: ready\ndata: {"ok":true}\n\n');
+  const unsubscribe = subscribeBookingProject(p.id, res);
+  const heartbeat = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch { /* 连接已断开，交给 close 清理 */ }
+  }, 20_000);
+  heartbeat.unref?.();
+  const cleanup = () => {
+    clearInterval(heartbeat);
+    unsubscribe();
+  };
+  req.on('close', cleanup);
+  req.on('aborted', cleanup);
+  res.on('error', cleanup);
 }));
 
 r.post('/projects/:id/resources', ah((req, res) => {
@@ -814,6 +933,7 @@ r.post('/projects/:id/resources', ah((req, res) => {
     `INSERT INTO booking_resource (project_id, kind, is_space, name, spec, location, group_name, capacity, quantity, unit, image, damaged_qty, usage_kind, allow_temporary, params, approve_mode, created_by)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(p.id, norm.kind, norm.isSpace, norm.name, norm.spec, norm.location, norm.group_name, norm.capacity, norm.quantity, norm.unit, norm.image, norm.damaged_qty, norm.usage_kind, norm.allow_temporary, norm.params, norm.approve_mode, req.user.id));
+  publishBookingProject(p.id, 'resource-created', [info.lastInsertRowid]);
   res.status(201).json({ resource: resourceOut(getResource(info.lastInsertRowid)), message: '资源已添加' });
 }));
 
@@ -941,6 +1061,7 @@ r.post('/projects/:id/resources/bulk', ah((req, res) => {
     }
     return ids;
   });
+  publishBookingProject(p.id, 'resources-imported', created);
   res.status(201).json({ created: created.length, message: `已导入 ${created.length} 条资源` });
 }));
 
@@ -1056,6 +1177,7 @@ r.post('/projects/:id/resource-groups/rename', ah((req, res) => {
     "UPDATE booking_resource SET group_name = ?, update_time = datetime('now','localtime') WHERE project_id = ? AND group_name = ?"
   ).run(to, p.id, from));
   logAudit(req, 'booking-group-rename', to, { project: p.id, from, count: info.changes });
+  publishBookingProject(p.id, 'resource-group-renamed', rows.map((x) => x.id));
   res.json({ updated: info.changes, message: `已重命名分组（${info.changes} 条资源）` });
 }));
 
@@ -1090,6 +1212,7 @@ r.put('/projects/:id/resource-groups/usage', ah((req, res) => {
   logAudit(req, 'booking-group-usage', groupName, {
     project: p.id, usage_kind: usageKind, allow_temporary: allowTemporary, count: info.changes,
   });
+  publishBookingProject(p.id, 'resource-group-updated', rows.map((x) => x.id));
   res.json({
     updated: info.changes,
     message: `已将分组内 ${info.changes} 项物品设为${usageKind === 'consumable' ? '一次性耗材' : '工具'}`,
@@ -1122,6 +1245,7 @@ r.post('/resources/:rid/public-qr', ah(async (req, res) => {
   logAudit(req, 'booking-public-qr-update', `${p.name}/${rs.name}`, {
     resource_id: rs.id, enabled, fields, rotated: !!req.body?.rotate,
   });
+  publishBookingProject(p.id, 'resource-qr-updated', [rs.id]);
   res.json({
     public_use_enabled: enabled,
     public_form_fields: fields,
@@ -1204,6 +1328,7 @@ r.put('/resources/:rid', ah((req, res) => {
   if (!fields.length) return res.json({ resource: resourceOut(rs) });
   fields.push('update_time = datetime(\'now\',\'localtime\')');
   tx(() => db.prepare(`UPDATE booking_resource SET ${fields.join(', ')} WHERE id = ?`).run(...vals, rs.id));
+  publishBookingProject(p.id, 'resource-updated', [rs.id]);
   res.json({ resource: resourceOut(getResource(rs.id)), message: '已保存' });
 }));
 
@@ -1236,6 +1361,7 @@ r.post('/resources/:rid/consume', ah((req, res) => {
     ).run(p.id, rs.id, req.user.id, actorName, qty);
   });
   logAudit(req, 'booking-consumable-use', `${p.name}/${rs.name}`, { resource_id: rs.id, qty });
+  publishBookingProject(p.id, 'resource-consumed', [rs.id]);
   res.status(201).json({ resource: resourceOut(getResource(rs.id)), message: `已登记使用 ${qty} ${rs.unit || '件'}` });
 }));
 
@@ -1249,6 +1375,7 @@ r.delete('/resources/:rid', ah((req, res) => {
   const consumed = db.prepare('SELECT COUNT(*) AS n FROM booking_consumable_use WHERE resource_id = ?').get(rs.id).n;
   if (used || consumed) throw new HttpError(409, '该资源已有预约或使用记录，不能删除，请改用归档');
   tx(() => db.prepare('DELETE FROM booking_resource WHERE id = ?').run(rs.id));
+  publishBookingProject(p.id, 'resource-deleted', [rs.id]);
   res.json({ message: '资源已删除' });
 }));
 
@@ -1259,6 +1386,7 @@ r.post('/resources/:rid/archive', ah((req, res) => {
   const p = getProject(rs.project_id);
   if (!canManageProject(req, p)) throw new HttpError(403, '只有项目负责人可以归档资源');
   tx(() => db.prepare("UPDATE booking_resource SET status = 'archived', update_time = datetime('now','localtime') WHERE id = ?").run(rs.id));
+  publishBookingProject(p.id, 'resource-archived', [rs.id]);
   res.json({ resource: resourceOut(getResource(rs.id)), message: '已归档（不再接受新预约，历史预约保留）' });
 }));
 
@@ -1268,6 +1396,7 @@ r.post('/resources/:rid/restore', ah((req, res) => {
   const p = getProject(rs.project_id);
   if (!canManageProject(req, p)) throw new HttpError(403, '只有项目负责人可以恢复资源');
   tx(() => db.prepare("UPDATE booking_resource SET status = 'active', update_time = datetime('now','localtime') WHERE id = ?").run(rs.id));
+  publishBookingProject(p.id, 'resource-restored', [rs.id]);
   res.json({ resource: resourceOut(getResource(rs.id)), message: '已恢复' });
 }));
 
@@ -1401,6 +1530,17 @@ const bookingOut = (b, req, { fullImage = false } = {}) => {
   };
 };
 
+const timelineBookingOut = (b, req) => ({
+  id: b.id, resource_id: b.resource_id, start_time: b.start_time, end_time: b.end_time,
+  qty: b.qty, headcount: b.headcount, status: b.status, source: b.source, team_id: b.team_id,
+  use_mode: b.use_mode || 'scheduled', booker_id: b.booker_id, booker_name: b.booker_name,
+  purpose: b.purpose || '',
+  mine: b.booker_id === req.user.id || !!db.prepare(
+    'SELECT 1 FROM booking_participant WHERE booking_id = ? AND user_id = ?'
+  ).get(b.id, req.user.id),
+  participants: participantRows(b.id),
+});
+
 function bookingPerm(b, req, p) {
   const manager = canManageProject(req, p || getProject(b.project_id));
   const active = b.status === 'pending' || b.status === 'confirmed';
@@ -1466,6 +1606,7 @@ function createBooking(req, p, body, { conflictsOnly = false, excludeId = 0 } = 
   }
   const b = getBooking(bId);
   logAudit(req, 'booking-create', `${p.name}/${rs.name}`, { booking_id: bId, status, start: startStr, end: endStr });
+  publishBookingProject(p.id, 'booking-created', [rs.id], { booking_id: bId, status });
 
   // 通知（COMMIT 后）
   const link = bookingLink(p.id, b);
@@ -1535,6 +1676,7 @@ r.post('/projects/:id/temporary-borrow', ah((req, res) => {
     return info.lastInsertRowid;
   });
   logAudit(req, 'booking-temporary-borrow', `${p.name}/${rs.name}`, { booking_id: bId, qty });
+  publishBookingProject(p.id, 'temporary-borrowed', [rs.id], { booking_id: bId });
   res.status(201).json({
     booking: bookingOut(getBooking(bId), req),
     message: '临时借用成功，使用完成后请登记归还',
@@ -1553,16 +1695,39 @@ r.get('/projects/:id/bookings', ah((req, res) => {
   requireViewProject(req, p);
   const where = ['b.project_id = ?'];
   const vals = [p.id];
-  if (req.query.from) where.push('b.end_time > ?'), vals.push(String(req.query.from));
-  if (req.query.to) where.push('b.start_time < ?'), vals.push(String(req.query.to));
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(from)) where.push('b.end_time > ?'), vals.push(`${from} 00:00`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(to)) where.push('b.start_time < ?'), vals.push(`${to} 23:59`);
   if (req.query.resource_id) where.push('b.resource_id = ?'), vals.push(Number(req.query.resource_id));
   if (['pending', 'confirmed', 'completed', 'rejected', 'canceled'].includes(String(req.query.status)))
     where.push('b.status = ?'), vals.push(String(req.query.status));
   if (String(req.query.mine) === '1')
     where.push('(b.booker_id = ? OR EXISTS (SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?))'),
       vals.push(req.user.id, req.user.id);
-  const rows = db.prepare(`SELECT * FROM booking b WHERE ${where.join(' AND ')} ORDER BY b.start_time DESC LIMIT 500`).all(...vals);
-  res.json({ bookings: rows.map((b) => bookingOut(b, req)) });
+  const q = trim(req.query.q).slice(0, 60);
+  if (q) {
+    const like = `%${q}%`;
+    where.push(`(
+      CAST(b.id AS TEXT) = ? OR br.name LIKE ? OR COALESCE(b.item_name, '') LIKE ?
+      OR COALESCE(b.booker_name, '') LIKE ? OR COALESCE(b.booker_student_no, '') LIKE ?
+      OR COALESCE(b.purpose, '') LIKE ?
+      OR EXISTS (SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_name LIKE ?)
+    )`);
+    vals.push(q, like, like, like, like, like, like);
+  }
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.page_size, 10) || 50));
+  const fromSql = 'FROM booking b LEFT JOIN booking_resource br ON br.id = b.resource_id';
+  const total = db.prepare(`SELECT COUNT(*) AS n ${fromSql} WHERE ${where.join(' AND ')}`).get(...vals).n;
+  const rows = db.prepare(
+    `SELECT b.* ${fromSql} WHERE ${where.join(' AND ')}
+      ORDER BY b.start_time DESC, b.id DESC LIMIT ? OFFSET ?`
+  ).all(...vals, pageSize, (page - 1) * pageSize);
+  res.json({
+    bookings: rows.map((b) => bookingOut(b, req)),
+    total, page, page_size: pageSize,
+  });
 }));
 
 // 甘特数据：窗口 [from 07:00, from+days 日 22:00)；默认本周一起 7 天
@@ -1595,21 +1760,53 @@ r.get('/projects/:id/timeline', ah((req, res) => {
         AND COALESCE(b.item_kind, '') = ''
         AND COALESCE(b.use_mode, 'scheduled') = 'scheduled' ${statusCond}
      ORDER BY b.start_time`
-  ).all(p.id, winEnd, winStart).map((b) => ({
-    id: b.id, resource_id: b.resource_id, start_time: b.start_time, end_time: b.end_time,
-    qty: b.qty, headcount: b.headcount, status: b.status, source: b.source, team_id: b.team_id,
-    booker_id: b.booker_id, booker_name: b.booker_name, purpose: b.purpose || '',
-    mine: b.booker_id === req.user.id || !!db.prepare(
-      'SELECT 1 FROM booking_participant WHERE booking_id = ? AND user_id = ?'
-    ).get(b.id, req.user.id),
-    participants: participantRows(b.id),
-  }));
+  ).all(p.id, winEnd, winStart).map((b) => timelineBookingOut(b, req));
+  const occupancy = projectOccupancy(p.id);
 
   res.json({
     from, days, win_start: winStart, win_end: winEnd,
     slot_minutes: 30, open: '07:00', close: '22:00', slots_per_day: 30,
-    resources: resources.map(resourceOut),
+    resources: resources.map((rs) => withAvailability(rs, occupancy)),
     bookings,
+    realtime: {
+      server_now: occupancy.server_now,
+      next_boundary_at: occupancy.next_boundary_at,
+    },
+  });
+}));
+
+// 单资源借用时间轴：默认显示今天起 7 天，可翻到历史并包含已结束记录。
+r.get('/resources/:rid/timeline', ah((req, res) => {
+  const rs = getResource(req.params.rid);
+  if (!rs || rs.is_carrier) throw new HttpError(404, '资源不存在');
+  const p = getProject(rs.project_id);
+  requireViewProject(req, p);
+  const days = Math.min(31, Math.max(1, Number(req.query.days) || 7));
+  let from = String(req.query.from || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) from = nowSlot().slice(0, 10);
+  const winStart = `${from} 07:00`;
+  const endDate = parseSlot(`${from} 07:00`);
+  endDate.setUTCDate(endDate.getUTCDate() + days);
+  const winEnd = fmtSlot(endDate).slice(0, 10) + ' 22:00';
+  const includeAll = String(req.query.all) === '1';
+  const statusCond = includeAll ? '' : "AND b.status IN ('pending','confirmed')";
+  const bookings = db.prepare(
+    `SELECT b.* FROM booking b
+      WHERE b.project_id = ? AND b.resource_id = ?
+        AND COALESCE(b.item_kind, '') = ''
+        AND b.start_time < ? AND b.end_time > ? ${statusCond}
+      ORDER BY b.start_time, b.id`
+  ).all(p.id, rs.id, winEnd, winStart).map((b) => timelineBookingOut(b, req));
+  const occupancy = projectOccupancy(p.id);
+  res.json({
+    resource: withAvailability(rs, occupancy),
+    bookings,
+    from, days, win_start: winStart, win_end: winEnd,
+    slot_minutes: 30, open: '07:00', close: '22:00', slots_per_day: 30,
+    realtime: {
+      server_now: occupancy.server_now,
+      next_boundary_at: occupancy.next_boundary_at,
+    },
   });
 }));
 
@@ -1617,13 +1814,52 @@ r.get('/projects/:id/timeline', ah((req, res) => {
 r.get('/bookings/mine', ah((req, res) => {
   const status = ['pending', 'confirmed', 'completed', 'rejected', 'canceled'].includes(String(req.query.status))
     ? String(req.query.status) : null;
+  const where = [
+    '(b.booker_id = ? OR EXISTS (SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?))',
+  ];
+  const vals = [req.user.id, req.user.id];
+  if (status) where.push('b.status = ?'), vals.push(status);
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(from)) where.push('b.end_time > ?'), vals.push(`${from} 00:00`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(to)) where.push('b.start_time < ?'), vals.push(`${to} 23:59`);
+  const q = trim(req.query.q).slice(0, 60);
+  if (q) {
+    const like = `%${q}%`;
+    where.push(`(
+      CAST(b.id AS TEXT) = ? OR COALESCE(p.name, '') LIKE ? OR COALESCE(br.name, '') LIKE ?
+      OR COALESCE(b.item_name, '') LIKE ? OR COALESCE(b.booker_name, '') LIKE ?
+      OR COALESCE(b.booker_student_no, '') LIKE ? OR COALESCE(b.purpose, '') LIKE ?
+    )`);
+    vals.push(q, like, like, like, like, like, like);
+  }
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.page_size, 10) || 50));
+  const fromSql = `FROM booking b
+    LEFT JOIN booking_project p ON p.id = b.project_id
+    LEFT JOIN booking_resource br ON br.id = b.resource_id`;
+  const total = db.prepare(`SELECT COUNT(*) AS n ${fromSql} WHERE ${where.join(' AND ')}`).get(...vals).n;
   const rows = db.prepare(
-    `SELECT b.* FROM booking b
-      WHERE (b.booker_id = ? OR EXISTS (SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?))
-      ${status ? 'AND b.status = ?' : ''}
-     ORDER BY b.start_time DESC LIMIT 200`
-  ).all(req.user.id, req.user.id, ...(status ? [status] : []));
-  res.json({ bookings: rows.map((b) => bookingOut(b, req)) });
+    `SELECT b.* ${fromSql} WHERE ${where.join(' AND ')}
+      ORDER BY b.start_time DESC, b.id DESC LIMIT ? OFFSET ?`
+  ).all(...vals, pageSize, (page - 1) * pageSize);
+  const summary = db.prepare(
+    `SELECT
+       SUM(CASE WHEN b.status IN ('pending','confirmed') THEN 1 ELSE 0 END) AS active,
+       COUNT(*) AS involved
+     FROM booking b
+     WHERE (b.booker_id = ? OR EXISTS (
+       SELECT 1 FROM booking_participant bp WHERE bp.booking_id = b.id AND bp.user_id = ?
+     ))`
+  ).get(req.user.id, req.user.id);
+  res.json({
+    bookings: rows.map((b) => bookingOut(b, req)),
+    total, page, page_size: pageSize,
+    summary: {
+      active: Number(summary.active || 0),
+      involved: Number(summary.involved || 0),
+    },
+  });
 }));
 
 r.get('/bookings/:id', ah((req, res) => {
@@ -1665,6 +1901,7 @@ r.post('/bookings/:id/approve', ah((req, res) => {
   });
   const fresh = getBooking(b.id);
   logAudit(req, 'booking-approve', `${p.name}/${rs.name}`, { booking_id: b.id });
+  publishBookingProject(p.id, 'booking-approved', [rs.id], { booking_id: b.id });
   const link = bookingLink(p.id, b);
   notify(participantRows(b.id).map((x) => x.user_id).filter((uid) => uid !== req.user.id),
     `bk_approve_${b.id}`, `✅ 预约已通过：${rs.name}`,
@@ -1695,6 +1932,7 @@ r.post('/bookings/:id/reject', ah((req, res) => {
       .run(b.id, 'rejected', req.user.id, displayNameOf(req.user), reason);
   });
   logAudit(req, 'booking-reject', `${p.name}/${rs.name}`, { booking_id: b.id });
+  publishBookingProject(p.id, 'booking-rejected', [rs.id], { booking_id: b.id });
   const link = bookingLink(p.id, b);
   notify(participantRows(b.id).map((x) => x.user_id).filter((uid) => uid !== req.user.id),
     `bk_reject_${b.id}`, `❌ 预约未通过：${rs.name}`,
@@ -1736,6 +1974,7 @@ r.post('/bookings/:id/complete', ah((req, res) => {
   logAudit(req, 'booking-complete', `${p.name}/${rs?.name || b.item_name || ''}`, {
     booking_id: b.id, temporary: !!b.item_kind,
   });
+  publishBookingProject(p.id, 'booking-completed', rs ? [rs.id] : [], { booking_id: b.id });
 
   const link = bookingLink(p.id, b);
   const managerIds = [...new Set([p.created_by, ...managerIdSet(req, p.id)])]
@@ -1775,6 +2014,7 @@ r.post('/bookings/:id/cancel', ah((req, res) => {
       .run(b.id, 'canceled', req.user.id, actorName, trim(req.body?.comment));
   });
   logAudit(req, forced ? 'booking-force-cancel' : 'booking-cancel', `${p.name}/${rs.name}`, { booking_id: b.id });
+  publishBookingProject(p.id, 'booking-canceled', [rs.id], { booking_id: b.id, forced });
   const link = bookingLink(p.id, b);
   const others = participantRows(b.id).map((x) => x.user_id)
     .filter((uid) => uid !== req.user.id);
@@ -1972,6 +2212,7 @@ publicBooking.post('/resource-use/:token/start', ah((req, res) => {
   logAudit(req, 'booking-guest-start', `${rs.project_name}/${rs.name}`, {
     booking_id: bookingId, student_no: guest.studentNo, qty,
   });
+  publishBookingProject(rs.project_id, 'guest-use-started', [rs.id], { booking_id: bookingId });
   notifyGuestManagers(rs, booking, 'start', guest.name);
   res.status(201).json({
     booking: publicGuestBookingOut(booking, rs, sessionToken),
@@ -2011,6 +2252,7 @@ publicBooking.post('/resource-use/:token/complete', ah((req, res) => {
   logAudit(req, 'booking-guest-complete', `${rs.project_name}/${rs.name}`, {
     booking_id: booking.id, student_no: booking.booker_student_no,
   });
+  publishBookingProject(rs.project_id, 'guest-use-completed', [rs.id], { booking_id: booking.id });
   notifyGuestManagers(rs, booking, 'complete', found.guest.name);
   res.json({
     booking: publicGuestBookingOut(booking, rs, booking.guest_session_token),

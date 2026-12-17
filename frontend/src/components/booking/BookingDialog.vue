@@ -114,8 +114,9 @@ const props = defineProps({
   project: { type: Object, required: true },
   resources: { type: Array, default: () => [] },
   initial: { type: Object, default: null }, // {resource_id, start_time, end_time}
+  realtimeKey: { type: Number, default: 0 },
 });
-const emit = defineEmits(['close', 'saved']);
+const emit = defineEmits(['close', 'saved', 'stale']);
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -180,7 +181,7 @@ async function searchUser(q) {
 // 返回极快）可能晚于后发出的 200 落回，无序号保护会把成功态反盖成错误。
 let timer = null;
 let checkSeq = 0;
-async function runCheck() {
+async function runCheck(immediate = false) {
   checkError.value = '';
   checkOk.value = false;
   if (!resource.value || f.value.source === 'multi' && f.value.multiKind === 'team' && !f.value.team_id) return;
@@ -197,7 +198,7 @@ async function runCheck() {
     } catch (e) {
       if (seq === checkSeq) checkError.value = e.message;
     }
-  }, 400);
+  }, immediate ? 0 : 400);
 }
 function payload() {
   return {
@@ -216,6 +217,10 @@ watch(
     f.value.source, f.value.multiKind, f.value.team_id, [...f.value.participant_ids], manualTime.value],
   runCheck,
 );
+// 其他端发生预约/归还时，弹窗内的时段可用性立即重查，避免用户提交后才发现被占用。
+watch(() => props.realtimeKey, () => {
+  if (props.modelValue !== false) runCheck(true);
+});
 
 async function submit() {
   submitting.value = true;
@@ -225,6 +230,7 @@ async function submit() {
     emit('saved', d.booking);
   } catch (e) {
     checkError.value = e.message;
+    if (e.status === 409) emit('stale');
     ElMessage.error(e.message);
   } finally {
     submitting.value = false;

@@ -25,6 +25,7 @@
         <span class="bpv-head-meta">负责人 {{ managerText }}</span>
         <span class="bpv-head-meta">默认审批 {{ MODE_ZH[project.default_approve_mode] }}</span>
         <span class="bpv-head-meta">{{ project.resource_count }} 项资源</span>
+        <span class="bpv-live" :class="rtStatus"><i></i>{{ realtimeText }}</span>
       </template>
     </WebPageHeader>
 
@@ -50,7 +51,8 @@
     <div v-show="tab === 'resources'" class="card">
       <ResourcePanel v-if="project.id && tabLoaded.resources" ref="resourcePanelRef" :project="project"
         :initial-resource-id="Number(route.query.resource) || 0" :initial-use="route.query.use === '1'"
-        @changed="onDataChanged" @book="openBooking({ resource_id: $event.id, manual: true })" />
+        @changed="onDataChanged" @book="openBooking({ resource_id: $event.id, manual: true })"
+        @timeline="openResource" />
     </div>
 
     <!-- 组队 -->
@@ -61,16 +63,22 @@
     <!-- 预约与审批 -->
     <div v-show="tab === 'approvals'" class="card">
       <div class="filter-bar">
-        <el-select v-model="listStatus" style="width: 130px" @change="loadBookings">
+        <el-select v-model="listStatus" style="width: 130px" @change="onListFilterChange">
+          <el-option label="全部状态" value="" />
           <el-option label="待审批" value="pending" />
           <el-option label="使用中" value="confirmed" />
           <el-option label="使用完成" value="completed" />
           <el-option label="已驳回" value="rejected" />
           <el-option label="已取消" value="canceled" />
         </el-select>
-        <el-checkbox v-model="listMine" @change="loadBookings">只看与我相关</el-checkbox>
+        <el-input v-model="listQ" clearable placeholder="搜索资源、预约人、学号、用途或编号" style="width: 270px"
+          @input="onListSearchInput" @keyup.enter="loadBookings()" @clear="loadBookings()" />
+        <el-date-picker v-model="listRange" type="daterange" range-separator="至" start-placeholder="开始日期"
+          end-placeholder="结束日期" value-format="YYYY-MM-DD" style="width: 250px" @change="loadBookings()" />
+        <el-checkbox v-model="listMine" @change="onListFilterChange">只看与我相关</el-checkbox>
         <span class="spacer"></span>
-        <el-button @click="loadBookings">刷新</el-button>
+        <span v-if="listQ.trim()" class="bpv-hit dim">共 {{ listTotal }} 条</span>
+        <el-button @click="loadBookings()">刷新</el-button>
       </div>
 
       <div v-if="bookings.length" class="table-scroll">
@@ -119,6 +127,9 @@
         </table>
       </div>
       <div v-else class="empty-wrap"><el-empty :description="listStatus === 'pending' ? '没有待审批预约' : '暂无预约记录'" :image-size="80" /></div>
+      <div v-if="bookings.length < listTotal" class="bpv-more">
+        <el-button :loading="listLoading" @click="loadBookings(true)">加载更多（已显示 {{ bookings.length }} / {{ listTotal }}）</el-button>
+      </div>
     </div>
 
     <!-- 设置弹窗 -->
@@ -170,20 +181,23 @@
 
     <!-- 预约弹窗 -->
     <BookingDialog v-if="bookingInitial" :project="project" :resources="bookableResources"
-      :initial="bookingInitial" @close="bookingInitial = null" @saved="onBookingSaved" />
+      :initial="bookingInitial" :realtime-key="realtimeKey"
+      @close="bookingInitial = null" @saved="onBookingSaved" @stale="syncProjectData('conflict')" />
 
     <!-- 详情弹窗 -->
     <BookingDetailDialog v-if="detailId" :id="detailId" @close="detailId = null" @changed="onDataChanged" />
     <BookingReturnDialog v-if="returnBooking" :booking="returnBooking"
       @close="returnBooking = null" @done="onQuickComplete" />
 
-    <!-- 资源详情 -->
-    <ResourceDetailDialog v-if="detailResource" :resource="detailResource" @close="detailResource = null" />
+    <!-- 单资源借用时间轴 -->
+    <ResourceTimelineDrawer v-if="timelineResourceId" :project="project" :resource-id="timelineResourceId"
+      :initial-date="timelineDate" :realtime-key="realtimeKey" @close="timelineResourceId = 0"
+      @book="onDrawerBook" @borrow="onDrawerBorrow" @open-booking="openDetail" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Building2, Settings, Trash2 } from '@lucide/vue';
@@ -196,9 +210,10 @@ import TeamPanel from './TeamPanel.vue';
 import BookingDialog from './BookingDialog.vue';
 import BookingDetailDialog from './BookingDetailDialog.vue';
 import BookingReturnDialog from './BookingReturnDialog.vue';
-import ResourceDetailDialog from './ResourceDetailDialog.vue';
+import ResourceTimelineDrawer from './ResourceTimelineDrawer.vue';
 import WebPageHeader from '../common/WebPageHeader.vue';
 import { MODE_ZH, STATUS_META, KIND_MAP, REG_KIND_META, isRegBooking, fmtDate, mondayOf, parseLocal } from '../../utils/booking.js';
+import { createBookingRealtime } from '../../utils/bookingRealtime.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -218,7 +233,13 @@ const allHistory = ref(false);
 const bookings = ref([]);
 const listStatus = ref('pending');
 const listMine = ref(false);
+const listQ = ref('');
+const listRange = ref(null);
+const listTotal = ref(0);
+const listLoading = ref(false);
+const listPageSize = 50;
 const actingId = ref(null);
+let listSearchTimer = null;
 
 const settingsOpen = ref(false);
 const saving = ref(false);
@@ -231,10 +252,21 @@ const managerSearching = ref(false);
 const bookingInitial = ref(null);
 const detailId = ref(null);
 const returnBooking = ref(null);
-const detailResource = ref(null);
+const timelineResourceId = ref(0);
+const timelineDate = ref(new Date());
+const realtimeKey = ref(0);
+const rtStatus = ref('connecting');
+let realtimeClient = null;
+let syncing = false;
+let syncQueued = false;
 
 const resourcePanelRef = ref(null);
 const teamPanelRef = ref(null);
+const realtimeText = computed(() => ({
+  connected: '实时同步中',
+  reconnecting: '正在重连',
+  connecting: '连接中',
+}[rtStatus.value] || '实时同步中'));
 
 const bookableResources = computed(() => (timeline.value?.resources || [])
   .filter((r) => r.status === 'active' && (r.is_space || r.usage_kind !== 'consumable')));
@@ -247,19 +279,38 @@ async function loadProject() {
 async function loadTimeline() {
   tlLoading.value = true;
   try {
-    timeline.value = await api.bookingTimeline(project.value.id, {
+    const d = await api.bookingTimeline(project.value.id, {
       from: fmtDate(weekFrom.value), days: 7, ...(allHistory.value ? { all: 1 } : {}),
     });
+    timeline.value = d;
+    realtimeClient?.setBoundary(d.realtime?.next_boundary_at);
   } finally {
     tlLoading.value = false;
   }
 }
-async function onDataChanged() {
-  // 资源/审批/预约动作后：项目计数 + 甘特 + 预约列表 + 子面板一起刷新
-  try { if (!(await loadProject())) return; } catch { /* 404 等已在详情内提示 */ }
-  loadTimeline();
-  if (tabLoaded.value.approvals) loadBookings();
-  resourcePanelRef.value?.reload?.();
+async function syncProjectData(reason = 'sync') {
+  if (syncing) {
+    syncQueued = true;
+    return;
+  }
+  syncing = true;
+  try {
+    if (!(await loadProject())) return;
+    await loadTimeline();
+    if (tabLoaded.value.approvals) await loadBookings();
+    await resourcePanelRef.value?.reload?.({ silent: true });
+  } catch (e) {
+    if (e?.status !== 404) ElMessage.error(e?.message || '同步预约数据失败');
+  } finally {
+    syncing = false;
+    if (syncQueued) {
+      syncQueued = false;
+      syncProjectData(`${reason}:queued`);
+    }
+  }
+}
+function onDataChanged() {
+  return syncProjectData('local');
 }
 function onNavigate(d) {
   weekFrom.value = d;
@@ -285,18 +336,44 @@ function onRegistered() {
   onDataChanged();
 }
 
-async function loadBookings() {
-  bookings.value = (await api.bookingList(project.value.id, {
-    status: listStatus.value, ...(listMine.value ? { mine: 1 } : {}),
-  })).bookings;
+function onListFilterChange() {
+  loadBookings();
+}
+function onListSearchInput() {
+  clearTimeout(listSearchTimer);
+  listSearchTimer = setTimeout(() => loadBookings(), 300);
+}
+async function loadBookings(append = false) {
+  if (!project.value.id || listLoading.value) return;
+  listLoading.value = true;
+  try {
+    const page = append ? Math.floor(bookings.value.length / listPageSize) + 1 : 1;
+    const params = {
+      status: listStatus.value,
+      q: listQ.value.trim() || undefined,
+      ...(listMine.value ? { mine: 1 } : {}),
+      page,
+      page_size: listPageSize,
+    };
+    if (listRange.value?.length === 2) {
+      params.from = listRange.value[0];
+      params.to = listRange.value[1];
+    }
+    const d = await api.bookingList(project.value.id, params);
+    bookings.value = append ? [...bookings.value, ...(d.bookings || [])] : (d.bookings || []);
+    listTotal.value = Number(d.total || bookings.value.length);
+  } catch (e) {
+    ElMessage.error(e.message || '预约记录加载失败');
+  } finally {
+    listLoading.value = false;
+  }
 }
 async function quickApprove(b) {
   actingId.value = b.id;
   try {
     await api.bookingApprove(b.id);
     ElMessage.success('已通过');
-    await loadBookings();
-    onDataChanged();
+    await syncProjectData('approve');
   } catch (e) { ElMessage.error(e.message); } finally { actingId.value = null; }
 }
 async function quickReject(b) {
@@ -312,8 +389,7 @@ async function quickReject(b) {
   try {
     await api.bookingReject(b.id, reason.trim());
     ElMessage.success('已驳回');
-    await loadBookings();
-    onDataChanged();
+    await syncProjectData('reject');
   } catch (e) { ElMessage.error(e.message); } finally { actingId.value = null; }
 }
 
@@ -327,14 +403,23 @@ function onBookingSaved() {
 }
 async function onQuickComplete() {
   returnBooking.value = null;
-  await loadBookings();
-  onDataChanged();
+  await syncProjectData('complete');
 }
 function openDetail(v) {
   // 甘特/手风琴 emit 预约对象，审批表与 ?bid= 传数字 id
   detailId.value = typeof v === 'object' && v ? v.id : v;
 }
-function openResource(r) { detailResource.value = r; }
+function openResource(r) {
+  timelineResourceId.value = typeof r === 'object' && r ? Number(r.id) : Number(r) || 0;
+  timelineDate.value = tab.value === 'week' ? weekFrom.value : new Date();
+}
+function onDrawerBook(r) {
+  openBooking({ resource_id: r.id, manual: true });
+}
+function onDrawerBorrow(r) {
+  timelineResourceId.value = 0;
+  setTimeout(() => resourcePanelRef.value?.openTemporaryById?.(r.id), 0);
+}
 
 function openSettings() {
   sf.value = {
@@ -447,6 +532,20 @@ onMounted(async () => {
     await loadProject();
     await loadTimeline();
     if (route.query.bid) detailId.value = Number(route.query.bid);
+    realtimeClient = createBookingRealtime(project.value.id, {
+      onChange(payload) {
+        realtimeKey.value += 1;
+        syncProjectData(payload.reason || 'push');
+      },
+      onPoll() {
+        realtimeKey.value += 1;
+        syncProjectData('poll');
+      },
+      onStatus(status) {
+        rtStatus.value = status;
+      },
+    });
+    realtimeClient.setBoundary(timeline.value?.realtime?.next_boundary_at);
   } catch (e) {
     if (e.status === 404) notFound.value = true;
     else ElMessage.error(e.message);
@@ -454,10 +553,21 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+onBeforeUnmount(() => {
+  clearTimeout(listSearchTimer);
+  realtimeClient?.close();
+  realtimeClient = null;
+});
 </script>
 
 <style lang="scss" scoped>
 .bpv-head-meta { color: var(--text-2); font-size: 12px; }
+.bpv-live { display: inline-flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 11.5px;
+  i { width: 7px; height: 7px; border-radius: 50%; background: var(--success-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-fg) 16%, transparent); }
+  &.reconnecting, &.connecting { color: var(--badge-fg); i { background: var(--el-color-warning); box-shadow: none; } }
+}
+.bpv-hit { font-size: 12px; white-space: nowrap; }
+.bpv-more { display: flex; justify-content: center; margin-top: 12px; }
 .sf-managers { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
 .sf-mgr-tag { font-size: 13px; }
 .sf-mgr-select { width: 260px; }
