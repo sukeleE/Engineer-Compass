@@ -258,6 +258,7 @@ import {
   testAppNotification,
 } from '../../utils/appNotifications.js';
 import { checkForAndroidUpdate, getCurrentAppVersion } from '../../utils/appUpdate.js';
+import { showReleaseNotes } from '../../utils/releaseNotes.js';
 import { isAndroidApp, isH5Runtime, isIOSApp, isMiniProgram } from '../../utils/platform.js';
 import { hasSubscribeConfig, loadSubscribeConfig, requestSubscribe } from '../../utils/subscribe.js';
 
@@ -273,11 +274,11 @@ const appVersion = getCurrentAppVersion().versionName;
 const canTestNotification = isAndroidApp();
 const miniProgram = isMiniProgram();
 const versionActionTitle = miniProgram
-  ? '小程序版本'
+  ? '版本与更新'
   : (isH5Runtime() ? '当前网页版本' : '检查更新');
 const versionActionDesc = miniProgram
-  ? '微信会随发布版本自动更新'
-  : (isIOSApp() ? '通过 App Store 或 TestFlight 更新' : '检查当前版本与可用更新');
+  ? '查看本次版本更新了什么'
+  : (isIOSApp() ? '通过 App Store 或 TestFlight 更新' : '检查新版本并查看更新内容');
 const notificationSettingsDesc = miniProgram
   ? '站内提醒与微信服务通知'
   : (isH5Runtime() ? '站内提醒与未读角标' : '系统提醒、测试通知与角标');
@@ -426,12 +427,7 @@ function openMiniSubscribe() {
 
 function handleVersionAction() {
   if (miniProgram) {
-    uni.showModal({
-      title: '小程序版本',
-      content: `当前版本 v${appVersion}\n\n微信小程序会随正式发布自动更新。如仍显示旧页面，可删除小程序后重新搜索打开。`,
-      showCancel: false,
-      confirmText: '知道了',
-    });
+    showReleaseNotes({ manual: true, title: `小程序 v${appVersion} 更新内容` }).catch(() => {});
     return;
   }
   if (isH5Runtime()) {

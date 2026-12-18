@@ -24,9 +24,11 @@ import ToolDock from './components/ToolDock.vue';
 import AppDownloadPromo from './components/AppDownloadPromo.vue';
 import ImageViewer from './components/ImageViewer.vue';
 import RealNameDialog from './components/account/RealNameDialog.vue';
+import ReleaseNotesDialog from './components/ReleaseNotesDialog.vue';
 import ThemeDialog from './components/ThemeDialog.vue';
 import { syncThemeFromUser } from './utils/theme.js';
 import { notificationState } from './utils/notificationStore.js';
+import { getPendingWebRelease, markWebReleaseSeen } from './utils/releaseNotes.js';
 import auth from './auth.js';
 import { api } from './api.js';
 import { realNameGate, closeGate } from './realNameGate.js';
@@ -146,12 +148,32 @@ function popupAcked(id) {
 function ackAnnouncePopup() {
   try { if (announce.value?.id) localStorage.setItem(popupAckKey(announce.value.id), '1'); } catch { /* ignore */ }
   announcePopup.value = false;
+  window.setTimeout(queueReleaseNotes, 220);
 }
+
+// 版本更新说明：公告弹窗优先，关闭后再展示本次版本更新，避免两个弹窗重叠
+const releaseOpen = ref(false);
+const pendingRelease = ref(null);
+let releaseQueued = false;
+function queueReleaseNotes() {
+  if (releaseQueued) return;
+  const release = getPendingWebRelease();
+  if (!release) return;
+  releaseQueued = true;
+  pendingRelease.value = release;
+  releaseOpen.value = true;
+}
+
 onMounted(async () => {
+  let announcementPopupOpen = false;
   try {
     announce.value = await api.announcementLatest();
-    if (announce.value?.popup && !popupAcked(announce.value.id)) announcePopup.value = true;
+    if (announce.value?.popup && !popupAcked(announce.value.id)) {
+      announcePopup.value = true;
+      announcementPopupOpen = true;
+    }
   } catch { /* 不影响页面 */ }
+  if (!announcementPopupOpen) queueReleaseNotes();
 });
 
 // 初始密码提醒
@@ -359,6 +381,11 @@ onMounted(() => {
     </template>
   </el-dialog>
 
+  <ReleaseNotesDialog
+    v-model="releaseOpen"
+    :release="pendingRelease"
+    @seen="markWebReleaseSeen"
+  />
   <ThemeDialog v-if="!bare" v-model="themeDlg" />
   <ImageViewer />
   <RealNameDialog :model-value="realNameGate.open" @done="onRealNameDone" />

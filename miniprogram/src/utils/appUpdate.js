@@ -1,24 +1,16 @@
 import { API_BASE } from '../env.js';
 import { getRuntimeOS } from './platform.js';
+import { getCurrentAppVersion } from './appVersion.js';
+import { maybeShowReleaseNotes } from './releaseNotes.js';
+
+export { getCurrentAppVersion };
 
 const UPDATE_URL = `${API_BASE}/app/version`;
 const LAST_CHECK_KEY = 'ec_android_update_last_check';
 const SNOOZE_KEY = 'ec_android_update_snooze';
-const FALLBACK_VERSION_NAME = '1.7.7';
-const FALLBACK_VERSION_CODE = 177;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SNOOZE_MS = 24 * 60 * 60 * 1000;
 let pendingUpdateResume = null;
-
-export function getCurrentAppVersion() {
-  let versionName = FALLBACK_VERSION_NAME;
-  let versionCode = FALLBACK_VERSION_CODE;
-  // #ifdef APP-PLUS
-  versionName = String(plus.runtime.version || versionName);
-  versionCode = Number(plus.runtime.versionCode || versionCode);
-  // #endif
-  return { versionName, versionCode };
-}
 
 export function normalizeUpdateConfig(raw) {
   const config = raw || {};
@@ -341,7 +333,10 @@ export async function checkForAndroidUpdate(options = {}) {
     return { available: false, error: 'invalid-config' };
   }
   if (!isUpdateAvailable(current, latest)) {
-    if (manual) uni.showToast({ title: '当前已是最新版本', icon: 'success' });
+    if (manual) {
+      const shown = await maybeShowReleaseNotes({ manual: true });
+      if (!shown) uni.showToast({ title: '当前已是最新版本', icon: 'success' });
+    }
     return { available: false, current, latest };
   }
 

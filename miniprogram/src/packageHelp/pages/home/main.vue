@@ -205,15 +205,15 @@
       <view class="release-card">
         <view class="release-head">
           <view>
-            <view class="section-kicker">内容维护</view>
-            <view class="release-title">最近更新</view>
+            <view class="section-kicker">版本发布</view>
+            <view class="release-title">版本更新记录</view>
           </view>
-          <view class="release-version">v{{ manual.manual.version }}</view>
+          <view v-if="manual.releaseNotes.length" class="release-version">v{{ manual.releaseNotes[0].version }}</view>
         </view>
-        <view v-for="note in manual.releaseNotes" :key="note.date" class="release-row">
+        <view v-for="note in manual.releaseNotes" :key="note.version || note.date" class="release-row">
           <text class="release-date">{{ note.date }}</text>
           <view class="release-copy">
-            <view class="release-name">{{ note.title }}</view>
+            <view class="release-name">v{{ note.version }} · {{ note.title }}</view>
             <view v-for="item in note.items" :key="item" class="release-item">· {{ item }}</view>
           </view>
         </view>

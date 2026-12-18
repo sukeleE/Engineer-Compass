@@ -1,6 +1,7 @@
 <script>
 import { loadSubscribeConfig } from './utils/subscribe.js';
 import { checkForAndroidUpdate, resumePendingAndroidUpdate } from './utils/appUpdate.js';
+import { maybeShowReleaseNotes } from './utils/releaseNotes.js';
 import { startAppNotificationWatcher, stopAppNotificationWatcher } from './utils/appNotifications.js';
 import { maybeShowAppPromotionNotice } from './utils/appPromotion.js';
 
@@ -25,9 +26,19 @@ export default {
     // #ifdef APP-PLUS
     if (uni.getStorageSync('ec_app_privacy_accepted_v1')) {
       setTimeout(() => {
-        checkForAndroidUpdate().catch(() => {});
+        checkForAndroidUpdate()
+          .then((result) => {
+            if (!result?.available) return maybeShowReleaseNotes();
+            return null;
+          })
+          .catch(() => {});
       }, 2500);
     }
+    // #endif
+    // #ifdef MP-WEIXIN
+    setTimeout(() => {
+      maybeShowReleaseNotes().catch(() => {});
+    }, 1200);
     // #endif
   },
   onShow() {

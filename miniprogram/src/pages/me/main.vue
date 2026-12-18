@@ -271,17 +271,18 @@ import { chooseImageAsBase64 } from '../../utils/fileBase64.js';
 import { loadSubscribeConfig, requestSubscribe, hasSubscribeConfig } from '../../utils/subscribe.js';
 import { enableShareMenu, shareApp, shareTimeline } from '../../utils/share.js';
 import { checkForAndroidUpdate, getCurrentAppVersion } from '../../utils/appUpdate.js';
+import { showReleaseNotes } from '../../utils/releaseNotes.js';
 import { isH5Runtime, isIOSApp, isMiniProgram } from '../../utils/platform.js';
 
 const loggedIn = computed(() => isLoggedIn() && !!auth.user);
 const appVersion = getCurrentAppVersion().versionName;
 const miniProgram = isMiniProgram();
 const versionActionTitle = miniProgram
-  ? '小程序版本'
+  ? '版本与更新'
   : (isH5Runtime() ? '当前网页版本' : '检查更新');
 const versionActionDesc = miniProgram
-  ? '微信会随发布版本自动更新'
-  : (isIOSApp() ? '通过 App Store 或 TestFlight 更新' : '检查当前版本与可用更新');
+  ? '查看本次版本更新了什么'
+  : (isIOSApp() ? '通过 App Store 或 TestFlight 更新' : '检查新版本并查看更新内容');
 const pendingFocus = ref('');
 const avatarText = computed(() => {
   if (!loggedIn.value) return '访';
@@ -588,12 +589,7 @@ function openNotificationSettings() {
 
 function handleVersionAction() {
   if (miniProgram) {
-    uni.showModal({
-      title: '小程序版本',
-      content: `当前版本 v${appVersion}\n\n微信小程序会随正式发布自动更新。如仍显示旧页面，可删除小程序后重新搜索打开。`,
-      showCancel: false,
-      confirmText: '知道了',
-    });
+    showReleaseNotes({ manual: true, title: `小程序 v${appVersion} 更新内容` }).catch(() => {});
     return;
   }
   if (isH5Runtime()) {

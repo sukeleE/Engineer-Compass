@@ -1,3 +1,5 @@
+import { releaseNotes as productReleaseNotes, notesForAll } from './release-notes.js';
+
 export const manualContent = {
   manual: {
     title: 'Engineer-Compass 使用说明书',
@@ -2381,12 +2383,12 @@ export const manualContent = {
     { audience: 'member', title: '我加入小组后', description: '查看任务、写汇报、上传资料、完成考勤。', articles: ['team-roles', 'team-progress', 'team-files', 'team-communication'] },
     { audience: 'admin', title: '我负责后台管理', description: '确认分权、审核竞赛、处置内容并留下审计记录。', articles: ['admin-console', 'admin-permissions', 'admin-review-audit'] },
   ],
-  releaseNotes: [
-    { date: '2026-11-30', title: '负责人与管理员专章', items: ['新增负责人角色地图、日常带队和审批边界说明', '新增管理员分权、审核处置和审计闭环说明', '后台说明独立归入“负责人与管理”分类'] },
-    { date: '2026-11-30', title: '说明书覆盖网页端与小程序全量模块', items: ['新增全文搜索、角色与平台筛选、收藏、最近阅读和阅读进度', '新增打印全书、导出 Markdown 与问题反馈', '补齐报销、采购、预约、考勤、通知和常见故障说明'] },
-    { date: '2026-11-18', title: '小程序订阅消息与分享能力', items: ['新增预约、打卡、小组订阅消息说明', '补充分享好友、朋友圈和邀请码加入流程'] },
-    { date: '2026-11-20', title: '学习工具库', items: ['新增网页端工具库与可拖动浮标说明', '同一说明覆盖小程序番茄钟、倒数日和待办'] },
-  ],
+  releaseNotes: productReleaseNotes.slice(0, 6).map((release) => ({
+    version: release.version,
+    date: release.releasedAt,
+    title: release.title,
+    items: notesForAll(release).slice(0, 6),
+  })),
 };
 
 export default manualContent;

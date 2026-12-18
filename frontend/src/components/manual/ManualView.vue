@@ -745,16 +745,16 @@ watch(() => route.query.c, () => {
           <section class="home-section release-section">
             <div class="section-title-row">
               <div>
-                <span class="section-kicker">内容维护</span>
-                <h2>最近更新</h2>
+                <span class="section-kicker">版本发布</span>
+                <h2>版本更新记录</h2>
               </div>
               <button class="text-btn" type="button" @click="openPrint()"><Printer :size="15" />打印完整说明书</button>
             </div>
             <div class="release-list">
-              <div v-for="note in manualContent.releaseNotes" :key="note.date">
+              <div v-for="note in manualContent.releaseNotes" :key="note.version || note.date">
                 <span>{{ note.date }}</span>
                 <div>
-                  <b>{{ note.title }}</b>
+                  <b>v{{ note.version }} · {{ note.title }}</b>
                   <p v-for="item in note.items" :key="item">{{ item }}</p>
                 </div>
               </div>
