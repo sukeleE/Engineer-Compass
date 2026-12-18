@@ -4,6 +4,7 @@
       <view class="h-row">
         <text class="h-name">{{ project.name }}</text>
         <text class="tag" :class="project.status === 'open' ? 'tag-green' : 'tag-gray'">{{ project.status === 'open' ? '开放中' : '已关闭' }}</text>
+        <text class="tag tag-green">实时同步</text>
         <text v-if="canManage" class="mini-btn" @click="openProjectForm">设置</text>
       </view>
       <view v-if="project.description" class="h-desc">{{ project.description }}</view>

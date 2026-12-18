@@ -213,7 +213,7 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue';
-import { onLoad, onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app';
 import StatusPill from '../../../components/StatusPill.vue';
 import { api } from '../../../utils/api.js';
 import { auth, isLoggedIn, patchUser } from '../../../utils/auth.js';
@@ -227,6 +227,7 @@ const source = ref('scan');
 const resource = ref(null);
 const loading = ref(true);
 const busy = ref(false);
+let liveTimer = null;
 const loadError = ref('');
 const errorMessage = ref('');
 const successMessage = ref('');
@@ -267,20 +268,20 @@ function fillIdentity(identity) {
   form.student_no = identity.student_no || identity.guest_student_no || '';
 }
 
-async function load() {
+async function load(silent = false) {
   if (!token.value) {
     loading.value = false;
     loadError.value = '二维码地址缺少资源令牌';
     return;
   }
-  loading.value = true;
+  if (!silent) loading.value = true;
   loadError.value = '';
   try {
     const data = await api.publicResourceUse(token.value);
     resource.value = data.resource;
     authenticated.value = !!data.authenticated;
     uni.setStorageSync(resourceCacheKey(), data.resource);
-    if (authenticated.value && isLoggedIn()) {
+    if (!silent && authenticated.value && isLoggedIn()) {
       try {
         const me = await api.me();
         if (me.user) patchUser(me.user);
@@ -292,7 +293,7 @@ async function load() {
     resource.value = null;
     loadError.value = error.message || '二维码已失效或资源暂不可用';
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
   }
 }
 
@@ -436,7 +437,23 @@ onLoad((options) => {
   if (cached) resource.value = cached;
 });
 
-onShow(load);
+function startLive() {
+  if (liveTimer) clearInterval(liveTimer);
+  liveTimer = setInterval(() => {
+    if (token.value && !busy.value) load(true);
+  }, 8000);
+}
+function stopLive() {
+  if (liveTimer) clearInterval(liveTimer);
+  liveTimer = null;
+}
+
+onShow(() => {
+  load();
+  startLive();
+});
+onHide(stopLive);
+onUnload(stopLive);
 </script>
 
 <style lang="scss" scoped>

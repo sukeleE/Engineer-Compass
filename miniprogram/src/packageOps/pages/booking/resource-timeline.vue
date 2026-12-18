@@ -77,7 +77,7 @@
       </button>
     </view>
 
-    <view v-if="resource" class="rt-fixed-foot">
+    <view v-if="resource && (canBook || canBorrowNow)" class="rt-fixed-foot">
       <button v-if="canBorrowNow" class="btn btn-success rt-action" @click="act('temporary')">临时借用</button>
       <button v-if="canBook" class="btn btn-primary rt-action" @click="act('scheduled')">预约时段</button>
     </view>
@@ -225,6 +225,9 @@ async function load(silent) {
     if (seq !== loadSeq.value) return;
     const data = res[0];
     resource.value = data.resource;
+    if (data.resource && data.resource.name) {
+      uni.setNavigationBarTitle({ title: data.resource.name });
+    }
     nodes.value = data.nodes || [];
     total.value = Number(data.total || nodes.value.length);
     page.value = 1;
