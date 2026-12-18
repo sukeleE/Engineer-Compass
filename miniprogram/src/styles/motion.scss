@@ -258,51 +258,51 @@ page,
   animation: motion-list-in 200ms var(--motion-ease) both;
 }
 
-.plan-task-panel > :nth-child(2),
-.collab-task-panel > :nth-child(2),
-.collab-member-panel > :nth-child(2),
-.plan-timeline > :nth-child(2),
-.plan-switch-list > :nth-child(2),
-.home-task-list > :nth-child(2),
-.home-competition-list > :nth-child(2),
-.v2-list > :nth-child(2),
-.plan-phase-list > :nth-child(2) {
+.plan-task-panel > .plan-task-row:nth-child(2),
+.collab-task-panel > .collab-task-row:nth-child(2),
+.collab-member-panel > .collab-member-row:nth-child(2),
+.plan-timeline > .plan-time-item:nth-child(2),
+.plan-switch-list > .plan-switch-row:nth-child(2),
+.home-task-list > .home-task:nth-child(2),
+.home-competition-list > .home-competition:nth-child(2),
+.v2-list > .v2-card:nth-child(2),
+.plan-phase-list > .plan-phase-step:nth-child(2) {
   animation-delay: 24ms;
 }
 
-.plan-task-panel > :nth-child(3),
-.collab-task-panel > :nth-child(3),
-.collab-member-panel > :nth-child(3),
-.plan-timeline > :nth-child(3),
-.plan-switch-list > :nth-child(3),
-.home-task-list > :nth-child(3),
-.home-competition-list > :nth-child(3),
-.v2-list > :nth-child(3),
-.plan-phase-list > :nth-child(3) {
+.plan-task-panel > .plan-task-row:nth-child(3),
+.collab-task-panel > .collab-task-row:nth-child(3),
+.collab-member-panel > .collab-member-row:nth-child(3),
+.plan-timeline > .plan-time-item:nth-child(3),
+.plan-switch-list > .plan-switch-row:nth-child(3),
+.home-task-list > .home-task:nth-child(3),
+.home-competition-list > .home-competition:nth-child(3),
+.v2-list > .v2-card:nth-child(3),
+.plan-phase-list > .plan-phase-step:nth-child(3) {
   animation-delay: 48ms;
 }
 
-.plan-task-panel > :nth-child(4),
-.collab-task-panel > :nth-child(4),
-.collab-member-panel > :nth-child(4),
-.plan-timeline > :nth-child(4),
-.plan-switch-list > :nth-child(4),
-.home-task-list > :nth-child(4),
-.home-competition-list > :nth-child(4),
-.v2-list > :nth-child(4),
-.plan-phase-list > :nth-child(4) {
+.plan-task-panel > .plan-task-row:nth-child(4),
+.collab-task-panel > .collab-task-row:nth-child(4),
+.collab-member-panel > .collab-member-row:nth-child(4),
+.plan-timeline > .plan-time-item:nth-child(4),
+.plan-switch-list > .plan-switch-row:nth-child(4),
+.home-task-list > .home-task:nth-child(4),
+.home-competition-list > .home-competition:nth-child(4),
+.v2-list > .v2-card:nth-child(4),
+.plan-phase-list > .plan-phase-step:nth-child(4) {
   animation-delay: 72ms;
 }
 
-.plan-task-panel > :nth-child(n + 5),
-.collab-task-panel > :nth-child(n + 5),
-.collab-member-panel > :nth-child(n + 5),
-.plan-timeline > :nth-child(n + 5),
-.plan-switch-list > :nth-child(n + 5),
-.home-task-list > :nth-child(n + 5),
-.home-competition-list > :nth-child(n + 5),
-.v2-list > :nth-child(n + 5),
-.plan-phase-list > :nth-child(n + 5) {
+.plan-task-panel > .plan-task-row:nth-child(n + 5),
+.collab-task-panel > .collab-task-row:nth-child(n + 5),
+.collab-member-panel > .collab-member-row:nth-child(n + 5),
+.plan-timeline > .plan-time-item:nth-child(n + 5),
+.plan-switch-list > .plan-switch-row:nth-child(n + 5),
+.home-task-list > .home-task:nth-child(n + 5),
+.home-competition-list > .home-competition:nth-child(n + 5),
+.v2-list > .v2-card:nth-child(n + 5),
+.plan-phase-list > .plan-phase-step:nth-child(n + 5) {
   animation-delay: 88ms;
 }
 
